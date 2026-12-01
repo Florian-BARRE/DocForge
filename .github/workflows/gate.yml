@@ -226,8 +226,7 @@ jobs:
   sidecar-servers:
     # The GPU-only model hosts. Unlike bge/paddle, their engines (mineru, torch, transformers) sit
     # in GPU extras the pure code never imports, so the BASE sync (no --extra) is enough for format,
-    # lint, mypy and the mocked units — same commands as the mineru-*/dots-ocr-* checks of
-    # .aidk/project.toml. `--frozen` on every `uv run` keeps it from re-resolving the lock.
+    # lint, mypy and the mocked units. `--frozen` on every `uv run` keeps it from re-resolving the lock.
     name: ${{ matrix.name }} — format + lint + mypy + tests
     runs-on: ubuntu-latest
     strategy:

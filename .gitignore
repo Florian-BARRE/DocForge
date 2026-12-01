@@ -56,10 +56,9 @@ logs/
 .DS_Store
 Thumbs.db
 
-# ── Claude Code local tooling (not versioned), except what the AI Dev Kit commits ──
-.claude/*
-!.claude/settings.json
-.claude/worktrees/
+# ── Coding-agent local tooling (not versioned) ──
+.claude/
+.codex/
 .mcp.json
 
 # ── Alembic / migrations (keep structure, not generated) ──
@@ -108,9 +107,5 @@ docs/rpi/
 # Docker Compose interpolation vars (copied from .env.example) — may hold local pins
 /.env
 
-# Per-worktree dev stack (scripts/dev-stack.sh): written for each worktree, never committed.
-.env.worktree
-.env.worktree.tmp
-
-# AI Dev Kit: local folders never committed (Claude Code's worktrees, Orca's own files)
+# Local IDE folders never committed (Orca's own files)
 .orca/

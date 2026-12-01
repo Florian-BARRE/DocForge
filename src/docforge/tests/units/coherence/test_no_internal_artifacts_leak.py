@@ -2,8 +2,8 @@
 # Coherence ratchet — the PUBLIC repo must expose ONLY code + product docs. This makes it IMPOSSIBLE to
 # merge a commit that (a) TRACKS an internal dev-process artifact (the audit journal, the RPI notes,
 # the private UI-screenshot tooling, the retired agent-memory snapshots, the local MCP client config) or
-# (b) leaves a tracked file pointing at an internal-only path. The AI Dev Kit's own files (CLAUDE.md,
-# .claude/settings.json, .codex/config.toml) are tracked on purpose. It closes the recurrence of internal artifacts being committed (the reason
+# (b) leaves a tracked file pointing at an internal-only path. The agent instructions (AGENTS.md and
+# CLAUDE.md, which only includes it) are tracked on purpose. It closes the recurrence of internal artifacts being committed (the reason
 # AUDIT-REMEDIATION.md + docs/rpi/ had to be un-tracked). Serviceless: shells out to git against the
 # checkout; skips cleanly when run outside a git working tree (e.g. a source tarball).
 
@@ -57,9 +57,9 @@ def _forbidden_tracked(paths: list[str]) -> list[str]:
     )
 
 
-@pytest.mark.parametrize("path", ["CLAUDE.md", ".claude/settings.json", ".codex/config.toml"])
-def test_kit_files_may_be_tracked(path: str) -> None:
-    """The AI Dev Kit's files are tracked like in the kit's other projects."""
+@pytest.mark.parametrize("path", ["AGENTS.md", "CLAUDE.md"])
+def test_agent_instructions_may_be_tracked(path: str) -> None:
+    """The agent instructions are tracked: they are a contributor convention, not an internal note."""
     assert _forbidden_tracked([path, "README.md"]) == []
 
 
