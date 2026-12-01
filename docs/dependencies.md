@@ -1,0 +1,54 @@
+# Dependencies
+
+How DocForge's dependencies move, and the versions held back on purpose. Each package under `src/` is
+its own uv project with its own `uv.lock`; the frontend has its `package-lock.json`.
+
+## How a dependency moves
+
+Dependabot **version updates are disabled** (`open-pull-requests-limit: 0` on every entry of
+`.github/dependabot.yml`): dependencies move by hand, behind the live conversion smoke. The entries
+and their `ignore:` holds stay, so the ecosystems remain registered and Dependabot **security**
+updates can still fire (they depend on the repository's Dependabot security-updates setting, not on
+`dependabot.yml`).
+
+The rule: **break nothing, docling least of all.**
+
+- **One pull request per lock file or ecosystem** (`src/docforge`, `src/docforge_sdk`, `src/mcp`,
+  `src/bge_server`, `src/paddle_server`, `src/mineru_server`, `src/dots_ocr_server`,
+  `src/model_server_core`, the frontend, the workflows, the compose files), titled
+  `chore(deps): <what moves>`.
+- **Relock, never edit a `uv.lock` by hand.** From the project's directory:
+  - only some packages: `uv lock --upgrade-package <name> [--upgrade-package <name> ...]` moves exactly
+    those and what they need; check that `git diff -- uv.lock` shows only the intended versions;
+  - put a package back at `main`'s version after a broader relock: `uv lock -P <name>==<version>`.
+- `src/bge_server` and `src/paddle_server`: `uv sync --extra cpu`, then `uv run --no-sync`, or uv
+  re-resolves torch/paddle to the multi-GB CUDA build.
+- **Verify**: `uv lock --check` in each relocked project, the project's checks (`CONTRIBUTING.md`),
+  and, when `src/docforge`'s own dependencies move (FastAPI, pydantic, the parsers...), a smoke ingest
+  on a real document. A compose or Dockerfile pin moving: `make config-check-all` (needs Docker).
+  Frontend: `npm ci` and `npm run build` in `src/docforge/app/frontend`.
+- **The docling family** (`docling`, `docling-slim`, `docling-core`, `docling-parse`,
+  `docling-ibm-models`) moves only in its own pull request, with a before/after conversion check of
+  reference documents; the description says what changes in the conversion output and whether a
+  reparse is needed. The maintainer merges it.
+- **A major** (or a minimum-floor raise with breaking potential) waits for the maintainer's go, then
+  lands as its own pull request with its proofs: docling family unchanged, a reference document
+  converted identically, an ingest smoke, the synthetic retrieval gate unchanged.
+
+## Standing holds
+
+| Hold | Where | Why | Lift when |
+|---|---|---|---|
+| docling family (`docling`, `-slim`, `-core`, `-parse`, `-ibm-models`) | `src/docforge`, `exclude-patterns` of its Dependabot group | every bump needs a before/after conversion check | never with other packages: its own pull request |
+| `docling` / `docling-slim` `>=2.149` | `src/docforge`, `ignore` in `dependabot.yml` | `docling-slim` >=2.149 decodes Markdown char-refs strictly: the converted text changes, so it needs a `CACHE_VERSION` bump and a corpus reparse (`docling-core` has its own numbering, locked at 2.106.x: no version hold) | the corpus reparse is accepted |
+| `docling-parse` `>=7.26` | `src/docforge`, `ignore` in `dependabot.yml` | OCR output change: glued words on RGB scans | the corpus reparse is accepted |
+| `rapidocr` on 3.9.x | `src/docforge/uv.lock` only (a transitive of docling: no pin in `pyproject.toml`, no `ignore`, so a relock that is not targeted would move it) | 3.10 needs `opencv-python-headless` while `rapidocr-onnxruntime` pulls `opencv-python`: both write the same `cv2` package | one opencv distribution is left |
+| `transformers` `>=5` (and `huggingface-hub` `>=1` in `bge_server`) | `src/docforge`, `src/bge_server`, `ignore` in `dependabot.yml` | 5.x breaks docling's `AutoProcessor` and `FlagReranker` (`prepare_for_model`) | docling, then FlagEmbedding, support 5 |
+| `transformers` below 4.57 in `dots_ocr_server` | `src/dots_ocr_server/pyproject.toml`, `dependabot.yml` | the `gpu` extra pins `transformers==4.56.2`: 4.57 made `video_processor` required and dots.ocr's remote processor omits it | dots.ocr ships a compatible processor |
+| `configplusplus` `>=0.4` | `src/paddle_server`, `ignore` in `dependabot.yml` | 0.4 needs `pyyaml>=6.0.3`, `paddlex` 3.7.2 pins `pyyaml==6.0.2`: unresolvable | `paddlex` relaxes its pin |
+| `torch` `>=2.14`, `torchvision` `>=0.29` | `constraint-dependencies` of `src/docforge` and `src/bge_server`; `ignore` in `dependabot.yml` | cu126 is the last CUDA index with sm_70 kernels for the production V100 and stops at torch 2.13; Dependabot does not read uv constraints, so the bump is unresolvable | the production GPU moves off Volta (lift the cap and the ignore together) |
+| Python 3.15 base images | every `Dockerfile`, `ignore` of the `python` image in `dependabot.yml` | each image builds its venv in a `uv:python3.12` stage and copies it into the runtime image: bumping only the runtime `FROM` breaks the venv at runtime while CI (build only) stays green | a Python upgrade moves the build and runtime stages of all images together, with torch/paddle wheels available |
+| `postgres` 16.x, `redis` 7.4.x, `seaweedfs` 4.38 | `compose/compose.base.yml`, `/compose` entry of `dependabot.yml` | the production deployment runs these versions on shared services; the dev images mirror them, so a major would test against something production does not run | production moves |
+
+A hold that no longer matches the code (a lifted cap, a merged upstream fix) is corrected here and in
+`dependabot.yml` in the same pull request.

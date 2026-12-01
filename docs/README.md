@@ -30,4 +30,5 @@ Start here. New to DocForge? Read **[Getting started](getting-started.md)** firs
 | [../src/docforge/PIPELINE.md](../src/docforge/PIPELINE.md) | The living pipeline reference — the 7 stages, every node, artefact and decision. |
 | [brand.md](brand.md) | The visual identity — "INGESTION, FORGED": philosophy, colour ramps, type, iconography, do/don't. |
 | [deployment-resources.md](deployment-resources.md) | Per-service CPU/RAM ceilings & resource strategy. |
+| [dependencies.md](dependencies.md) | How dependencies move, and the versions held back on purpose. |
 | [PROD-HARDENING.md](PROD-HARDENING.md) | The exhaustive pre-go-live runbook. |

@@ -41,8 +41,8 @@ jobs:
 
   # Secrets hygiene — a public repo, so a leaked dev credential is leaked for good. Two cheap checks,
   # independent of the gate (no needs:, no secrets, read-only token):
-  #   1. no tracked secret FILE: the real dev files (`.env`, `postgres.env`, `.env.worktree`,
-  #      `s3_config.json`, keys/certs) must never be committed — only their `*.example` templates;
+  #   1. no tracked secret FILE: the real dev files (`.env`, `postgres.env`, `s3_config.json`,
+  #      keys/certs) must never be committed — only their `*.example` templates;
   #   2. gitleaks on the event's commits ONLY (PR: base..head; push: before..sha, or the single pushed
   #      commit when `before` is all zeros or not in the clone, e.g. after a force-push), so
   #      pre-existing history never blocks a PR. It uses the repo's `.gitleaks.toml` (default rules +
@@ -65,7 +65,7 @@ jobs:
       - name: No tracked secret file
         run: |
           set -euo pipefail
-          re='(^|/)\.env$|(^|/)[^/]*\.env$|(^|/)\.env\.worktree$|(^|/)s3_config\.json$|\.(pem|key|p12|pfx)$|(^|/)id_(rsa|ed25519|ecdsa)$'
+          re='(^|/)\.env$|(^|/)[^/]*\.env$|(^|/)s3_config\.json$|\.(pem|key|p12|pfx)$|(^|/)id_(rsa|ed25519|ecdsa)$'
           hits="$(git ls-files | grep -E "$re" | grep -v '\.example$' || true)"
           if [ -n "$hits" ]; then
             echo "::error::Tracked secret file(s) — untrack them and commit a *.example template instead:"

@@ -30,7 +30,6 @@
     "src/docforge/tests/units/api/test_transfers_routes.py": 497,
     "src/docforge/tests/units/characterization/pipelines/test_blob_secrets_roundtrip.py": 448,
     "src/docforge/tests/units/characterization/worker/test_characterization_ingest_call_order.py": 466,
-    "src/docforge/tests/units/coherence/test_worktree_compose_overlay.py": 570,
     "src/docforge/tests/units/nodes/test_chunk_stage.py": 1480,
     "src/docforge/tests/units/nodes/test_embed_stage.py": 821,
     "src/docforge/tests/units/nodes/test_enrich_stage.py": 412,

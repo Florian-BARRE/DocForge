@@ -2,10 +2,10 @@
 # Dependabot — VERSION UPDATES DISABLED, SECURITY UPDATES KEPT.
 #
 # Version updates are disabled (open-pull-requests-limit: 0 on every entry) — dependencies move
-# manually, behind the live conversion smoke, per the dependency-round skill. Security updates are
+# manually, behind the live conversion smoke, per docs/dependencies.md. Security updates are
 # kept (public repo + published docforge-sdk: a CVE must stay flagged) and rely on the repo-level
 # Dependabot security-updates setting being ON (florian's repo setting, not this file). Holds are
-# documented in the dependency-round skill.
+# documented in docs/dependencies.md.
 #
 # Why the entries stay: every entry keeps its ecosystem and directory REGISTERED so security updates
 # keep firing for it (they are not subject to open-pull-requests-limit). Do not delete an entry to

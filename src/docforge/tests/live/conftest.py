@@ -11,8 +11,8 @@ import socket
 import httpx
 import pytest
 
-# DOCFORGE_LIVE_API_URL points the suite at another stack's API (e.g. a worktree dev stack, whose
-# stores are not published on the host): only the API is probed then, it is the stores' gateway.
+# DOCFORGE_LIVE_API_URL points the suite at another stack's API (e.g. a stack whose stores are not
+# published on the host): only the API is probed then, it is the stores' gateway.
 API_BASE_URL = os.environ.get("DOCFORGE_LIVE_API_URL", "http://127.0.0.1:8000")
 _CUSTOM_API_URL = "DOCFORGE_LIVE_API_URL" in os.environ
 STORE_PORTS = {"postgres": 10041, "redis": 10042, "qdrant": 10043, "s3": 10044}

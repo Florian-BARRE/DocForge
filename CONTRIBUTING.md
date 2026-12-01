@@ -49,6 +49,18 @@ Run the essentials locally before opening a PR:
 uv run ruff format --check . && uv run ruff check . && uv run pytest -q
 ```
 
+### Paths only the maintainer merges
+
+A pull request that touches any of these paths is merged by the repository owner, never by another
+contributor or an agent, even when the gate is green:
+
+- `.github/workflows/**` (CI and release workflows)
+- `.github/dependabot.yml`
+- `scripts/set_version.sh`
+- `src/docforge/shared/migrations/**` (database migrations)
+- `compose/compose.prod-*.yml` (production compose files)
+- `.gitleaks.toml`
+
 ## Keeping the SDK in sync with the API (important)
 
 The `docforge-sdk` models are hand-written and mirror the backend's OpenAPI schema. If you change a
