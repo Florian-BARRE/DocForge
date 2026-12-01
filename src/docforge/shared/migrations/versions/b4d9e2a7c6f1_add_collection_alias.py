@@ -6,7 +6,7 @@
 # Created: 2026-10-07 00:00:00.000000
 #
 # API keys and app configs were bound to a collection UUID, so recreating a collection broke them all.
-# A collection alias ("chatmop") names one collection; keys may be scoped to ``alias:<name>`` and every
+# A collection alias ("handbook") names one collection; keys may be scoped to ``alias:<name>`` and every
 # collection route accepts the alias in place of the UUID, so a rebuilt collection is switched in by
 # re-pointing the alias. Columns:
 #   - ``name`` VARCHAR(63) PRIMARY KEY, CHECK-ed against the slug grammar ^[a-z0-9][a-z0-9_-]{0,62}$;

@@ -23,8 +23,8 @@ def test_strip_nul_scalar_string() -> None:
 
 def test_strip_nul_prod_shape_json_list() -> None:
     # The exact prod shape: a JSONB value that is a list of generated statements, one with a NUL.
-    value = ["L’AFD est un établissement.", "service\x00 fait."]
-    assert TextSanitizer.strip_nul(value) == ["L’AFD est un établissement.", "service fait."]
+    value = ["L’agence est un établissement.", "service\x00 fait."]
+    assert TextSanitizer.strip_nul(value) == ["L’agence est un établissement.", "service fait."]
 
 
 def test_strip_nul_recurses_dict_keys_and_tuples() -> None:
@@ -52,7 +52,7 @@ def test_ir_sanitizer_cleans_every_text_field() -> None:
     ir = DocumentIR(
         doc_id="doc-1",
         source_hash="hash-1",
-        title="Titre\x00 AFD",
+        title="Titre\x00 du rapport",
         blocks=[
             _block("b0", BlockType.PARAGRAPH, 0, text="para\x00graphe"),
             _block(
@@ -74,7 +74,7 @@ def test_ir_sanitizer_cleans_every_text_field() -> None:
 
     cleaned = IrTextSanitizer.clean(ir)
 
-    assert cleaned.title == "Titre AFD"
+    assert cleaned.title == "Titre du rapport"
     assert cleaned.blocks[0].text == "paragraphe"
     assert cleaned.blocks[1].table.cells == [["a", "b"], ["c", "d"]]
     assert cleaned.blocks[2].figure.ocr_text == "ocr"

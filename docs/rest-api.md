@@ -1263,7 +1263,7 @@ curl -sX POST http://localhost:10040/api/v1/collections/7f1c9d2e-.../search \
 
 `POST /api/v1/collections/{collection_id}/chunks/browse` — capability `read_text`, collection-scoped. Lists
 a collection's **enabled** chunks matching filters, with no query text: read a whole document ("all
-passages of P0153") or a business process page by page. Ordered by document then `chunk_index`.
+passages of PRJ-0153") or a business process page by page. Ordered by document then `chunk_index`.
 
 | Field | Type | Default | Meaning |
 |---|---|---|---|
@@ -1721,9 +1721,9 @@ Unknown collection or version → `404`.
 
 ## 10c. Collection aliases
 
-A **collection alias** is a stable, deployment-level name (`chatmop`) pointing at ONE collection.
-Rebuild a collection alongside (`chatmop-v2`), then switch the alias in one atomic call: every client
-addressing the alias and every key scoped `alias:chatmop` follow it, with no key or app edit.
+A **collection alias** is a stable, deployment-level name (`handbook`) pointing at ONE collection.
+Rebuild a collection alongside (`handbook-v2`), then switch the alias in one atomic call: every client
+addressing the alias and every key scoped `alias:handbook` follow it, with no key or app edit.
 (Unrelated to the vector-store aliases of §3 "Rebuild the index".)
 
 | Method | Path | Cap | Purpose |
@@ -1744,7 +1744,7 @@ addressing the alias and every key scoped `alias:chatmop` follow it, with no key
   silently re-bind those keys to whoever re-creates it. Re-scope or revoke them first, or re-point
   the alias instead.
 - **Every collection-scoped route accepts the alias in place of the UUID**: the `{collection_id}`
-  path param (`GET /api/v1/collections/chatmop/search`…), the `collection_id` query param of the
+  path param (`GET /api/v1/collections/handbook/search`…), the `collection_id` query param of the
   `/jobs` routes, and the `collection_id` form field of `POST /api/v1/documents`. An unknown alias
   (or a ref that is neither a UUID nor a valid slug) → `404`. For a collection-scoped key an alias
   OUTSIDE its scope answers the same `404` (never a `403` naming the target id), and a key lacking

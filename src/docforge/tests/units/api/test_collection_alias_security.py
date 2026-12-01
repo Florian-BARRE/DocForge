@@ -17,7 +17,7 @@ import pytest
 from fastapi import HTTPException
 from test_collection_aliases import HEADERS, A, B, _alias_store, _live_targets
 
-ALIAS_URL = "/api/v1/collection-aliases/chatmop"
+ALIAS_URL = "/api/v1/collection-aliases/handbook"
 
 
 def _scoped(monkeypatch, capabilities: list[str], collections: list[str]) -> None:
@@ -59,12 +59,14 @@ def test_scoped_admin_cannot_write_an_alias(client, monkeypatch) -> None:
 def test_delete_of_an_alias_named_by_live_keys_is_a_409(client, monkeypatch) -> None:
     from shared_libs.services.db.facades import CollectionAliasInUseError  # noqa: PLC0415
 
-    _alias_store(monkeypatch, delete=AsyncMock(side_effect=CollectionAliasInUseError("chatmop", 2)))
+    _alias_store(
+        monkeypatch, delete=AsyncMock(side_effect=CollectionAliasInUseError("handbook", 2))
+    )
 
     response = client.delete(ALIAS_URL)
 
     assert response.status_code == 409
-    assert "alias:chatmop" in response.text
+    assert "alias:handbook" in response.text
 
 
 def test_out_of_scope_alias_is_an_indistinguishable_404(client, monkeypatch) -> None:

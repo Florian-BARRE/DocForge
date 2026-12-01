@@ -24,7 +24,7 @@ def register(mcp: MCPServer, sdk: AsyncClient) -> None:
 
     @mcp.tool()
     async def list_collection_aliases() -> Any:
-        """List collection aliases (stable names like "chatmop" → one collection): name, target
+        """List collection aliases (stable names like "handbook" → one collection): name, target
         collection id + name, last re-point time. An alias name works wherever a tool takes
         `collection_id`, so prefer it over a UUID that changes when a collection is rebuilt."""
         aliases = await sdk.collection_aliases.list()

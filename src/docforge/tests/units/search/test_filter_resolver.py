@@ -10,7 +10,7 @@ from unittest.mock import AsyncMock
 from backend.libs.search import FilterResolution, SearchFilterResolver, ZeroHitHintBuilder
 from shared_libs.public_models import FieldScope, FieldType
 
-_STORED = {"identifiant": ["AFD-P0153", "afd-P0153", "AFD-P0154"], "tags": ["Audit", "Law"]}
+_STORED = {"identifiant": ["PRJ-0153", "prj-0153", "PRJ-0154"], "tags": ["Audit", "Law"]}
 
 
 def _field(name: str, ftype: FieldType, scope: FieldScope = FieldScope.DOCUMENT):
@@ -34,7 +34,7 @@ def _oracle() -> SimpleNamespace:
 
     return SimpleNamespace(
         canonicalize=AsyncMock(side_effect=canonicalize),
-        suggest=AsyncMock(return_value=["AFD-P0153", "AFD-P0154"]),
+        suggest=AsyncMock(return_value=["PRJ-0153", "PRJ-0154"]),
     )
 
 
@@ -43,13 +43,13 @@ def _resolve(filters: dict | None, oracle: SimpleNamespace | None = None) -> Fil
 
 
 def test_wrong_case_value_resolves_to_every_stored_variant() -> None:
-    resolution = _resolve({"identifiant": "afd-p0153"})
-    assert resolution.filters == {"identifiant": ["AFD-P0153", "afd-P0153"]}
+    resolution = _resolve({"identifiant": "pRJ-0153"})
+    assert resolution.filters == {"identifiant": ["PRJ-0153", "prj-0153"]}
     assert resolution.hints == []
 
 
 def test_single_variant_scalar_stays_a_scalar() -> None:
-    assert _resolve({"identifiant": "afd-p0154"}).filters == {"identifiant": "AFD-P0154"}
+    assert _resolve({"identifiant": "prj-0154"}).filters == {"identifiant": "PRJ-0154"}
 
 
 def test_keyword_list_items_are_canonicalized() -> None:
@@ -57,17 +57,17 @@ def test_keyword_list_items_are_canonicalized() -> None:
 
 
 def test_exact_value_is_passed_through_byte_identical() -> None:
-    assert _resolve({"identifiant": "AFD-P0154"}).filters == {"identifiant": "AFD-P0154"}
+    assert _resolve({"identifiant": "PRJ-0154"}).filters == {"identifiant": "PRJ-0154"}
 
 
 def test_unmatched_value_keeps_literal_and_yields_hint_with_suggestions() -> None:
-    resolution = _resolve({"identifiant": "afd-p0153x"})
-    assert resolution.filters == {"identifiant": "afd-p0153x"}
+    resolution = _resolve({"identifiant": "prj-0153x"})
+    assert resolution.filters == {"identifiant": "prj-0153x"}
     (hint,) = resolution.hints
-    assert hint.field == "identifiant" and hint.value == "afd-p0153x"
-    assert hint.suggestions == ["AFD-P0153", "AFD-P0154"]
+    assert hint.field == "identifiant" and hint.value == "prj-0153x"
+    assert hint.suggestions == ["PRJ-0153", "PRJ-0154"]
     assert hint.message == (
-        'No document has identifiant = "afd-p0153x". Closest stored values: AFD-P0153, AFD-P0154.'
+        'No document has identifiant = "prj-0153x". Closest stored values: PRJ-0153, PRJ-0154.'
     )
 
 
@@ -88,14 +88,14 @@ def test_no_filters_means_no_io() -> None:
 
 
 def test_zero_hit_single_filter_is_named_the_likely_culprit() -> None:
-    resolution = _resolve({"identifiant": "AFD-P0154"})
+    resolution = _resolve({"identifiant": "PRJ-0154"})
     (hint,) = ZeroHitHintBuilder.build(resolution, hit_count=0)
     assert hint.field == "identifiant"
     assert "likely culprit" in hint.message
 
 
 def test_zero_hit_several_filters_blame_the_combination() -> None:
-    resolution = _resolve({"identifiant": "AFD-P0154", "summary": "audit"})
+    resolution = _resolve({"identifiant": "PRJ-0154", "summary": "audit"})
     hints = ZeroHitHintBuilder.build(resolution, hit_count=0)
     assert [h.field for h in hints] == ["identifiant", "summary"]
     assert all("combination" in h.message for h in hints)
@@ -103,7 +103,7 @@ def test_zero_hit_several_filters_blame_the_combination() -> None:
 
 
 def test_zero_hit_builder_is_silent_when_hits_or_culprit_already_known() -> None:
-    matched = _resolve({"identifiant": "AFD-P0154"})
+    matched = _resolve({"identifiant": "PRJ-0154"})
     assert ZeroHitHintBuilder.build(matched, hit_count=3) == []
     unmatched = _resolve({"identifiant": "nope"})
     assert ZeroHitHintBuilder.build(unmatched, hit_count=0) == []
@@ -141,12 +141,12 @@ def test_hint_quotes_the_value_as_sent_not_the_gated_one() -> None:
 def test_zero_hit_does_not_claim_existence_for_unverified_filters() -> None:
     """A text/number/range filter is never checked against stored values, so the combination hint
     must not say "Each value exists" — only when every filter's values were verified."""
-    resolution = _resolve({"identifiant": "AFD-P0154", "year": {"gte": 2020}})
+    resolution = _resolve({"identifiant": "PRJ-0154", "year": {"gte": 2020}})
     hints = ZeroHitHintBuilder.build(resolution, hit_count=0)
     assert all("Each value exists" not in h.message for h in hints)
     assert all("The combination of these filters matches no chunk" in h.message for h in hints)
 
-    verified = _resolve({"identifiant": "AFD-P0154", "tags": ["audit"]})
+    verified = _resolve({"identifiant": "PRJ-0154", "tags": ["audit"]})
     assert verified.verified_fields == frozenset({"identifiant", "tags"})
     assert all(
         "Each value exists" in h.message for h in ZeroHitHintBuilder.build(verified, hit_count=0)
@@ -167,23 +167,23 @@ def _pattern_oracle(matches: list[str]) -> SimpleNamespace:
 
 
 def test_not_excludes_every_stored_case_variant() -> None:
-    resolution = _resolve({"identifiant": {"not": "afd-p0153"}})
-    assert resolution.filters == {"identifiant": {"not_in": ["AFD-P0153", "afd-P0153"]}}
+    resolution = _resolve({"identifiant": {"not": "pRJ-0153"}})
+    assert resolution.filters == {"identifiant": {"not_in": ["PRJ-0153", "prj-0153"]}}
     assert resolution.exclusion_fields == frozenset({"identifiant"})
     assert resolution.hints == []
 
 
 def test_in_and_not_in_operands_are_canonicalized() -> None:
-    resolution = _resolve({"tags": {"in": ["audit"]}, "identifiant": {"not_in": ["afd-p0154"]}})
+    resolution = _resolve({"tags": {"in": ["audit"]}, "identifiant": {"not_in": ["prj-0154"]}})
     assert resolution.filters == {
         "tags": {"in": ["Audit"]},
-        "identifiant": {"not_in": ["AFD-P0154"]},
+        "identifiant": {"not_in": ["PRJ-0154"]},
     }
 
 
 def test_eq_with_several_variants_becomes_in() -> None:
-    assert _resolve({"identifiant": {"eq": "AFD-p0153"}}).filters == {
-        "identifiant": {"in": ["AFD-P0153", "afd-P0153"]}
+    assert _resolve({"identifiant": {"eq": "Prj-0153"}}).filters == {
+        "identifiant": {"in": ["PRJ-0153", "prj-0153"]}
     }
 
 

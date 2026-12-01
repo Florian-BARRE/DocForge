@@ -22,7 +22,7 @@ pytestmark = pytest.mark.db
 
 _NUL = chr(0)
 # The exact prod shape: a JSONB value that is a list of generated statements, one with an embedded NUL.
-_PROD_VALUE = ["L’AFD est un établissement public.", f"Le service{_NUL} est fait."]
+_PROD_VALUE = ["L’agence est un établissement public.", f"Le service{_NUL} est fait."]
 
 
 @pytest.fixture
@@ -51,5 +51,5 @@ async def test_sanitized_nul_jsonb_persists(client: PostgresClient) -> None:
             text("SELECT CAST(:v AS jsonb) AS v"), {"v": json.dumps(cleaned)}
         )
         stored = row.scalar_one()
-    assert stored == ["L’AFD est un établissement public.", "Le service est fait."]
+    assert stored == ["L’agence est un établissement public.", "Le service est fait."]
     assert all(_NUL not in s for s in stored)

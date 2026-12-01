@@ -64,14 +64,14 @@ def _unknown_collections(monkeypatch) -> AsyncMock:
 # ── grammar ──────────────────────────────────────────────────────────────────────────────────────
 
 
-@pytest.mark.parametrize("name", ["chatmop", "chat-mop_2", "0x"])
+@pytest.mark.parametrize("name", ["handbook", "hand-book_2", "0x"])
 def test_valid_alias_names(fastapi_app, name) -> None:
     from backend.libs.collection_ref import CollectionAliasName  # noqa: PLC0415
 
     assert CollectionAliasName.problem(name) is None
 
 
-@pytest.mark.parametrize("name", ["Chatmop", "-x", "a b", "", "x" * 64, str(A), "import"])
+@pytest.mark.parametrize("name", ["Handbook", "-x", "a b", "", "x" * 64, str(A), "import"])
 def test_invalid_alias_names(fastapi_app, name) -> None:
     from backend.libs.collection_ref import CollectionAliasName  # noqa: PLC0415
 
@@ -84,10 +84,10 @@ def test_key_scope_grammar_and_fail_closed_resolution(fastapi_app) -> None:
     from backend.libs.auth import KeyPermissions  # noqa: PLC0415
 
     scope = KeyPermissions.model_validate(
-        {"capabilities": ["read"], "collections": [str(A), "alias:chatmop", "alias:gone"]}
+        {"capabilities": ["read"], "collections": [str(A), "alias:handbook", "alias:gone"]}
     )
-    assert scope.alias_names() == ["chatmop", "gone"]
-    effective = scope.with_resolved_aliases({"chatmop": str(B)})
+    assert scope.alias_names() == ["handbook", "gone"]
+    effective = scope.with_resolved_aliases({"handbook": str(B)})
     assert effective.collections == [str(A), str(B)]
     with pytest.raises(ValidationError):
         KeyPermissions.model_validate({"capabilities": ["read"], "collections": ["alias:Bad"]})
@@ -97,10 +97,10 @@ def test_key_scope_grammar_and_fail_closed_resolution(fastapi_app) -> None:
 
 
 def test_alias_ref_resolves_to_its_target(client, monkeypatch) -> None:
-    _live_targets(monkeypatch, {"chatmop": A})
+    _live_targets(monkeypatch, {"handbook": A})
     get = _unknown_collections(monkeypatch)
 
-    assert client.get("/api/v1/collections/chatmop").status_code == 404
+    assert client.get("/api/v1/collections/handbook").status_code == 404
     get.assert_awaited_with(A)
 
 
@@ -118,7 +118,7 @@ def test_unknown_or_malformed_ref_is_a_404_without_lookup_for_malformed(
 
 
 def test_query_ref_on_job_routes_resolves_an_alias(client, monkeypatch) -> None:
-    _live_targets(monkeypatch, {"chatmop": A})
+    _live_targets(monkeypatch, {"handbook": A})
     missing = client.get("/api/v1/jobs", params={"collection_id": "missing"})
     assert missing.status_code == 404 and "missing" in missing.json()["detail"]
 
@@ -128,9 +128,9 @@ async def test_query_ref_dependency_returns_the_target(fastapi_app, monkeypatch)
 
     from backend.libs.collection_ref import CollectionRefResolver  # noqa: PLC0415
 
-    _live_targets(monkeypatch, {"chatmop": A})
+    _live_targets(monkeypatch, {"handbook": A})
     request = Request({"type": "http", "method": "GET", "path": "/", "headers": []})
-    assert await CollectionRefResolver.from_query(request, "chatmop") == A
+    assert await CollectionRefResolver.from_query(request, "handbook") == A
     assert await CollectionRefResolver.from_optional_query(request, None) is None
     assert await CollectionRefResolver.from_query(request, str(B)) == B
 
@@ -139,35 +139,37 @@ async def test_query_ref_dependency_returns_the_target(fastapi_app, monkeypatch)
 
 
 def test_alias_scoped_key_follows_a_repoint(client, monkeypatch) -> None:
-    targets = {"chatmop": A}
+    targets = {"handbook": A}
     _live_targets(monkeypatch, targets)
-    _scoped_key(monkeypatch, ["alias:chatmop"])
+    _scoped_key(monkeypatch, ["alias:handbook"])
     _unknown_collections(monkeypatch)
 
     assert client.get(f"/api/v1/collections/{A}", headers=HEADERS).status_code == 404
     assert client.get(f"/api/v1/collections/{B}", headers=HEADERS).status_code == 403
 
-    targets["chatmop"] = B  # the switch — no key edit, no cache flush
+    targets["handbook"] = B  # the switch — no key edit, no cache flush
     assert client.get(f"/api/v1/collections/{A}", headers=HEADERS).status_code == 403
     assert client.get(f"/api/v1/collections/{B}", headers=HEADERS).status_code == 404
-    assert client.get("/api/v1/collections/chatmop", headers=HEADERS).status_code == 404
+    assert client.get("/api/v1/collections/handbook", headers=HEADERS).status_code == 404
 
 
 def test_alias_scoped_key_fails_closed_once_the_alias_is_gone(client, monkeypatch) -> None:
-    targets = {"chatmop": A}
+    targets = {"handbook": A}
     _live_targets(monkeypatch, targets)
-    _scoped_key(monkeypatch, ["alias:chatmop"])
+    _scoped_key(monkeypatch, ["alias:handbook"])
     _unknown_collections(monkeypatch)
 
-    del targets["chatmop"]
+    del targets["handbook"]
     assert client.get(f"/api/v1/collections/{A}", headers=HEADERS).status_code == 403
 
 
 async def test_key_write_refuses_an_unknown_alias(fastapi_app, monkeypatch) -> None:
     from backend.libs.auth import KeyPermissions, KeyScopeAliases  # noqa: PLC0415
 
-    _live_targets(monkeypatch, {"chatmop": A})
-    ok = KeyPermissions.model_validate({"capabilities": ["read"], "collections": ["alias:chatmop"]})
+    _live_targets(monkeypatch, {"handbook": A})
+    ok = KeyPermissions.model_validate(
+        {"capabilities": ["read"], "collections": ["alias:handbook"]}
+    )
     await KeyScopeAliases.validate_scope_entries(ok)
     bad = KeyPermissions.model_validate({"capabilities": ["read"], "collections": ["alias:gone"]})
     with pytest.raises(HTTPException) as refused:
@@ -182,7 +184,7 @@ def _write(previous: uuid.UUID | None, target: uuid.UUID = A):
     from shared_libs.services.db.facades import CollectionAliasWrite  # noqa: PLC0415
 
     now = datetime.now(UTC)
-    return CollectionAliasWrite("chatmop", target, previous, now, now)
+    return CollectionAliasWrite("handbook", target, previous, now, now)
 
 
 def _alias_store(monkeypatch, **methods) -> None:
@@ -198,9 +200,9 @@ def _alias_store(monkeypatch, **methods) -> None:
 def test_put_alias_creates_then_repoints(client, monkeypatch) -> None:
     _alias_store(monkeypatch, set=AsyncMock(side_effect=[_write(None), _write(A, B)]))
 
-    created = client.put("/api/v1/collection-aliases/chatmop", json={"collection_id": str(A)})
+    created = client.put("/api/v1/collection-aliases/handbook", json={"collection_id": str(A)})
     assert created.status_code == 201 and created.json()["created"] is True
-    moved = client.put("/api/v1/collection-aliases/chatmop", json={"collection_id": str(B)})
+    moved = client.put("/api/v1/collection-aliases/handbook", json={"collection_id": str(B)})
     assert moved.status_code == 200
     assert moved.json()["previous_collection_id"] == str(A)
     assert moved.json()["collection_id"] == str(B)
@@ -215,11 +217,11 @@ def test_put_alias_refusals(client, monkeypatch) -> None:
     _alias_store(
         monkeypatch,
         set=AsyncMock(
-            side_effect=[CollectionAliasNameClashError("chatmop", "ChatMop"),
+            side_effect=[CollectionAliasNameClashError("handbook", "HandBook"),
                          CollectionAliasTargetMissingError(A)]
         ),
     )  # fmt: skip
-    url = "/api/v1/collection-aliases/chatmop"
+    url = "/api/v1/collection-aliases/handbook"
     assert client.put(url, json={"collection_id": str(A)}).status_code == 409
     assert client.put(url, json={"collection_id": str(A)}).status_code == 404
     bad = client.put("/api/v1/collection-aliases/Bad", json={"collection_id": str(A)})
@@ -229,8 +231,8 @@ def test_put_alias_refusals(client, monkeypatch) -> None:
 def test_delete_alias(client, monkeypatch) -> None:
     _alias_store(monkeypatch, delete=AsyncMock(side_effect=[True, False]))
 
-    assert client.delete("/api/v1/collection-aliases/chatmop").status_code == 204
-    assert client.delete("/api/v1/collection-aliases/chatmop").status_code == 404
+    assert client.delete("/api/v1/collection-aliases/handbook").status_code == 204
+    assert client.delete("/api/v1/collection-aliases/handbook").status_code == 404
 
 
 async def test_collection_name_equal_to_an_alias_is_a_409(fastapi_app, monkeypatch) -> None:
@@ -242,7 +244,7 @@ async def test_collection_name_equal_to_an_alias_is_a_409(fastapi_app, monkeypat
         CONTEXT.database.collection_aliases, "name_is_alias", AsyncMock(return_value=True)
     )
     with pytest.raises(HTTPException) as refused:
-        await CollectionNameGuard.assert_free("ChatMop")
+        await CollectionNameGuard.assert_free("HandBook")
     assert refused.value.status_code == 409 and "alias" in refused.value.detail
 
 
@@ -253,10 +255,10 @@ def test_delete_of_an_aliased_collection_is_a_409(client, monkeypatch) -> None:
     monkeypatch.setattr(
         CONTEXT.database.collections,
         "delete",
-        AsyncMock(side_effect=CollectionAliasedError(A, ["chatmop"])),
+        AsyncMock(side_effect=CollectionAliasedError(A, ["handbook"])),
     )
     response = client.delete(f"/api/v1/collections/{A}")
-    assert response.status_code == 409 and "chatmop" in response.json()["detail"]
+    assert response.status_code == 409 and "handbook" in response.json()["detail"]
 
 
 # ── audit attribution ────────────────────────────────────────────────────────────────────────────
@@ -265,8 +267,8 @@ def test_delete_of_an_aliased_collection_is_a_409(client, monkeypatch) -> None:
 def test_audit_targets_alias_routes_by_name(fastapi_app) -> None:
     from backend.libs.audit.target_parser import AuditTargetParser  # noqa: PLC0415
 
-    assert AuditTargetParser.parse("/api/v1/collection-aliases/chatmop") == (
+    assert AuditTargetParser.parse("/api/v1/collection-aliases/handbook") == (
         "collection_alias",
-        "chatmop",
+        "handbook",
     )
-    assert AuditTargetParser.parse("/api/v1/collections/chatmop") == ("collection", None)
+    assert AuditTargetParser.parse("/api/v1/collections/handbook") == ("collection", None)

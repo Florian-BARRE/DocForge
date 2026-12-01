@@ -60,11 +60,11 @@ def test_document_metadata_value_is_nul_stripped() -> None:
     data = {
         "document_id": old_doc,
         "field_name": "author",
-        "value": ["L’AFD est un établissement.", f"service{_NUL} fait."],
+        "value": ["L’agence est un établissement.", f"service{_NUL} fait."],
         "origin": FieldOrigin.GENERATED.value,
     }
 
     row = RowDeserializer.document_metadata(data, ctx)
 
     assert row is not None
-    assert row.value == ["L’AFD est un établissement.", "service fait."]
+    assert row.value == ["L’agence est un établissement.", "service fait."]

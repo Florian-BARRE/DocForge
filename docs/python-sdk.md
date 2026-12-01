@@ -519,8 +519,8 @@ Who changed a collection's pipeline/search config, when and what — and restore
 
 ### `collection_aliases` — stable collection names
 
-A stable name (`chatmop`) pointing at one collection; re-point it to switch every client and every key
-scoped `alias:chatmop` to a rebuilt collection. Usable wherever a `collection_id` is taken.
+A stable name (`handbook`) pointing at one collection; re-point it to switch every client and every key
+scoped `alias:handbook` to a rebuilt collection. Usable wherever a `collection_id` is taken.
 
 | Method | Returns | Description |
 |---|---|---|
