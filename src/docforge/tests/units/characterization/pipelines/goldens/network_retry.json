@@ -1,0 +1,534 @@
+{
+ "is_transient": {
+  "TimeoutError": false,
+  "ValueError": false,
+  "httpx.ConnectError": true,
+  "httpx.ConnectTimeout": true,
+  "httpx.HTTPStatusError.400": false,
+  "httpx.HTTPStatusError.401": false,
+  "httpx.HTTPStatusError.403": false,
+  "httpx.HTTPStatusError.404": false,
+  "httpx.HTTPStatusError.408": false,
+  "httpx.HTTPStatusError.409": false,
+  "httpx.HTTPStatusError.413": false,
+  "httpx.HTTPStatusError.422": false,
+  "httpx.HTTPStatusError.429": true,
+  "httpx.HTTPStatusError.500": true,
+  "httpx.HTTPStatusError.501": false,
+  "httpx.HTTPStatusError.502": true,
+  "httpx.HTTPStatusError.503": true,
+  "httpx.HTTPStatusError.504": true,
+  "httpx.ReadTimeout": true,
+  "httpx.RemoteProtocolError": true,
+  "httpx2.ConnectError": false,
+  "openai.APIConnectionError": true,
+  "openai.APITimeoutError": true,
+  "openai.AuthenticationError": false,
+  "openai.BadRequestError": false,
+  "openai.InternalServerError": true,
+  "openai.NotFoundError": false,
+  "openai.PermissionDeniedError": false,
+  "openai.RateLimitError": true,
+  "openai.UnprocessableEntityError": false
+ },
+ "node_config_defaults": {
+  "chunker.semantic": {
+   "max_retries": 2,
+   "preflight_timeout_seconds": 10.0,
+   "retry_backoff_seconds": 1.0,
+   "timeout_seconds": 30.0
+  },
+  "converter.gotenberg": {
+   "max_retries": 2,
+   "preflight_timeout_seconds": 10.0,
+   "retry_backoff_seconds": 1.0,
+   "timeout_seconds": 120.0
+  },
+  "embed.bge_server": {
+   "max_retries": 3,
+   "preflight_timeout_seconds": 10.0,
+   "retry_backoff_seconds": 1.5,
+   "timeout_seconds": 60.0
+  },
+  "embed.openai_compatible": {
+   "max_retries": 3,
+   "preflight_timeout_seconds": 10.0,
+   "retry_backoff_seconds": 1.5,
+   "timeout_seconds": 30.0
+  },
+  "enrich.figure_classify": {
+   "max_retries": 2,
+   "preflight_timeout_seconds": 10.0,
+   "retry_backoff_seconds": 1.0,
+   "timeout_seconds": 30.0
+  },
+  "llm.mistral": {
+   "max_retries": 5,
+   "preflight_timeout_seconds": 10.0,
+   "retry_backoff_seconds": 1.0,
+   "timeout_seconds": 60.0
+  },
+  "llm.openai_compatible": {
+   "max_retries": 2,
+   "preflight_timeout_seconds": 10.0,
+   "retry_backoff_seconds": 1.0,
+   "timeout_seconds": 60.0
+  },
+  "metagen.chunk_prep": {
+   "max_retries": 2,
+   "preflight_timeout_seconds": 10.0,
+   "retry_backoff_seconds": 1.0,
+   "timeout_seconds": 30.0
+  },
+  "metagen.document_prep": {
+   "max_retries": 2,
+   "preflight_timeout_seconds": 10.0,
+   "retry_backoff_seconds": 1.0,
+   "timeout_seconds": 30.0
+  },
+  "ocr.mistral": {
+   "max_retries": 2,
+   "preflight_timeout_seconds": 10.0,
+   "retry_backoff_seconds": 1.0,
+   "timeout_seconds": 120.0
+  },
+  "ocr.paddle": {
+   "max_retries": 2,
+   "preflight_timeout_seconds": 10.0,
+   "retry_backoff_seconds": 1.0,
+   "timeout_seconds": 30.0
+  },
+  "parser.dots_ocr": {
+   "max_retries": 2,
+   "preflight_timeout_seconds": 10.0,
+   "retry_backoff_seconds": 1.0,
+   "timeout_seconds": 900.0
+  },
+  "parser.mineru": {
+   "max_retries": 2,
+   "preflight_timeout_seconds": 10.0,
+   "retry_backoff_seconds": 1.0,
+   "timeout_seconds": 900.0
+  },
+  "parser.paddleocr_vl": {
+   "max_retries": 2,
+   "preflight_timeout_seconds": 10.0,
+   "retry_backoff_seconds": 1.0,
+   "timeout_seconds": 600.0
+  },
+  "parser.pp_structure": {
+   "max_retries": 2,
+   "preflight_timeout_seconds": 10.0,
+   "retry_backoff_seconds": 1.0,
+   "timeout_seconds": 300.0
+  },
+  "query.hyde": {
+   "preflight_timeout_seconds": 10.0,
+   "timeout_seconds": 30.0
+  },
+  "query.rewrite": {
+   "preflight_timeout_seconds": 10.0,
+   "timeout_seconds": 30.0
+  },
+  "rerank.cross_encoder": {
+   "preflight_timeout_seconds": 10.0,
+   "timeout_seconds": 60.0
+  },
+  "structgen.openai_compatible": {
+   "max_retries": 2,
+   "preflight_timeout_seconds": 10.0,
+   "retry_backoff_seconds": 1.0,
+   "timeout_seconds": 0.0
+  },
+  "vlm.openai_compatible": {
+   "max_retries": 1,
+   "preflight_timeout_seconds": 10.0,
+   "retry_backoff_seconds": 1.0,
+   "timeout_seconds": 60.0
+  }
+ },
+ "refusal.converter.gotenberg.connect_refused": {
+  "pauses": [
+   1.0,
+   2.0
+  ],
+  "posts": 6,
+  "raised": "httpx.ConnectError"
+ },
+ "refusal.converter.gotenberg.connect_timeout": {
+  "pauses": [
+   1.0,
+   2.0
+  ],
+  "posts": 6,
+  "raised": "httpx.ConnectTimeout"
+ },
+ "refusal.converter.gotenberg.read_timeout": {
+  "pauses": [
+   1.0,
+   2.0
+  ],
+  "posts": 3,
+  "raised": "httpx.ReadTimeout"
+ },
+ "refusal.converter.gotenberg.remote_protocol_error": {
+  "pauses": [
+   1.0,
+   2.0
+  ],
+  "posts": 3,
+  "raised": "httpx.RemoteProtocolError"
+ },
+ "refusal.converter.gotenberg.status_400": {
+  "pauses": [],
+  "posts": 1,
+  "raised": "httpx.HTTPStatusError"
+ },
+ "refusal.converter.gotenberg.status_401": {
+  "pauses": [],
+  "posts": 1,
+  "raised": "httpx.HTTPStatusError"
+ },
+ "refusal.converter.gotenberg.status_413": {
+  "pauses": [],
+  "posts": 1,
+  "raised": "httpx.HTTPStatusError"
+ },
+ "refusal.converter.gotenberg.status_429": {
+  "pauses": [
+   1.0,
+   2.0
+  ],
+  "posts": 3,
+  "raised": "httpx.HTTPStatusError"
+ },
+ "refusal.converter.gotenberg.status_500": {
+  "pauses": [
+   1.0,
+   2.0
+  ],
+  "posts": 3,
+  "raised": "httpx.HTTPStatusError"
+ },
+ "refusal.converter.gotenberg.status_503": {
+  "pauses": [
+   1.0,
+   2.0
+  ],
+  "posts": 3,
+  "raised": "httpx.HTTPStatusError"
+ },
+ "refusal.parser.dots_ocr.connect_refused": {
+  "pauses": [
+   1.0,
+   2.0
+  ],
+  "posts": 6,
+  "raised": "httpx.ConnectError"
+ },
+ "refusal.parser.dots_ocr.connect_timeout": {
+  "pauses": [
+   1.0,
+   2.0
+  ],
+  "posts": 6,
+  "raised": "httpx.ConnectTimeout"
+ },
+ "refusal.parser.dots_ocr.read_timeout": {
+  "pauses": [
+   1.0,
+   2.0
+  ],
+  "posts": 3,
+  "raised": "httpx.ReadTimeout"
+ },
+ "refusal.parser.dots_ocr.remote_protocol_error": {
+  "pauses": [
+   1.0,
+   2.0
+  ],
+  "posts": 3,
+  "raised": "httpx.RemoteProtocolError"
+ },
+ "refusal.parser.dots_ocr.status_400": {
+  "pauses": [],
+  "posts": 1,
+  "raised": "httpx.HTTPStatusError"
+ },
+ "refusal.parser.dots_ocr.status_401": {
+  "pauses": [],
+  "posts": 1,
+  "raised": "httpx.HTTPStatusError"
+ },
+ "refusal.parser.dots_ocr.status_413": {
+  "pauses": [],
+  "posts": 1,
+  "raised": "httpx.HTTPStatusError"
+ },
+ "refusal.parser.dots_ocr.status_429": {
+  "pauses": [
+   1.0,
+   2.0
+  ],
+  "posts": 3,
+  "raised": "httpx.HTTPStatusError"
+ },
+ "refusal.parser.dots_ocr.status_500": {
+  "pauses": [
+   1.0,
+   2.0
+  ],
+  "posts": 3,
+  "raised": "httpx.HTTPStatusError"
+ },
+ "refusal.parser.dots_ocr.status_503": {
+  "pauses": [
+   1.0,
+   2.0
+  ],
+  "posts": 3,
+  "raised": "httpx.HTTPStatusError"
+ },
+ "refusal.parser.mineru.connect_refused": {
+  "pauses": [
+   1.0,
+   2.0
+  ],
+  "posts": 6,
+  "raised": "httpx.ConnectError"
+ },
+ "refusal.parser.mineru.connect_timeout": {
+  "pauses": [
+   1.0,
+   2.0
+  ],
+  "posts": 6,
+  "raised": "httpx.ConnectTimeout"
+ },
+ "refusal.parser.mineru.read_timeout": {
+  "pauses": [
+   1.0,
+   2.0
+  ],
+  "posts": 3,
+  "raised": "httpx.ReadTimeout"
+ },
+ "refusal.parser.mineru.remote_protocol_error": {
+  "pauses": [
+   1.0,
+   2.0
+  ],
+  "posts": 3,
+  "raised": "httpx.RemoteProtocolError"
+ },
+ "refusal.parser.mineru.status_400": {
+  "pauses": [],
+  "posts": 1,
+  "raised": "httpx.HTTPStatusError"
+ },
+ "refusal.parser.mineru.status_401": {
+  "pauses": [],
+  "posts": 1,
+  "raised": "httpx.HTTPStatusError"
+ },
+ "refusal.parser.mineru.status_413": {
+  "pauses": [],
+  "posts": 1,
+  "raised": "httpx.HTTPStatusError"
+ },
+ "refusal.parser.mineru.status_429": {
+  "pauses": [
+   1.0,
+   2.0
+  ],
+  "posts": 3,
+  "raised": "httpx.HTTPStatusError"
+ },
+ "refusal.parser.mineru.status_500": {
+  "pauses": [
+   1.0,
+   2.0
+  ],
+  "posts": 3,
+  "raised": "httpx.HTTPStatusError"
+ },
+ "refusal.parser.mineru.status_503": {
+  "pauses": [
+   1.0,
+   2.0
+  ],
+  "posts": 3,
+  "raised": "httpx.HTTPStatusError"
+ },
+ "refusal.parser.paddleocr_vl.connect_refused": {
+  "pauses": [
+   1.0,
+   2.0
+  ],
+  "posts": 6,
+  "raised": "httpx.ConnectError"
+ },
+ "refusal.parser.paddleocr_vl.connect_timeout": {
+  "pauses": [
+   1.0,
+   2.0
+  ],
+  "posts": 6,
+  "raised": "httpx.ConnectTimeout"
+ },
+ "refusal.parser.paddleocr_vl.read_timeout": {
+  "pauses": [
+   1.0,
+   2.0
+  ],
+  "posts": 3,
+  "raised": "httpx.ReadTimeout"
+ },
+ "refusal.parser.paddleocr_vl.remote_protocol_error": {
+  "pauses": [
+   1.0,
+   2.0
+  ],
+  "posts": 3,
+  "raised": "httpx.RemoteProtocolError"
+ },
+ "refusal.parser.paddleocr_vl.status_400": {
+  "pauses": [],
+  "posts": 1,
+  "raised": "httpx.HTTPStatusError"
+ },
+ "refusal.parser.paddleocr_vl.status_401": {
+  "pauses": [],
+  "posts": 1,
+  "raised": "httpx.HTTPStatusError"
+ },
+ "refusal.parser.paddleocr_vl.status_413": {
+  "pauses": [],
+  "posts": 1,
+  "raised": "httpx.HTTPStatusError"
+ },
+ "refusal.parser.paddleocr_vl.status_429": {
+  "pauses": [
+   1.0,
+   2.0
+  ],
+  "posts": 3,
+  "raised": "httpx.HTTPStatusError"
+ },
+ "refusal.parser.paddleocr_vl.status_500": {
+  "pauses": [
+   1.0,
+   2.0
+  ],
+  "posts": 3,
+  "raised": "httpx.HTTPStatusError"
+ },
+ "refusal.parser.paddleocr_vl.status_503": {
+  "pauses": [
+   1.0,
+   2.0
+  ],
+  "posts": 3,
+  "raised": "httpx.HTTPStatusError"
+ },
+ "refusal.parser.pp_structure.connect_refused": {
+  "pauses": [
+   1.0,
+   2.0
+  ],
+  "posts": 6,
+  "raised": "httpx.ConnectError"
+ },
+ "refusal.parser.pp_structure.connect_timeout": {
+  "pauses": [
+   1.0,
+   2.0
+  ],
+  "posts": 6,
+  "raised": "httpx.ConnectTimeout"
+ },
+ "refusal.parser.pp_structure.read_timeout": {
+  "pauses": [
+   1.0,
+   2.0
+  ],
+  "posts": 3,
+  "raised": "httpx.ReadTimeout"
+ },
+ "refusal.parser.pp_structure.remote_protocol_error": {
+  "pauses": [
+   1.0,
+   2.0
+  ],
+  "posts": 3,
+  "raised": "httpx.RemoteProtocolError"
+ },
+ "refusal.parser.pp_structure.status_400": {
+  "pauses": [],
+  "posts": 1,
+  "raised": "httpx.HTTPStatusError"
+ },
+ "refusal.parser.pp_structure.status_401": {
+  "pauses": [],
+  "posts": 1,
+  "raised": "httpx.HTTPStatusError"
+ },
+ "refusal.parser.pp_structure.status_413": {
+  "pauses": [],
+  "posts": 1,
+  "raised": "httpx.HTTPStatusError"
+ },
+ "refusal.parser.pp_structure.status_429": {
+  "pauses": [
+   1.0,
+   2.0
+  ],
+  "posts": 3,
+  "raised": "httpx.HTTPStatusError"
+ },
+ "refusal.parser.pp_structure.status_500": {
+  "pauses": [
+   1.0,
+   2.0
+  ],
+  "posts": 3,
+  "raised": "httpx.HTTPStatusError"
+ },
+ "refusal.parser.pp_structure.status_503": {
+  "pauses": [
+   1.0,
+   2.0
+  ],
+  "posts": 3,
+  "raised": "httpx.HTTPStatusError"
+ },
+ "schedule.max_retries=0.backoff=1.0": {
+  "attempts": 1,
+  "pauses": []
+ },
+ "schedule.max_retries=2.backoff=1.0": {
+  "attempts": 3,
+  "pauses": [
+   1.0,
+   2.0
+  ]
+ },
+ "schedule.max_retries=3.backoff=0.5": {
+  "attempts": 4,
+  "pauses": [
+   0.5,
+   1.0,
+   1.5
+  ]
+ },
+ "schedule.max_retries=5.backoff=2.0": {
+  "attempts": 6,
+  "pauses": [
+   2.0,
+   4.0,
+   6.0,
+   8.0,
+   10.0
+  ]
+ }
+}

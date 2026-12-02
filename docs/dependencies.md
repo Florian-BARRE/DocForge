@@ -30,6 +30,11 @@ The rule: **break nothing, docling least of all.**
   and, when `src/docforge`'s own dependencies move (FastAPI, pydantic, the parsers...), a smoke ingest
   on a real document. A compose or Dockerfile pin moving: `make config-check-all` (needs Docker).
   Frontend: `npm ci` and `npm run build` in `src/docforge/app/frontend`.
+- **`openai` or `langchain-openai` moving**: the openai SDK owns the retries of the chat nodes, so
+  `src/docforge/tests/units/characterization/pipelines/goldens/llm_refusal.json` (requests sent,
+  pauses, raised error per refusal) shows any change in how a 429, a Retry-After or a refused
+  connection is handled; a drift is reviewed and explained in the pull request, never regenerated
+  blindly.
 - **uv in CI** is one exact release, `UV_VERSION` in the workflow-level `env:` of every workflow
   that installs it (`gate.yml`, `release-sdk.yml`, `retrieval-quality.yml`), passed to each
   `astral-sh/setup-uv` step as `version`: a new uv release cannot change what `uv lock --check`
