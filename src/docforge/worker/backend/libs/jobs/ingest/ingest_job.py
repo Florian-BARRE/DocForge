@@ -90,13 +90,20 @@ class IngestJob:
             )
             return
 
-        # arq's job_try is the attempt counter (1 on first run, increments on retries).
-        await database.jobs.mark_running(
+        # Claim the job (PENDING → RUNNING, a conditional update). A cancel that committed after the
+        # read above wins: the claim is refused and the job never runs. arq's job_try is the attempt
+        # counter (1 on first run, increments on retries).
+        claimed = await database.jobs.mark_running(
             job_uuid,
             worker_id=self._services.worker_id,
             attempt=ctx.get("job_try") or 1,
             started_at=datetime.now(UTC),
         )
+        if not claimed:
+            logger.info(
+                f"Skipping job {job_id} (document {document_id}): no longer pending at claim"
+            )
+            return
         # Flip the DOCUMENT row PENDING → PROCESSING too: mark_running only moves the JOB to RUNNING,
         # so without this the document reads "pending" for the whole run. Guarded to PENDING →
         # PROCESSING, and the terminal DONE/FAILED writes still win.

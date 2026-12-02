@@ -39,7 +39,7 @@
     "src/docforge/tests/units/transfer/test_import.py": 625,
     "src/docforge/tests/units/worker/test_ingestion_facade.py": 830,
     "src/docforge/tests/units/worker/test_jobs_core.py": 626,
-    "src/docforge/tests/units/worker/test_jobs_reaper.py": 713,
+    "src/docforge/tests/units/worker/test_jobs_reaper.py": 637,
     "src/docforge/tests/units/worker/test_worker_translator.py": 446,
     "src/docforge/worker/backend/libs/collection_transfer/restore/importer.py": 545,
     "src/docforge/worker/backend/libs/persistence/translator.py": 500,

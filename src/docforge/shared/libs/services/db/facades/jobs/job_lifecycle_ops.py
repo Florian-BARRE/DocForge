@@ -65,10 +65,10 @@ class JobLifecycleOps(LoggerClass):
 
     async def mark_running(
         self, job_id: uuid.UUID, worker_id: str, attempt: int, started_at: datetime
-    ) -> None:
-        """Claim the job for a worker (retry-safe: clears the previous attempt's outcome)."""
+    ) -> bool:
+        """Claim a PENDING job for a worker; False when it is no longer claimable (do not run it)."""
         async with self._postgres.session() as session:
-            await JobApi.mark_running(session, job_id, worker_id, attempt, started_at)
+            return await JobApi.mark_running(session, job_id, worker_id, attempt, started_at)
 
     async def set_progress(self, job_id: uuid.UUID, current_stage: str, progress: int) -> None:
         """Report the current stage and coarse progress."""

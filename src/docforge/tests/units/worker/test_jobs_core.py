@@ -13,7 +13,7 @@ def _fake_database() -> SimpleNamespace:
     return SimpleNamespace(
         jobs=SimpleNamespace(
             get=AsyncMock(return_value=None),
-            mark_running=AsyncMock(),
+            mark_running=AsyncMock(return_value=True),
             mark_done=AsyncMock(),
             mark_failed=AsyncMock(),
             force_terminate=AsyncMock(),

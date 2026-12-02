@@ -97,7 +97,8 @@ async def rebuild_collection_index(
 
     Returns:
         dict[str, Any]: The new physical store, copied points, swap mode, residual missing vectors
-            (``{"skipped": True}`` when the row was already terminal at dequeue).
+            (``{"skipped": True}`` when the row was terminal at dequeue or no longer pending at
+            claim).
     """
     database = CONTEXT.database
     collection_uuid, job_uuid = uuid.UUID(collection_id), uuid.UUID(job_id)
@@ -109,13 +110,17 @@ async def rebuild_collection_index(
         state = existing.status.value if existing is not None else "deleted"
         CONTEXT.logger.info(f"Skipping rebuild job {job_id} (status={state}) at dequeue")
         return {"skipped": True}
-    # 1. Claim the job.
-    await database.jobs.mark_running(
+    # 1. Claim the job (PENDING → RUNNING, a conditional update): a cancel that committed after the
+    #    read above wins, and the rebuild never starts.
+    claimed = await database.jobs.mark_running(
         job_uuid,
         worker_id=CONTEXT.worker_id,
         attempt=ctx.get("job_try") or 1,
         started_at=datetime.now(UTC),
     )
+    if not claimed:
+        CONTEXT.logger.info(f"Skipping rebuild job {job_id}: no longer pending at claim")
+        return {"skipped": True}
     try:
         # 2. The rebuild proper.
         summary = await _run(collection_uuid, job_uuid)
