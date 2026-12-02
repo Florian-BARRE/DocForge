@@ -44,6 +44,10 @@ concurrency:
   cancel-in-progress: false
 
 env:
+  # The uv every setup-uv step installs: an exact release, so a new uv cannot change what
+  # `uv lock --check` accepts between two runs. Same value in every workflow (a coherence test
+  # checks it); docs/dependencies.md says how it moves.
+  UV_VERSION: "0.13.12"
   # docker/compose release and the SHA-256 of its docker-compose-linux-x86_64 asset (the same
   # Compose line as the maintainers' machines). Move both together.
   COMPOSE_VERSION: v5.6.1
@@ -75,6 +79,7 @@ jobs:
       - name: Install uv
         uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
         with:
+          version: ${{ env.UV_VERSION }}
           enable-cache: true
           # Keep the pruned (smaller) cache: it shares the repo's GHA cache quota.
           prune-cache: true
