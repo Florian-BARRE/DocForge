@@ -7,7 +7,6 @@ import "@tanstack/react-table";
 import type { ColumnFilterKind, ColumnGroup } from "./types";
 
 declare module "@tanstack/react-table" {
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   interface ColumnMeta<TData, TValue> {
     /** Which filter control the header filter row renders for this column; omitted = not filterable. */
     filterKind?: ColumnFilterKind;

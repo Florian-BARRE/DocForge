@@ -9,7 +9,7 @@
 
 import { lazy, Suspense } from "react";
 import { render, screen, waitFor } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import type { Collection } from "./api/collections";
 import type { DocumentQueryResponse } from "./api/corpus";
 import { LoadingState } from "./components/LoadingState";
@@ -27,6 +27,9 @@ vi.mock("./api/corpus", async (importOriginal) => ({
 
 const { getCollection } = await import("./api/collections");
 const { queryDocuments } = await import("./api/corpus");
+
+/** How long vitest may take to transform the lazily imported page tree on a cold, loaded run. */
+const WARM_UP_TIMEOUT_MS = 60_000;
 
 const LazyCorpusPage = lazy(() => import("./features/corpus/CorpusPage").then((m) => ({ default: m.CorpusPage })));
 
@@ -51,6 +54,13 @@ function emptyQueryResponse(): DocumentQueryResponse {
 }
 
 describe("App — lazy route Suspense boundary", () => {
+  // Transform the CorpusPage tree once before the test: on a cold run under the full suite's load,
+  // vitest's on-demand transform alone can outlast the test's timeout. React.lazy still suspends on
+  // its first render (its import() promise is pending), so the fallback-then-page check is intact.
+  beforeAll(async () => {
+    await import("./features/corpus/CorpusPage");
+  }, WARM_UP_TIMEOUT_MS);
+
   it("shows the Suspense fallback, then swaps in the lazily-loaded page", async () => {
     vi.mocked(getCollection).mockResolvedValue(baseCollection);
     vi.mocked(queryDocuments).mockResolvedValue(emptyQueryResponse());

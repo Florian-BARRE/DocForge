@@ -90,8 +90,9 @@ export function useJobFeed(jobId: string) {
 
   // Belt-and-braces reconciliation against the authoritative trace endpoint (see RECONCILE_MS) —
   // keeps the SSE-driven timeline from ever showing a stage frozen "running" past its actual end.
+  const jobStatus = job?.status;
   useEffect(() => {
-    if (!job || TERMINAL.has(job.status)) return;
+    if (!jobStatus || TERMINAL.has(jobStatus)) return;
     let cancelled = false;
     const id = window.setInterval(() => {
       getJobTrace(jobId)
@@ -99,7 +100,7 @@ export function useJobFeed(jobId: string) {
         .catch(() => {});
     }, RECONCILE_MS);
     return () => { cancelled = true; window.clearInterval(id); };
-  }, [jobId, job?.status]);
+  }, [jobId, jobStatus]);
 
   // Optimistic local patch after a cancel call — the SSE stream / poll will reconcile the rest,
   // but this makes the new status/cancel_requested show immediately instead of waiting a tick.

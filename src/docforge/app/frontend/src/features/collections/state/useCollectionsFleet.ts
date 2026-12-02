@@ -105,7 +105,6 @@ export function useCollectionsFleet(initialHealthFilter: FleetHealthFilter = "al
         .then((depth) => setRunningById((prev) => ({ ...prev, [c.id]: depth.running > 0 })))
         .catch(() => {});
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- fan-out keys off the collection id set only.
   }, [collections]);
 
   const entries: FleetEntry[] = useMemo(() => {

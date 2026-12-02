@@ -14,7 +14,7 @@ import {
 } from "./scrubberModel";
 
 export interface PageScrubberState {
-  trackRef: RefObject<HTMLDivElement | null>;
+  trackRef: RefObject<HTMLDivElement>;
   activeIndex: number;
   dragging: boolean;
   hovered: boolean;
