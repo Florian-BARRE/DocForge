@@ -125,8 +125,8 @@ class EnrichBodyBuilder:
         # 3c. The classified-branch fail-soft terminal — added only when a real chain branch exists
         #     (its sole incoming edges are those branches' tail on_failure). It reads the CLASSIFIER's
         #     stamped figure, so a figure whose whole chain failed keeps its classified kind and any
-        #     OCR read text, instead of being reset to the raw item (PIPELINE.md: "VLM KO → kind
-        #     conservé").
+        #     OCR read text, instead of being reset to the raw item (PIPELINE.md: "VLM failure → kind
+        #     kept").
         if has_chain_branch:
             nodes.append(ActionNodeBlob(id=cls.FAILSOFT_ID, family="enrich", kind="figure_entry"))
             bindings[cls.FAILSOFT_ID] = {

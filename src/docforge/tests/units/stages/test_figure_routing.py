@@ -93,7 +93,7 @@ def test_every_chain_tail_fails_soft_to_the_classified_terminal(
         ), f"chain tail '{tail}' has no fail-soft edge to the classified fail-soft terminal"
 
     # The classified fail-soft terminal reads the classifier's stamped figure (kind preserved), NOT
-    # the raw ForEach item — that is the whole point of PIPELINE.md's "VLM KO → kind conservé".
+    # the raw ForEach item — that is the whole point of PIPELINE.md's "VLM failure → kind kept".
     failsoft_binding = body.bindings[EnrichBodyBuilder.FAILSOFT_ID]["figure"]
     assert failsoft_binding.node_id == EnrichBodyBuilder.CLASSIFY_ID
 
