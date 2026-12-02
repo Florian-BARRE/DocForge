@@ -498,10 +498,10 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "configplusplus", specifier = ">=0.1.0" },
-    { name = "fastapi", specifier = ">=0.162.0,<1" },
+    { name = "fastapi", specifier = ">=0.141.1,<1" },
     { name = "loggerplusplus", specifier = ">=1.2.0" },
     { name = "pydantic", specifier = ">=2.11.0,<3" },
-    { name = "uvicorn", specifier = ">=0.54.0,<1" },
+    { name = "uvicorn", specifier = ">=0.52.0,<1" },
 ]
 
 [package.metadata.requires-dev]
