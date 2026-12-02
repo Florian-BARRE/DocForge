@@ -54,5 +54,7 @@ These tests live under `src/docforge/tests/units/` (`coherence/` for the first o
 - `tests/db` (`-m db`) needs a real Postgres (`TEST_POSTGRES_*`): only the CI's `db-tests` job runs it.
 - `src/bge_server`, `src/paddle_server`: sync with `--extra cpu`, then `uv run --no-sync`
   ([dependencies.md](dependencies.md)).
+- `src/model_server_core`: `pytest -q` fails 9 tests of `tests/device/test_cpu_budget.py` outside Linux
+  (`os.sched_getaffinity` is Linux-only); the CI runs on Linux. Its `mypy .` types against Linux on any host.
 - A local stack whose seaweedfs dies with "permission denied": `services/docforge/s3_config.json` must
   be mode 644 (`compose/README.md`, "Dev scenario notes").
