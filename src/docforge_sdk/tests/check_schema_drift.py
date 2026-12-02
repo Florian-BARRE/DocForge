@@ -46,7 +46,7 @@ _COMPLETENESS_FIX_MESSAGE = (
 
 def _load_spec(path: Path) -> dict[str, Any]:
     """Load a full OpenAPI document from disk."""
-    spec: dict[str, Any] = json.loads(path.read_text())
+    spec: dict[str, Any] = json.loads(path.read_text(encoding="utf-8"))
     return spec
 
 

@@ -22,9 +22,9 @@ def _tool_files() -> list[Path]:
 
 def test_tool_files_stay_within_the_unit_size() -> None:
     oversized = {
-        str(path.relative_to(TOOLS_DIR)): len(path.read_text().splitlines())
+        str(path.relative_to(TOOLS_DIR)): len(path.read_text(encoding="utf-8").splitlines())
         for path in _tool_files()
-        if len(path.read_text().splitlines()) > MAX_FILE_LINES
+        if len(path.read_text(encoding="utf-8").splitlines()) > MAX_FILE_LINES
     }
     assert oversized == {}
 
@@ -32,7 +32,7 @@ def test_tool_files_stay_within_the_unit_size() -> None:
 def test_no_register_function_is_a_giant_closure() -> None:
     oversized: dict[str, int] = {}
     for path in _tool_files():
-        for node in ast.walk(ast.parse(path.read_text())):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
             if isinstance(node, ast.FunctionDef) and node.name.startswith("register"):
                 length = (node.end_lineno or node.lineno) - node.lineno + 1
                 if length > MAX_REGISTER_FUNCTION_LINES:

@@ -26,7 +26,9 @@ from shared_libs.public_models import BlockType, DocumentIR, IntakeResult
 # ==================== the fixture sidecar contract ====================
 
 _CONTRACT = json.loads(
-    (pathlib.Path(__file__).parent / "fixtures" / "dots_ocr_contract.json").read_text()
+    (pathlib.Path(__file__).parent / "fixtures" / "dots_ocr_contract.json").read_text(
+        encoding="utf-8"
+    )
 )
 
 

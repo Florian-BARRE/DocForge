@@ -166,7 +166,9 @@ def test_every_api_route_is_documented_in_rest_api_md() -> None:
     "rest-api.md misses N live endpoints" class, which had already REGROWN to 16 routes within
     days of being fixed, becomes impossible to regrow silently."""
     snapshot = json.loads(
-        (_SRC_ROOT.parent / "docforge_sdk" / "tests" / "openapi_snapshot.json").read_text()
+        (_SRC_ROOT.parent / "docforge_sdk" / "tests" / "openapi_snapshot.json").read_text(
+            encoding="utf-8"
+        )
     )
     rest = (_REPO_ROOT / "docs" / "rest-api.md").read_text(encoding="utf-8")
     missing = [

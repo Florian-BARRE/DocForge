@@ -23,14 +23,14 @@ _ROOT = pathlib.Path(__file__).resolve().parents[3]  # …/src
 
 def _toml_version(path: pathlib.Path) -> str:
     """Read the first ``version = "x.y.z"`` from a pyproject.toml."""
-    match = re.search(r'(?m)^version\s*=\s*"([^"]+)"', path.read_text())
+    match = re.search(r'(?m)^version\s*=\s*"([^"]+)"', path.read_text(encoding="utf-8"))
     assert match, f"no version in {path}"
     return match.group(1)
 
 
 def _sdk_version(path: pathlib.Path) -> str:
     """Read ``__version__ = "x.y.z"`` from a ``_version.py`` (the SDK's, the MCP server's)."""
-    match = re.search(r'__version__\s*=\s*"([^"]+)"', path.read_text())
+    match = re.search(r'__version__\s*=\s*"([^"]+)"', path.read_text(encoding="utf-8"))
     assert match, f"no __version__ in {path}"
     return match.group(1)
 

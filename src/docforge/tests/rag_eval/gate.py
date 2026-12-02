@@ -239,16 +239,20 @@ class RetrievalQualityGate(LoggerClass):
 
         # 3. Persist the report when asked (the workflow always asks, for the uploaded artifact).
         if self._config.out is not None:
-            self._config.out.write_text(json.dumps(report.to_dict(), indent=2) + "\n")
+            self._config.out.write_text(
+                json.dumps(report.to_dict(), indent=2) + "\n", encoding="utf-8"
+            )
 
         # 4. `--update-baseline` writes and stops — a human reviews and commits it, CI never passes it.
         if self._config.update_baseline:
-            self._config.baseline.write_text(json.dumps(report.to_dict(), indent=2) + "\n")
+            self._config.baseline.write_text(
+                json.dumps(report.to_dict(), indent=2) + "\n", encoding="utf-8"
+            )
             self.logger.info(f"Baseline written to {self._config.baseline} — review and commit it")
             return 0
 
         # 5. Compare against the committed baseline and print a human-readable verdict.
-        baseline = json.loads(self._config.baseline.read_text())
+        baseline = json.loads(self._config.baseline.read_text(encoding="utf-8"))
         verdict = compare(report.to_dict(), baseline, self._config.tolerance)
         self._print_verdict(report, verdict)
         return 0 if verdict.passed else 1

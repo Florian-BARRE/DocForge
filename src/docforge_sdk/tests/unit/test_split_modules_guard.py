@@ -52,7 +52,7 @@ def _source_files() -> list[Path]:
 @pytest.mark.parametrize("path", _source_files(), ids=lambda p: str(p.relative_to(_SDK_ROOT)))
 def test_source_file_fits_the_unit_size(path: Path) -> None:
     """No resource or model source file exceeds the 400-line unit size."""
-    assert len(path.read_text().splitlines()) <= _MAX_LINES
+    assert len(path.read_text(encoding="utf-8").splitlines()) <= _MAX_LINES
 
 
 @pytest.mark.parametrize("package_name", _SPLIT_PACKAGES)

@@ -24,7 +24,7 @@ def _schemas() -> dict[str, Any]:
     """Load the committed OpenAPI component schemas, or skip when the snapshot is missing."""
     if not _SNAPSHOT.exists():
         pytest.skip("OpenAPI snapshot not available — skipping model/API parity check.")
-    spec = json.loads(_SNAPSHOT.read_text())
+    spec = json.loads(_SNAPSHOT.read_text(encoding="utf-8"))
     return spec["components"]["schemas"]
 
 

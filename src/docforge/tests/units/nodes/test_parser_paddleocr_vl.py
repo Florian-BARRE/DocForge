@@ -29,7 +29,9 @@ from shared_libs.public_models import BlockType, DocumentIR, IntakeResult
 # ==================== the real captured sidecar contract ====================
 
 _CONTRACT = json.loads(
-    (pathlib.Path(__file__).parent / "fixtures" / "paddleocr_vl_contract.json").read_text()
+    (pathlib.Path(__file__).parent / "fixtures" / "paddleocr_vl_contract.json").read_text(
+        encoding="utf-8"
+    )
 )
 
 # A tiny canned contract for the _parse network test (a table + a formula + an image + an unmapped

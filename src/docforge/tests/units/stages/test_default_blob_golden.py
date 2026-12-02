@@ -38,7 +38,7 @@ def _shape_hash(blob: dict) -> str:
 
 
 def test_default_blob_matches_the_frozen_golden() -> None:
-    expected = json.loads(_GOLDEN.read_text())
+    expected = json.loads(_GOLDEN.read_text(encoding="utf-8"))
     actual = _default_blob()
     assert actual == expected
 
@@ -57,7 +57,7 @@ def test_default_blob_shape_change_forces_engine_version_bump() -> None:
        stale → FAIL asking for its regeneration so the new pair is frozen.
     """
     # 1. Compare the live shape against the frozen fingerprint.
-    record = json.loads(_VERSION_LOCK.read_text())
+    record = json.loads(_VERSION_LOCK.read_text(encoding="utf-8"))
     frozen_version = record["engine_blob_version"]
     frozen_hash = record["blob_sha256"]
     current_hash = _shape_hash(_default_blob())

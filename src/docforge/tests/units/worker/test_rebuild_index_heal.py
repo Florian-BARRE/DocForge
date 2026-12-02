@@ -3,6 +3,7 @@ cleanup paths, and the own-row abort between copy batches — all against the in
 """
 
 # ====== Standard Library Imports ======
+import itertools
 import uuid
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
@@ -11,13 +12,13 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from rebuild_qdrant_fake import FakeQdrant, facade, install, record
 
-from shared_libs.public_models import FieldScope
-
 # ====== Internal Project Imports ======
+from shared_libs.public_models import FieldScope
 from shared_libs.services.db.facades import (
     IndexStateFacade,
     RebuildCancelledError,
     StoreCopyResult,
+    store_rebuild_facade,
 )
 from shared_libs.services.db.facades.helpers import DatabaseHelpers
 from shared_libs.services.db.facades.index_rebuild_reconciler import IndexRebuildReconciler
@@ -122,9 +123,17 @@ async def test_first_swap_alias_exhausted_keeps_the_stamped_copy_adoptable(fake,
     assert fake.aliases == {stable: temp}
 
 
-async def test_first_swap_failed_delete_keeps_temp_then_next_rebuild_settles_it(fake, stable):
+async def test_first_swap_failed_delete_keeps_temp_then_next_rebuild_settles_it(
+    fake, stable, monkeypatch
+):
     """A failed delete may still complete server-side, so the stamped temp is never dropped there;
     with the old store surviving, the next rebuild's settle drops it and the old store stays truth."""
+    # The temp name is stamped with time.time_ns(). Two rebuilds against the in-memory fake run
+    # within one tick of a coarse clock (about 0.5 ms on Windows), so both would get the SAME temp
+    # name and the leftover could not be told apart from the new store. A strictly increasing clock
+    # keeps the two generations distinct, as two real rebuild jobs (seconds apart) always are.
+    ticks = itertools.count(1)
+    monkeypatch.setattr(store_rebuild_facade, "time", SimpleNamespace(time_ns=lambda: next(ticks)))
     fake.add(stable, *_V, [record(1, "d1")])
     fake.fail_delete = True
 

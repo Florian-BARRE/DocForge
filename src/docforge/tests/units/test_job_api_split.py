@@ -32,7 +32,7 @@ SPLIT_CLASSES = [
 @pytest.mark.parametrize("path", sorted(JOBS_DIR.glob("*.py")), ids=lambda p: p.name)
 def test_unit_stays_within_line_budget(path: Path) -> None:
     """No unit of apis/jobs/ grows past the 400-line budget."""
-    assert len(path.read_text().splitlines()) <= MAX_LINES
+    assert len(path.read_text(encoding="utf-8").splitlines()) <= MAX_LINES
 
 
 def test_every_public_method_is_owned_by_exactly_one_split_class() -> None:
