@@ -207,7 +207,7 @@ FACADE_SURFACE: dict[str, tuple[str, tuple[str, ...]]] = {
             "async list_jobs_with_names(collection_id: UUID | None = None, statuses: Sequence[JobStatus] | None = None, limit: int | None = None, offset: int = 0, newest_first: bool = True, *, sort_by: str = 'created', stage: str | None = None, error_type: str | None = None, search: str | None = None, created_after: datetime | None = None, created_before: datetime | None = None) -> list[JobWithNames]",
             "async mark_done(job_id: UUID, finished_at: datetime) -> None",
             "async mark_failed(job_id: UUID, error: str, finished_at: datetime, failed_node_id: str | None = None, failed_node_kind: str | None = None, failed_item_index: int | None = None, error_type: str | None = None) -> None",
-            "async mark_running(job_id: UUID, worker_id: str, attempt: int, started_at: datetime) -> None",
+            "async mark_running(job_id: UUID, worker_id: str, attempt: int, started_at: datetime) -> bool",
             "async persist_execution_tree(job_id: UUID, record: NodeExecutionRecord, refs: dict[str, TraceRefs] | None = None) -> None",
             "async prune_history(cutoff: datetime) -> int",
             "async prune_stale_heartbeats(older_than_seconds: float) -> list[str]",

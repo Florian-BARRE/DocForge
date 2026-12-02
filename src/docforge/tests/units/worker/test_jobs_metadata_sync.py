@@ -22,7 +22,7 @@ def _fake_context(*, meta_points=5, filter_points=5, meta_error: Exception | Non
         logger=SimpleNamespace(info=lambda *a, **k: None),
         database=SimpleNamespace(
             jobs=SimpleNamespace(
-                mark_running=AsyncMock(),
+                mark_running=AsyncMock(return_value=True),
                 mark_done=AsyncMock(),
                 mark_failed=AsyncMock(),
             ),
@@ -121,6 +121,24 @@ async def test_claim_failure_propagates_without_marking_failed(
 
     context.database.jobs.mark_failed.assert_not_awaited()
     context.database.meta_vectors.sync_document_meta_vectors.assert_not_awaited()
+
+
+async def test_refused_claim_skips_the_sync(jobs_metadata_sync, monkeypatch) -> None:
+    """A row no longer pending (cancelled or abandoned before the claim) is refused: nothing runs and
+    no terminal write lands on it."""
+    context = _fake_context()
+    context.database.jobs.mark_running = AsyncMock(return_value=False)
+    monkeypatch.setattr(jobs_metadata_sync, "CONTEXT", context)
+
+    result = await jobs_metadata_sync.sync_document_metadata(
+        {}, str(uuid.uuid4()), str(uuid.uuid4())
+    )
+
+    assert result == {"meta_points": 0, "filter_points": 0}
+    context.database.meta_vectors.sync_document_meta_vectors.assert_not_awaited()
+    context.database.filters.sync_document_filter_payloads.assert_not_awaited()
+    context.database.jobs.mark_done.assert_not_awaited()
+    context.database.jobs.mark_failed.assert_not_awaited()
 
 
 async def test_invalid_job_id_raises_before_any_lifecycle_call(

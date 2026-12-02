@@ -295,38 +295,8 @@ UPDATE job SET status=%(status)s, error=%(error)s, finished_at=%(finished_at)s, 
 --
 execute:
 UPDATE job_stage_event SET status=%(status)s, finished_at=%(finished_at)s, detail=%(detail)s WHERE job_stage_event.job_id = %(job_id_1)s::UUID AND job_stage_event.finished_at IS NULL""",
-    "mark_running": """get:Job
---
-set:Job.status=<JobStatus.RUNNING: 'running'>
---
-set:Job.worker_id='worker-1'
---
-set:Job.attempt=2
---
-set:Job.started_at=datetime.datetime(2026, 1, 2, 3, 4, 5)
---
-set:Job.error=None
---
-set:Job.finished_at=None
---
-set:Job.current_stage=None
---
-set:Job.progress=0
---
-set:Job.cancel_requested=False
---
-set:Job.failed_node_id=None
---
-set:Job.failed_node_kind=None
---
-set:Job.failed_item_index=None
---
-set:Job.error_type=None
---
-set:Job.items_done=None
---
-set:Job.items_total=None""",
-    "mark_running[terminal-job-untouched]": """get:Job""",
+    "mark_running": """execute:
+UPDATE job SET status=%(status)s, cancel_requested=%(cancel_requested)s, worker_id=%(worker_id)s, attempt=%(attempt)s, current_stage=%(current_stage)s, progress=%(progress)s, error=%(error)s, started_at=%(started_at)s, finished_at=%(finished_at)s, items_done=%(items_done)s, items_total=%(items_total)s, failed_node_id=%(failed_node_id)s, failed_node_kind=%(failed_node_kind)s, failed_item_index=%(failed_item_index)s, error_type=%(error_type)s, updated_at=now() WHERE job.id = %(id_1)s::UUID AND job.status = %(status_1)s RETURNING job.id""",
     "mark_terminal": """execute:
 UPDATE job SET status=%(status)s, cancel_requested=%(cancel_requested)s, error=%(error)s, finished_at=%(finished_at)s, updated_at=now() WHERE job.id = %(id_1)s::UUID AND job.status IN (__[POSTCOMPILE_status_1]) RETURNING job.document_id, job.collection_id, job.status, job.kind, job.cancel_requested, job.worker_id, job.attempt, job.current_stage, job.progress, job.error, job.started_at, job.finished_at, job.total_prompt_tokens, job.total_completion_tokens, job.cost_usd, job.trace_payload_bytes, job.items_done, job.items_total, job.failed_node_id, job.failed_node_kind, job.failed_item_index, job.error_type, job.replay_from, job.id, job.created_at, job.updated_at
 --

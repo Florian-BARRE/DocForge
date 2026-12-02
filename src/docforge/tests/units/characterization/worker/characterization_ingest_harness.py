@@ -64,6 +64,7 @@ class IngestHarness:
         root_node_ids: tuple[str, ...] = (),
         existing_job: Any = None,
         cancel_requested: bool = False,
+        claimed: bool = True,
     ) -> None:
         """
         Args:
@@ -79,6 +80,7 @@ class IngestHarness:
             root_node_ids (tuple[str, ...]): The normalized blob's top-level node ids.
             existing_job (Any): What ``jobs.get`` returns (None = a plain fresh job).
             cancel_requested (bool): What ``jobs.is_cancel_requested`` answers.
+            claimed (bool): What ``jobs.mark_running`` answers (False: the claim was refused).
         """
         self.jobs_core = jobs_core
         self.jobs_replay = jobs_replay
@@ -95,7 +97,7 @@ class IngestHarness:
         self.run_behaviour: Any = None
         self.cache_hook = SimpleNamespace(report=None)
 
-        self.database = self._build_database(existing_job, cancel_requested)
+        self.database = self._build_database(existing_job, cancel_requested, claimed)
         self.context = SimpleNamespace(
             database=self.database,
             s3=_FakeS3(),
@@ -175,7 +177,9 @@ class IngestHarness:
             await self.run_behaviour(kwargs)
         return self.bundle, self.record
 
-    def _build_database(self, existing_job: Any, cancel_requested: bool) -> SimpleNamespace:
+    def _build_database(
+        self, existing_job: Any, cancel_requested: bool, claimed: bool
+    ) -> SimpleNamespace:
         self.document = SimpleNamespace(
             id=self.document_id,
             collection_id=self.collection_id,
@@ -196,7 +200,7 @@ class IngestHarness:
         return SimpleNamespace(
             jobs=SimpleNamespace(
                 get=a("jobs.get", existing_job),
-                mark_running=a("jobs.mark_running"),
+                mark_running=a("jobs.mark_running", claimed),
                 mark_done=a("jobs.mark_done"),
                 mark_failed=a("jobs.mark_failed"),
                 force_terminate=a("jobs.force_terminate"),

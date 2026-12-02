@@ -61,7 +61,7 @@ def _context(
                     return_value=SimpleNamespace(status=existing_status, cancel_requested=False)
                 ),
                 force_terminate=_recorder(log, "force_terminate"),
-                mark_running=_recorder(log, "mark_running"),
+                mark_running=_recorder(log, "mark_running", result=True),
                 set_progress=AsyncMock(),
                 mark_done=_recorder(log, "mark_done"),
                 mark_failed=_recorder(log, "mark_failed"),
@@ -179,6 +179,20 @@ async def test_terminal_row_at_dequeue_is_skipped(jobs_rebuild, monkeypatch, sta
     # The admission lock is gone once the row is terminal: never copy a store ingests may be writing.
     assert summary == {"skipped": True}
     assert log == []
+
+
+async def test_refused_claim_is_skipped(jobs_rebuild, monkeypatch) -> None:
+    log: list[str] = []
+    context = _context(log)
+    # A cancel committed between the dequeue read and the claim: the conditional claim is refused.
+    context.database.jobs.mark_running = _recorder(log, "mark_running", result=False)
+    monkeypatch.setattr(jobs_rebuild, "CONTEXT", context)
+
+    summary = await jobs_rebuild.rebuild_collection_index({}, str(uuid.uuid4()), str(uuid.uuid4()))
+
+    # Nothing after the refused claim runs, and the cancelled row is not rewritten.
+    assert summary == {"skipped": True}
+    assert log == ["mark_running"]
 
 
 async def test_pre_swap_cancel_marks_cancelled_not_failed(jobs_rebuild, monkeypatch) -> None:

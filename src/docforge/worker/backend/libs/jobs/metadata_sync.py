@@ -35,20 +35,24 @@ async def sync_document_metadata(
         job_id (str): The tracked job row's id to drive (UUID as string).
 
     Returns:
-        dict[str, int]: ``{"meta_points": n, "filter_points": m}`` — points patched per axis.
+        dict[str, int]: ``{"meta_points": n, "filter_points": m}`` — points patched per axis (both 0
+            when the job was no longer pending at claim).
     """
     database = CONTEXT.database
     document_uuid = uuid.UUID(document_id)
     job_uuid = uuid.UUID(job_id)
 
-    # 1. Claim the tracked job (PENDING → RUNNING). mark_running is retry-safe and refuses to re-open
-    #    a terminal row, so a zombie re-delivery can never resurrect a finished sync.
-    await database.jobs.mark_running(
+    # 1. Claim the tracked job (PENDING → RUNNING, a conditional update). A row no longer pending
+    #    (cancelled, abandoned, reaped, or a zombie re-delivery of a finished sync) is refused: skip it.
+    claimed = await database.jobs.mark_running(
         job_uuid,
         worker_id=CONTEXT.worker_id,
         attempt=ctx.get("job_try") or 1,
         started_at=datetime.now(UTC),
     )
+    if not claimed:
+        CONTEXT.logger.info(f"Skipping metadata sync job {job_id}: no longer pending at claim")
+        return {"meta_points": 0, "filter_points": 0}
     try:
         # 2. Re-embed the short metadata VALUES into their named vectors on every chunk point.
         meta_points = await database.meta_vectors.sync_document_meta_vectors(document_uuid)
