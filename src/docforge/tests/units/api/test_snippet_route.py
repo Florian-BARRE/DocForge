@@ -1,9 +1,10 @@
-"""Config-snippet router: GET/POST /collections/{id}/snippets/{kind}. The database façade is mocked at
-the CONTEXT.database seam (no DB/S3/Qdrant), so the test asserts the route wiring, the exported snippet
-WRAPPER shape ({kind, format_version, docforge_version, body}) with provider secrets masked, and the
-apply path's contract: version-gate + kind-match (both 422), the SnippetImportResult with its
-needs_reindex signal, and the 404 on an unknown collection. The pure shaping/merge is locked elsewhere;
-this exercises the endpoint contract the SDK/MCP/frontend mirror."""
+# ====== Code Summary ======
+# Config-snippet router: GET/POST /collections/{id}/snippets/{kind}. The database façade is mocked at
+# the CONTEXT.database seam (no DB/S3/Qdrant), so the test asserts the route wiring, the exported snippet
+# WRAPPER shape ({kind, format_version, docforge_version, body}) with provider secrets masked, and the
+# apply path's contract: version-gate + kind-match (both 422), the SnippetImportResult with its
+# needs_reindex signal, and the 404 on an unknown collection. The pure shaping/merge is locked elsewhere;
+# this exercises the endpoint contract the SDK/MCP/frontend mirror.
 
 import uuid
 from types import SimpleNamespace

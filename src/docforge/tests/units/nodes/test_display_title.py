@@ -1,4 +1,5 @@
-"""DisplayTitleResolver: a collection's title_field wins over the parser title when it holds a value."""
+# ====== Code Summary ======
+# DisplayTitleResolver: a collection's title_field wins over the parser title when it holds a value.
 
 import pytest
 

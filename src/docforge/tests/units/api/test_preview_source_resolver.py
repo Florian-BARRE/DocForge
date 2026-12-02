@@ -1,4 +1,5 @@
-"""PreviewSourceResolver depends on the PreviewReadPort, not on the Database."""
+# ====== Code Summary ======
+# PreviewSourceResolver depends on the PreviewReadPort, not on the Database.
 
 import uuid
 from types import SimpleNamespace

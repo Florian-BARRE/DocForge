@@ -1,10 +1,10 @@
-"""Metagen family helper coverage: the scope-aware auto-prompt.
-
-The old monolithic metagen nodes are gone (P5c): their grouping / strict-coercion / merge-not-clobber
-/ loud-target behaviour is now proven by the externalised topology (test_metagen_topology.py) and the
-generic structured-generation capability (test_structgen.py). What stays UNIQUE to the metagen family
-is the generative, scope-aware auto-prompt wording — kept here.
-"""
+# ====== Code Summary ======
+# Metagen family helper coverage: the scope-aware auto-prompt.
+#
+# The old monolithic metagen nodes are gone (P5c): their grouping / strict-coercion / merge-not-clobber
+# / loud-target behaviour is now proven by the externalised topology (test_metagen_topology.py) and the
+# generic structured-generation capability (test_structgen.py). What stays UNIQUE to the metagen family
+# is the generative, scope-aware auto-prompt wording — kept here.
 
 from shared_libs.pipelines.ingest.nodes.metagen.base.helpers import MetagenHelpers
 from shared_libs.pipelines.ingest.nodes.metagen.base.node import BaseMetagenNode

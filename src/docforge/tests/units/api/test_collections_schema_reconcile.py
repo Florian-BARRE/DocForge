@@ -1,12 +1,12 @@
-"""Collections router: a schema-change PATCH must RECONCILE the vector store and enqueue the repair
-backfills — not merely flip an informational needs_reindex flag.
-
-A field toggled filterable/semantic after first ingest is the risk: without reconcile its Qdrant
-payload index / named vector is never provisioned and a filter silently returns 0 hits. These pin
-that PATCH .../collections/{id} with a `fields` diff calls collections.reconcile_store (add missing
-indexes live) AND queue.enqueue_backfill (repopulate existing points), while a PATCH that touches no
-fields does neither. CONTEXT.database + CONTEXT.queue are mocked, so no store is touched.
-"""
+# ====== Code Summary ======
+# Collections router: a schema-change PATCH must RECONCILE the vector store and enqueue the repair
+# backfills — not merely flip an informational needs_reindex flag.
+#
+# A field toggled filterable/semantic after first ingest is the risk: without reconcile its Qdrant
+# payload index / named vector is never provisioned and a filter silently returns 0 hits. These pin
+# that PATCH .../collections/{id} with a `fields` diff calls collections.reconcile_store (add missing
+# indexes live) AND queue.enqueue_backfill (repopulate existing points), while a PATCH that touches no
+# fields does neither. CONTEXT.database + CONTEXT.queue are mocked, so no store is touched.
 
 import uuid
 from types import SimpleNamespace

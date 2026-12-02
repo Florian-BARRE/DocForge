@@ -1,8 +1,8 @@
-"""A stopword-only query on a term-based sparse provider (bm25_local) leaves an EMPTY sparse query, so a
-lexical target resolves to no vector (axes=none, []). The read port records THAT cause on the probe,
-and the search response carries a hint naming the target — only for that cause (a query with a term,
-a collection with no sparse axis, or a degraded dense axis records nothing). The route-level wiring is covered in tests/units/api/test_search_termless_hint.py.
-"""
+# ====== Code Summary ======
+# A stopword-only query on a term-based sparse provider (bm25_local) leaves an EMPTY sparse query, so a
+# lexical target resolves to no vector (axes=none, []). The read port records THAT cause on the probe,
+# and the search response carries a hint naming the target — only for that cause (a query with a term,
+# a collection with no sparse axis, or a degraded dense axis records nothing). The route-level wiring is covered in tests/units/api/test_search_termless_hint.py.
 
 import asyncio
 import uuid

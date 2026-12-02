@@ -1,6 +1,7 @@
-"""FlowEngine capture by trace level: OFF captures nothing, SHAPE captures only the cheap summary,
-FULL captures the summary AND the full stripped dump. Same single-node group the score-capture
-tests use (Producer — a plain, non-scored leaf)."""
+# ====== Code Summary ======
+# FlowEngine capture by trace level: OFF captures nothing, SHAPE captures only the cheap summary,
+# FULL captures the summary AND the full stripped dump. Same single-node group the score-capture
+# tests use (Producer — a plain, non-scored leaf).
 
 import asyncio
 

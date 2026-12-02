@@ -1,9 +1,10 @@
-"""Cost-estimate router: POST /collections/{id}/estimate. The database façade is mocked at the
-CONTEXT.database seam (no DB/S3), so the test asserts the route wiring and the 200 response SHAPE the
-preview panel consumes: per-stage breakdown, projected volume, totals, surfaced assumptions and
-caveats. The estimation math is locked separately in tests/units/estimate/. Also covers the 404 on an
-unknown collection. The pipeline used is the stock default (local bge_server embed) so the estimate
-is complete and free — the wiring, not a paid provider, is what this exercises."""
+# ====== Code Summary ======
+# Cost-estimate router: POST /collections/{id}/estimate. The database façade is mocked at the
+# CONTEXT.database seam (no DB/S3), so the test asserts the route wiring and the 200 response SHAPE the
+# preview panel consumes: per-stage breakdown, projected volume, totals, surfaced assumptions and
+# caveats. The estimation math is locked separately in tests/units/estimate/. Also covers the 404 on an
+# unknown collection. The pipeline used is the stock default (local bge_server embed) so the estimate
+# is complete and free — the wiring, not a paid provider, is what this exercises.
 
 import uuid
 from types import SimpleNamespace

@@ -1,8 +1,8 @@
-"""Per-slot embed secrets: ``dense.api_key`` / ``sparse.api_key`` are masked on read and restored only
-at the SAME slot endpoint; a not-yet-healed legacy stored node (``bge_server`` / ``openai_compatible``
-with a top-level key) is the secret source of the migrated slots a client writes back
-(``_as_slot_source``), never across an endpoint change.
-"""
+# ====== Code Summary ======
+# Per-slot embed secrets: ``dense.api_key`` / ``sparse.api_key`` are masked on read and restored only
+# at the SAME slot endpoint; a not-yet-healed legacy stored node (``bge_server`` / ``openai_compatible``
+# with a top-level key) is the secret source of the migrated slots a client writes back
+# (``_as_slot_source``), never across an endpoint change.
 
 import pytest
 

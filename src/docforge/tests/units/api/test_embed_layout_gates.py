@@ -1,7 +1,8 @@
-"""The config-derived vector layout (embed dense/sparse slots) and the gates it drives: the layout read
-off the embed config, the store schema (content axes + the all-or-none sparse IDF modifier), the
-missing/mismatched vector rule (``needs_reindex``), and the sparse-only search gates (semantic target
-→ 422, dense_only search blob → 422, a sparse vector declared for another encoder → rebuild hint)."""
+# ====== Code Summary ======
+# The config-derived vector layout (embed dense/sparse slots) and the gates it drives: the layout read
+# off the embed config, the store schema (content axes + the all-or-none sparse IDF modifier), the
+# missing/mismatched vector rule (``needs_reindex``), and the sparse-only search gates (semantic target
+# → 422, dense_only search blob → 422, a sparse vector declared for another encoder → rebuild hint).
 
 import uuid
 from types import SimpleNamespace

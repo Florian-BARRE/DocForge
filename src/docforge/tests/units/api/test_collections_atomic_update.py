@@ -1,12 +1,13 @@
-"""V8 write-atomicity: a collection PATCH applies EVERY DB part in ONE transaction.
-
-Before this, the router applied contract / schema / config / overrides as separate facade calls, each
-in its own session — a mid-sequence failure left a half-patched collection (e.g. contract renamed but
-schema not). ``CollectionsFacade.apply_update`` now threads a SINGLE session through all the parts, so
-any failure rolls the WHOLE patch back. These pin the transaction semantics with a session mock that
-mirrors ``PostgresClient.session`` exactly (commit on clean exit, rollback + re-raise on error) — the
-Qdrant reconcile/backfill deliberately stays OUT of this transaction (it is the router's post-commit
-best-effort step, covered by test_collections_schema_reconcile)."""
+# ====== Code Summary ======
+# V8 write-atomicity: a collection PATCH applies EVERY DB part in ONE transaction.
+#
+# Before this, the router applied contract / schema / config / overrides as separate facade calls, each
+# in its own session — a mid-sequence failure left a half-patched collection (e.g. contract renamed but
+# schema not). ``CollectionsFacade.apply_update`` now threads a SINGLE session through all the parts, so
+# any failure rolls the WHOLE patch back. These pin the transaction semantics with a session mock that
+# mirrors ``PostgresClient.session`` exactly (commit on clean exit, rollback + re-raise on error) — the
+# Qdrant reconcile/backfill deliberately stays OUT of this transaction (it is the router's post-commit
+# best-effort step, covered by test_collections_schema_reconcile).
 
 import uuid
 from contextlib import asynccontextmanager

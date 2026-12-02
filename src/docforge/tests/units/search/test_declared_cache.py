@@ -1,4 +1,5 @@
-"""DeclaredVectorsCache — one store read per collection per TTL; an expired entry is re-read."""
+# ====== Code Summary ======
+# DeclaredVectorsCache — one store read per collection per TTL; an expired entry is re-read.
 
 import uuid
 from unittest.mock import AsyncMock

@@ -1,9 +1,9 @@
-"""Bulk re-ingest route: re-run the full pipeline over a collection's corpus (all or an explicit
-subset). The collection must exist (404), the pipeline must be structurally sound (422 — validated
-once, before any job is minted), and an explicit subset must exist AND belong to the collection
-(422; empty list → 422). Each target gets a fresh job enqueued with the collection's budget. No
-live stack — facades + queue mocked.
-"""
+# ====== Code Summary ======
+# Bulk re-ingest route: re-run the full pipeline over a collection's corpus (all or an explicit
+# subset). The collection must exist (404), the pipeline must be structurally sound (422 — validated
+# once, before any job is minted), and an explicit subset must exist AND belong to the collection
+# (422; empty list → 422). Each target gets a fresh job enqueued with the collection's budget. No
+# live stack — facades + queue mocked.
 
 import uuid
 from types import SimpleNamespace

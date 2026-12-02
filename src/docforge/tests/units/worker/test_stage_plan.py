@@ -1,13 +1,13 @@
-"""StagePlanHelpers.planned_stage_ids — the progress DENOMINATOR basis.
-
-The planned (happy) path is the walk from the graph's single entry following every edge EXCEPT the
-escalation/fallback ones (ScoreBelow / OnFailure). A fallback provider reachable ONLY through those
-never runs on a successful pass, so counting it would understate the percentage. These tests cover the
-algorithm on hand-built blobs (linear, escalation, degenerate) AND on the REAL compiled topology, so a
-future change to how a chain expands into top-level nodes cannot silently regress the denominator.
-
-StagePlanHelpers is pure (stdlib only), imported as ``jobs.stage_plan`` once jobs.core has loaded it.
-"""
+# ====== Code Summary ======
+# StagePlanHelpers.planned_stage_ids — the progress DENOMINATOR basis.
+#
+# The planned (happy) path is the walk from the graph's single entry following every edge EXCEPT the
+# escalation/fallback ones (ScoreBelow / OnFailure). A fallback provider reachable ONLY through those
+# never runs on a successful pass, so counting it would understate the percentage. These tests cover the
+# algorithm on hand-built blobs (linear, escalation, degenerate) AND on the REAL compiled topology, so a
+# future change to how a chain expands into top-level nodes cannot silently regress the denominator.
+#
+# StagePlanHelpers is pure (stdlib only), imported as ``jobs.stage_plan`` once jobs.core has loaded it.
 
 import sys
 

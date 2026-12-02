@@ -1,11 +1,11 @@
-"""NetworkRetry bounded retry — the shared transient-only loop of ocr/llm/gotenberg/structgen/pp_structure.
-
-Pins the attempt-count contract so it cannot drift from the bespoke embed/vlm loops: ``max_retries``
-counts retries BEYOND the initial call, so a transient operation is tried exactly ``1 + max_retries``
-times before the error re-raises to the graph's own escalation. The same (0→1, 1→2, 2→3) table the
-embed guard (``test_embed_stage.py``) and the vlm guard (``test_vlm_retry.py``) assert — the three
-families must agree. ``asyncio.sleep`` is stubbed so the backoff costs no wall-clock time.
-"""
+# ====== Code Summary ======
+# NetworkRetry bounded retry — the shared transient-only loop of ocr/llm/gotenberg/structgen/pp_structure.
+#
+# Pins the attempt-count contract so it cannot drift from the bespoke embed/vlm loops: ``max_retries``
+# counts retries BEYOND the initial call, so a transient operation is tried exactly ``1 + max_retries``
+# times before the error re-raises to the graph's own escalation. The same (0→1, 1→2, 2→3) table the
+# embed guard (``test_embed_stage.py``) and the vlm guard (``test_vlm_retry.py``) assert — the three
+# families must agree. ``asyncio.sleep`` is stubbed so the backoff costs no wall-clock time.
 
 from unittest.mock import AsyncMock
 

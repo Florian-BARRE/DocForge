@@ -1,7 +1,8 @@
-"""Model→price table: a known model computes cost = pt/1e6*in + ct/1e6*out, an unknown model
-prices to None (so the UI shows tokens but a "—" cost, never a fabricated number), and zero tokens
-on a known model is exactly 0.0. A paid embedding model (input tokens only) prices against
-EMBED_PRICING at its single input rate."""
+# ====== Code Summary ======
+# Model→price table: a known model computes cost = pt/1e6*in + ct/1e6*out, an unknown model
+# prices to None (so the UI shows tokens but a "—" cost, never a fabricated number), and zero tokens
+# on a known model is exactly 0.0. A paid embedding model (input tokens only) prices against
+# EMBED_PRICING at its single input rate.
 
 from shared_libs.pipelines.nodes import openai_compat
 from shared_libs.pipelines.nodes.openai_compat import (

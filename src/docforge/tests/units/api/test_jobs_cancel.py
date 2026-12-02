@@ -1,12 +1,12 @@
-"""POST /jobs/{id}/cancel — the job-control endpoint (Phase 2 D).
-
-Three surfaces, all serviceless (CONTEXT.database mocked, decisions computed before any mutation):
-  * JobCancellationHelpers.decide — the pure state machine (queued→terminate, running→request/force,
-    terminal→409) proven in isolation.
-  * cancel_job — per-state orchestration: a queued job is force-terminated now, a running job is
-    flagged cooperatively (force=false) or force-terminated (force=true), a finished job is 409, and
-    the collection-scope gate fires (403) BEFORE any mutation while an unknown id is 404.
-"""
+# ====== Code Summary ======
+# POST /jobs/{id}/cancel — the job-control endpoint (Phase 2 D).
+#
+# Three surfaces, all serviceless (CONTEXT.database mocked, decisions computed before any mutation):
+#   * JobCancellationHelpers.decide — the pure state machine (queued→terminate, running→request/force,
+#     terminal→409) proven in isolation.
+#   * cancel_job — per-state orchestration: a queued job is force-terminated now, a running job is
+#     flagged cooperatively (force=false) or force-terminated (force=true), a finished job is 409, and
+#     the collection-scope gate fires (403) BEFORE any mutation while an unknown id is 404.
 
 import uuid
 from types import SimpleNamespace

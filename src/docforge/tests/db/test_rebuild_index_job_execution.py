@@ -1,13 +1,13 @@
-"""EXECUTES the rebuild_index job's DB contract against a real Postgres (migration f7c2d9a4b1e5):
-
-  * a job with ``document_id`` NULL (the collection-level rebuild) is accepted and round-trips;
-  * the partial UNIQUE index ``uq_job_active_rebuild_per_collection`` refuses a second LIVE rebuild for
-    the same collection, but not once the first is terminal, and never touches another collection;
-  * ``IndexRebuildFacade.admit`` maps a live rebuild to IndexRebuildActiveError and live ingest jobs to
-    CollectionBusyError, and ``RebuildGuard`` refuses an ingest admission while a rebuild is live.
-
-Only a real DB evaluates a partial-index predicate — a shape-only unit test cannot prove it.
-"""
+# ====== Code Summary ======
+# EXECUTES the rebuild_index job's DB contract against a real Postgres (migration f7c2d9a4b1e5):
+#
+#   * a job with ``document_id`` NULL (the collection-level rebuild) is accepted and round-trips;
+#   * the partial UNIQUE index ``uq_job_active_rebuild_per_collection`` refuses a second LIVE rebuild for
+#     the same collection, but not once the first is terminal, and never touches another collection;
+#   * ``IndexRebuildFacade.admit`` maps a live rebuild to IndexRebuildActiveError and live ingest jobs to
+#     CollectionBusyError, and ``RebuildGuard`` refuses an ingest admission while a rebuild is live.
+#
+# Only a real DB evaluates a partial-index predicate — a shape-only unit test cannot prove it.
 
 # ====== Standard Library Imports ======
 import uuid

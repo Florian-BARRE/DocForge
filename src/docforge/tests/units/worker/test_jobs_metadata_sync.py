@@ -1,7 +1,8 @@
-"""sync_document_metadata — the per-document metadata re-embed arq task drives its PRE-CREATED tracked
-job row through the lifecycle so the UI can watch it complete: RUNNING at start, DONE on success,
-FAILED (and re-raised) on error. The sync facades themselves are covered elsewhere; here we assert the
-job-lifecycle contract only (serviceless — every facade is mocked)."""
+# ====== Code Summary ======
+# sync_document_metadata — the per-document metadata re-embed arq task drives its PRE-CREATED tracked
+# job row through the lifecycle so the UI can watch it complete: RUNNING at start, DONE on success,
+# FAILED (and re-raised) on error. The sync facades themselves are covered elsewhere; here we assert the
+# job-lifecycle contract only (serviceless — every facade is mocked).
 
 import uuid
 from types import SimpleNamespace

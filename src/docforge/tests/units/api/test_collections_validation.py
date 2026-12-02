@@ -1,8 +1,8 @@
-"""Collections router: MODEL-LEVEL 422s — every case FastAPI/pydantic rejects before the
-handler body ever runs, so no Postgres/store mocking is needed (CONTEXT.database is never
-touched). Store-backed CRUD (name clash 409, schema diff, needs_reindex, delete) lives in
-tests/live/ against the real stack — see [[port-scratchpad-gap-plan]].
-"""
+# ====== Code Summary ======
+# Collections router: MODEL-LEVEL 422s — every case FastAPI/pydantic rejects before the
+# handler body ever runs, so no Postgres/store mocking is needed (CONTEXT.database is never
+# touched). Store-backed CRUD (name clash 409, schema diff, needs_reindex, delete) lives in
+# tests/live/ against the real stack — see [[port-scratchpad-gap-plan]].
 
 import uuid
 

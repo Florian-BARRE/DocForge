@@ -1,8 +1,8 @@
-"""Document explorer + blobs routers: NO-STORE locks — route registration and the path-param
-422s FastAPI rejects before the handler body runs (so CONTEXT.database is never touched). The
-store-backed behaviour (real 404s, metadata resolution, IR/chunk shapes, blob streaming) is
-exercised live against the running stack — see the live verification in the delivery report.
-"""
+# ====== Code Summary ======
+# Document explorer + blobs routers: NO-STORE locks — route registration and the path-param
+# 422s FastAPI rejects before the handler body runs (so CONTEXT.database is never touched). The
+# store-backed behaviour (real 404s, metadata resolution, IR/chunk shapes, blob streaming) is
+# exercised live against the running stack — see the live verification in the delivery report.
 
 import uuid
 from types import SimpleNamespace

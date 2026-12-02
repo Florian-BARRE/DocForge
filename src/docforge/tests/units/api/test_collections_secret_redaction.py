@@ -1,16 +1,16 @@
-"""Collections router: PROVIDER SECRET REDACTION.
-
-The product stores provider api_keys per collection in clear (accepted design), but must NEVER echo
-them on the wire. These tests pin:
-  1. the redaction helper (mask every provider api_key across nested nodes / foreach bodies / the
-     search blob; leave empties; never mutate the stored blob),
-  2. the write-side restore rule (a masked value PATCHed back means "keep the stored key", a real
-     value overwrites, an empty clears, an orphan mask is blanked — never persisted verbatim),
-  3. the end-to-end HTTP surface: neither the list nor the detail response leaks a raw key, and a
-     read→PATCH round-trip of the masked blob keeps the real stored key.
-
-CONTEXT.database is mocked, so no store is touched.
-"""
+# ====== Code Summary ======
+# Collections router: PROVIDER SECRET REDACTION.
+#
+# The product stores provider api_keys per collection in clear (accepted design), but must NEVER echo
+# them on the wire. These tests pin:
+#   1. the redaction helper (mask every provider api_key across nested nodes / foreach bodies / the
+#      search blob; leave empties; never mutate the stored blob),
+#   2. the write-side restore rule (a masked value PATCHed back means "keep the stored key", a real
+#      value overwrites, an empty clears, an orphan mask is blanked — never persisted verbatim),
+#   3. the end-to-end HTTP surface: neither the list nor the detail response leaks a raw key, and a
+#      read→PATCH round-trip of the masked blob keeps the real stored key.
+#
+# CONTEXT.database is mocked, so no store is touched.
 
 from types import SimpleNamespace
 from unittest.mock import AsyncMock

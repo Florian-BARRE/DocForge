@@ -1,4 +1,5 @@
-"""EditError paths shared across operations: unknown kind, duplicate id, unknown container path."""
+# ====== Code Summary ======
+# EditError paths shared across operations: unknown kind, duplicate id, unknown container path.
 
 from shared_libs.pipelines.edit import AddNode, EditError, RemoveNode
 

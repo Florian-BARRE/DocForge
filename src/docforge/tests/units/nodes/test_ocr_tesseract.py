@@ -1,10 +1,10 @@
-"""The Tesseract provider brick — the OCR-family node backed by the local Tesseract binary
-(registration, config shape + knobs, the word-level fold, and _read over a mocked engine).
-
-Everything is offline and dep-free: the engine's ``read`` boundary is monkeypatched to a fixed
-word-level dict, so neither the ``tesseract`` binary nor the ``pytesseract``/Pillow packages are
-needed. Mirrors how the paddle brick is tested (mock the transport, not the real provider).
-"""
+# ====== Code Summary ======
+# The Tesseract provider brick — the OCR-family node backed by the local Tesseract binary
+# (registration, config shape + knobs, the word-level fold, and _read over a mocked engine).
+#
+# Everything is offline and dep-free: the engine's ``read`` boundary is monkeypatched to a fixed
+# word-level dict, so neither the ``tesseract`` binary nor the ``pytesseract``/Pillow packages are
+# needed. Mirrors how the paddle brick is tested (mock the transport, not the real provider).
 
 import asyncio
 import sys

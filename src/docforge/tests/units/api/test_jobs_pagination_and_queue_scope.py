@@ -1,13 +1,13 @@
-"""Jobs router hardening: bounded list pagination + fleet-wide queue-depth scope.
-
-Two audit fixes:
-  * GET /jobs is paginated — ``limit`` is clamped to JOBS_MAX_PAGE_SIZE (a heavily re-ingested
-    collection can hold thousands of rows), and the bounded page is what the facade is asked for.
-  * GET /jobs/queue fleet-wide counts (no collection_id) are FULL-ACCESS only — a collection-scoped
-    key must name a collection it owns, else a 403 (it can never read cross-tenant backlog totals).
-
-CONTEXT.database is mocked.
-"""
+# ====== Code Summary ======
+# Jobs router hardening: bounded list pagination + fleet-wide queue-depth scope.
+#
+# Two audit fixes:
+#   * GET /jobs is paginated — ``limit`` is clamped to JOBS_MAX_PAGE_SIZE (a heavily re-ingested
+#     collection can hold thousands of rows), and the bounded page is what the facade is asked for.
+#   * GET /jobs/queue fleet-wide counts (no collection_id) are FULL-ACCESS only — a collection-scoped
+#     key must name a collection it owns, else a 403 (it can never read cross-tenant backlog totals).
+#
+# CONTEXT.database is mocked.
 
 import uuid
 from types import SimpleNamespace

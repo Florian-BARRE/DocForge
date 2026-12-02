@@ -1,10 +1,10 @@
-"""EXECUTES DocumentApi.update_metadata / delete_metadata against a real Postgres.
-
-The serviceless tests only inspect the compiled statements; only a real DB proves the upsert's
-ON CONFLICT target, that a delete touches ONLY the listed (document, field) rows, that another
-document's value for the same field is untouched, and that a NUL is stripped before Postgres can
-reject it. The NUL is built with ``chr(0)`` so this file never holds a raw null byte.
-"""
+# ====== Code Summary ======
+# EXECUTES DocumentApi.update_metadata / delete_metadata against a real Postgres.
+#
+# The serviceless tests only inspect the compiled statements; only a real DB proves the upsert's
+# ON CONFLICT target, that a delete touches ONLY the listed (document, field) rows, that another
+# document's value for the same field is untouched, and that a NUL is stripped before Postgres can
+# reject it. The NUL is built with ``chr(0)`` so this file never holds a raw null byte.
 
 # ====== Standard Library Imports ======
 import uuid

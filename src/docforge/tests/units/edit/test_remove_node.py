@@ -1,4 +1,5 @@
-"""RemoveNode: bridging a single-in/single-out chain, purging dangling references."""
+# ====== Code Summary ======
+# RemoveNode: bridging a single-in/single-out chain, purging dangling references.
 
 import pytest
 

@@ -1,7 +1,8 @@
-"""A stored embed config that fails validation must never echo its real api_key: not in a log line
-(the layout fallback, the query-embedder probe), not in a raised error (the strict layout used to CREATE
-a store schema, the meta-vector embedder rebuild). The strict layout fails fast naming the embed node;
-the degrading one keeps answering read paths with the default layout."""
+# ====== Code Summary ======
+# A stored embed config that fails validation must never echo its real api_key: not in a log line
+# (the layout fallback, the query-embedder probe), not in a raised error (the strict layout used to CREATE
+# a store schema, the meta-vector embedder rebuild). The strict layout fails fast naming the embed node;
+# the degrading one keeps answering read paths with the default layout.
 
 # ====== Standard Library Imports ======
 from collections.abc import Iterator

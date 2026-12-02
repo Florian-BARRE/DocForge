@@ -1,11 +1,11 @@
-"""The Qdrant half of rebuild_index against an in-memory fake Qdrant (aliases + collections + points).
-
-Covers StoreRebuildFacade (copy drops every ``meta_*_bm25`` vector; a pre-swap failure drops the temp
-and leaves the old store live; first swap = delete + create alias, later swap = atomic alias re-point +
-drop the old physical; a generation stranded by a crashed first swap is re-adopted), QdrantAliasApi
-drop (resolves alias → physical and deletes it + every leftover generation) and the reconciliation's
-vanished-document purge.
-"""
+# ====== Code Summary ======
+# The Qdrant half of rebuild_index against an in-memory fake Qdrant (aliases + collections + points).
+#
+# Covers StoreRebuildFacade (copy drops every ``meta_*_bm25`` vector; a pre-swap failure drops the temp
+# and leaves the old store live; first swap = delete + create alias, later swap = atomic alias re-point +
+# drop the old physical; a generation stranded by a crashed first swap is re-adopted), QdrantAliasApi
+# drop (resolves alias → physical and deletes it + every leftover generation) and the reconciliation's
+# vanished-document purge.
 
 # ====== Standard Library Imports ======
 import uuid

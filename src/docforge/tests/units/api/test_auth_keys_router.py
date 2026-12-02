@@ -1,10 +1,10 @@
-"""The keys-management router (`/api/v1/auth/keys`) — create/list/revoke/rotate against the REAL app
-via TestClient, auth forced ON (overriding the autouse off-by-default fixture). `authenticate`
-resolves the caller through `CONTEXT.database.auth.get_key_with_user` (the AuthMiddleware authN
-gate); the route handlers themselves are mocked on `CONTEXT.database.auth.{get_user_by_username,
-create_key, list_keys, revoke_key}`. No live store — pattern mirrors test_enablement_routes.py
-(per-method monkeypatch on the real CONTEXT.database.auth object) plus the auth-on setup from
-test_auth.py."""
+# ====== Code Summary ======
+# The keys-management router (`/api/v1/auth/keys`) — create/list/revoke/rotate against the REAL app
+# via TestClient, auth forced ON (overriding the autouse off-by-default fixture). `authenticate`
+# resolves the caller through `CONTEXT.database.auth.get_key_with_user` (the AuthMiddleware authN
+# gate); the route handlers themselves are mocked on `CONTEXT.database.auth.{get_user_by_username,
+# create_key, list_keys, revoke_key}`. No live store: a per-method monkeypatch on the real
+# CONTEXT.database.auth object (as test_enablement_routes.py) plus test_auth.py's auth-on setup.
 
 import importlib
 import uuid

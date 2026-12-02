@@ -1,15 +1,15 @@
-"""Agent-UX schema settings on the collections surface (wave A).
-
-Pins:
-  1. field ``description`` — accepted on FieldSpecModel (bounded), NUL-stripped/blank→None on write,
-     read back on the contract, applied by the schema diff, and NEVER a reindex trigger (the index
-     signature ignores it);
-  2. ``title_field`` — validated against the post-write schema's DOCUMENT-scope fields (422 naming the
-     valid choices), explicit null clears, omitted leaves it alone, and a schema diff that orphans it
-     clears it in the same transaction;
-  3. the constant secret mask — no key character leaks, and BOTH the new constant and the legacy
-     ``__redacted__<last4>`` form round-trip to the stored key.
-"""
+# ====== Code Summary ======
+# Agent-UX schema settings on the collections surface (wave A).
+#
+# Pins:
+#   1. field ``description`` — accepted on FieldSpecModel (bounded), NUL-stripped/blank→None on write,
+#      read back on the contract, applied by the schema diff, and NEVER a reindex trigger (the index
+#      signature ignores it);
+#   2. ``title_field`` — validated against the post-write schema's DOCUMENT-scope fields (422 naming the
+#      valid choices), explicit null clears, omitted leaves it alone, and a schema diff that orphans it
+#      clears it in the same transaction;
+#   3. the constant secret mask — no key character leaks, and BOTH the new constant and the legacy
+#      ``__redacted__<last4>`` form round-trip to the stored key.
 
 import uuid
 from contextlib import asynccontextmanager

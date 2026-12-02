@@ -1,7 +1,8 @@
-"""SearchFilterResolver + ZeroHitHintBuilder — the request-edge filter value resolution (Postgres as
-the value oracle, faked here): string-ish values canonicalized to the stored spellings, text fields
-flagged for full-text matching, numbers/ranges untouched, unmatched values hinted with suggestions,
-and the zero-hit "likely culprit" hints."""
+# ====== Code Summary ======
+# SearchFilterResolver + ZeroHitHintBuilder — the request-edge filter value resolution (Postgres as
+# the value oracle, faked here): string-ish values canonicalized to the stored spellings, text fields
+# flagged for full-text matching, numbers/ranges untouched, unmatched values hinted with suggestions,
+# and the zero-hit "likely culprit" hints.
 
 import asyncio
 from types import SimpleNamespace

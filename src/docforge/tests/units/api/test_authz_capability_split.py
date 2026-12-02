@@ -1,10 +1,10 @@
-"""The read_text / read_technical capability split (finding L4): every read route's declared
-capability is pinned (a parametric matrix walking the REAL app's routes), each technical route denies
-a read_text-only key and admits a read_technical one, every text route admits read_text, a legacy
-`read` key keeps the whole read surface, and no route still demands the legacy alias. The HTTP-level
-checks run the real app with auth ON and an `agent_reader` key; `get_collection` withholds the blobs
-and the chunks route drops geometry for a non-technical reader.
-"""
+# ====== Code Summary ======
+# The read_text / read_technical capability split (finding L4): every read route's declared
+# capability is pinned (a parametric matrix walking the REAL app's routes), each technical route denies
+# a read_text-only key and admits a read_technical one, every text route admits read_text, a legacy
+# `read` key keeps the whole read surface, and no route still demands the legacy alias. The HTTP-level
+# checks run the real app with auth ON and an `agent_reader` key; `get_collection` withholds the blobs
+# and the chunks route drops geometry for a non-technical reader.
 
 import importlib
 import uuid

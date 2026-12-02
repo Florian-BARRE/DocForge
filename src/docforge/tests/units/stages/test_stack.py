@@ -1,9 +1,9 @@
-"""SetStack: 0..3 simple contextualize methods, reordering, empty stack disables the stage, plus the
-externalised llm method (prep -> ForEach(llm chain [+ keep_raw]) -> apply): its topology, its
-SetStack->apply->read chain round-trip (1-step AND 2-step, idempotent), and REAL-VIEW parity (a fake
-llm step that ECHOES the document view it received grows chunk.context exactly as the old monolith
-did, with the view mattering — section AND full scope).
-"""
+# ====== Code Summary ======
+# SetStack: 0..3 simple contextualize methods, reordering, empty stack disables the stage, plus the
+# externalised llm method (prep -> ForEach(llm chain [+ keep_raw]) -> apply): its topology, its
+# SetStack->apply->read chain round-trip (1-step AND 2-step, idempotent), and REAL-VIEW parity (a fake
+# llm step that ECHOES the document view it received grows chunk.context exactly as the old monolith
+# did, with the view mattering — section AND full scope).
 
 import itertools
 

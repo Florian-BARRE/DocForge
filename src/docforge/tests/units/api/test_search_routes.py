@@ -1,8 +1,9 @@
-"""Search router: the query-to-hits wiring with the graph-based search pipeline mocked out at the
-CONTEXT.search_service seam. Asserts the route stays the request-side gate (404 / 409 / 422 ladder),
-resolves the query knobs, DELEGATES retrieval to the search service with the right arguments, and
-flattens the graph's Hits (chunk_index/token_count lifted out of Hit.metadata) into the client
-response. No network, no live stack, no hand-rolled facade retrieval."""
+# ====== Code Summary ======
+# Search router: the query-to-hits wiring with the graph-based search pipeline mocked out at the
+# CONTEXT.search_service seam. Asserts the route stays the request-side gate (404 / 409 / 422 ladder),
+# resolves the query knobs, DELEGATES retrieval to the search service with the right arguments, and
+# flattens the graph's Hits (chunk_index/token_count lifted out of Hit.metadata) into the client
+# response. No network, no live stack, no hand-rolled facade retrieval.
 
 from types import SimpleNamespace
 from unittest.mock import AsyncMock

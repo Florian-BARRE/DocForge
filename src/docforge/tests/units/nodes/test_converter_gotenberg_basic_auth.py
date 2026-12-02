@@ -1,11 +1,11 @@
-"""The Gotenberg converter's optional HTTP basic auth for a REMOTE instance.
-
-A collection may point its converter at a remote Gotenberg protected by basic auth (username +
-password stored per-collection). These tests pin that the node attaches an ``httpx.BasicAuth`` to
-BOTH HTTP touchpoints (_convert office route + _preview chromium route) when both credentials are
-set, and attaches NO auth when they are empty (the in-stack service, unchanged). Everything is
-offline: the node's httpx client is monkeypatched, so no live Gotenberg is needed.
-"""
+# ====== Code Summary ======
+# The Gotenberg converter's optional HTTP basic auth for a REMOTE instance.
+#
+# A collection may point its converter at a remote Gotenberg protected by basic auth (username +
+# password stored per-collection). These tests pin that the node attaches an ``httpx.BasicAuth`` to
+# BOTH HTTP touchpoints (_convert office route + _preview chromium route) when both credentials are
+# set, and attaches NO auth when they are empty (the in-stack service, unchanged). Everything is
+# offline: the node's httpx client is monkeypatched, so no live Gotenberg is needed.
 
 import asyncio
 

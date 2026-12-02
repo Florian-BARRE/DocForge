@@ -1,10 +1,10 @@
-"""Search route — per-request tuning (C3) and the blank-query browse pointer.
-
-The service is mocked; these pin the wire contract: the knobs reach the service as a SearchTuning, the
-default response is unchanged (no debug keys), debug adds fusion_score/rerank_score per hit (also on
-top of a projection), a SearchTuningError is a 422, score_kind follows a skipped rerank / fusion
-override, and a blank or missing query 422s pointing at the browse endpoint.
-"""
+# ====== Code Summary ======
+# Search route — per-request tuning (C3) and the blank-query browse pointer.
+#
+# The service is mocked; these pin the wire contract: the knobs reach the service as a SearchTuning, the
+# default response is unchanged (no debug keys), debug adds fusion_score/rerank_score per hit (also on
+# top of a projection), a SearchTuningError is a 422, score_kind follows a skipped rerank / fusion
+# override, and a blank or missing query 422s pointing at the browse endpoint.
 
 from types import SimpleNamespace
 from unittest.mock import AsyncMock

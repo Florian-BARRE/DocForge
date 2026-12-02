@@ -1,9 +1,9 @@
-"""ReachabilitySweep over the multi-endpoint ``(embed, dense_sparse)`` leaf — the egress gate covers
-EVERY slot endpoint (a sparse slot on a non-allowlisted host cannot ride along an allowed dense one),
-an in-process-only leaf (bm25_local sparse, dense off) is skipped, the surfaced endpoint names every
-slot endpoint, and the outer probe cap covers the leaf's sequential per-endpoint probes. httpx is
-mocked — no network.
-"""
+# ====== Code Summary ======
+# ReachabilitySweep over the multi-endpoint ``(embed, dense_sparse)`` leaf — the egress gate covers
+# EVERY slot endpoint (a sparse slot on a non-allowlisted host cannot ride along an allowed dense one),
+# an in-process-only leaf (bm25_local sparse, dense off) is skipped, the surfaced endpoint names every
+# slot endpoint, and the outer probe cap covers the leaf's sequential per-endpoint probes. httpx is
+# mocked — no network.
 
 import httpx
 

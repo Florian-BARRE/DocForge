@@ -1,15 +1,15 @@
-"""JobApi.mark_running — the claim of a queued job, as a conditional update.
-
-The claim is ``UPDATE job SET status = 'running', ... WHERE id = :id AND status = 'pending'
-RETURNING job.id``: only a PENDING row is claimed, so a job a cancel (or the reaper) already made
-terminal is never re-opened, and a RUNNING row is never claimed twice. The same statement wipes the
-residue a previous attempt may have left on the row (error, finish state, failure breadcrumb, fan-out
-counter, backstop cancel flag), so a running job never shows a stale error or failed-node trace.
-
-These tests lock the statement and the returned verdict without a database. That the WHERE actually
-loses against a committed cancel is proven against a real Postgres, two sessions racing, in
-tests/db/test_job_claim_race_execution.py.
-"""
+# ====== Code Summary ======
+# JobApi.mark_running — the claim of a queued job, as a conditional update.
+#
+# The claim is ``UPDATE job SET status = 'running', ... WHERE id = :id AND status = 'pending'
+# RETURNING job.id``: only a PENDING row is claimed, so a job a cancel (or the reaper) already made
+# terminal is never re-opened, and a RUNNING row is never claimed twice. The same statement wipes the
+# residue a previous attempt may have left on the row (error, finish state, failure breadcrumb, fan-out
+# counter, backstop cancel flag), so a running job never shows a stale error or failed-node trace.
+#
+# These tests lock the statement and the returned verdict without a database. That the WHERE actually
+# loses against a committed cancel is proven against a real Postgres, two sessions racing, in
+# tests/db/test_job_claim_race_execution.py.
 
 import uuid
 from datetime import UTC, datetime

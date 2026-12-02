@@ -1,8 +1,8 @@
-"""Reading a document piecemeal (agent-UX wave D): page-range views, outline, chunk context and the
-paginated / lean chunk listing.
-
-All store access is mocked (CONTEXT.database / CONTEXT.document_reader).
-"""
+# ====== Code Summary ======
+# Reading a document piecemeal (agent-UX wave D): page-range views, outline, chunk context and the
+# paginated / lean chunk listing.
+#
+# All store access is mocked (CONTEXT.database / CONTEXT.document_reader).
 
 import uuid
 from types import SimpleNamespace

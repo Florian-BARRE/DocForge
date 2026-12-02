@@ -1,9 +1,9 @@
-"""PATCH /documents/{id}/metadata — the metadata value-edit endpoint.
-
-Serviceless: CONTEXT.database (documents + metadata_edit) and CONTEXT.queue are stubbed (pattern
-from test_document_views.py). The tests prove the request/response contract and the ONE behavioural
-decision the router owns: the re-embed job is enqueued IFF a changed field is semantic/lexical.
-"""
+# ====== Code Summary ======
+# PATCH /documents/{id}/metadata — the metadata value-edit endpoint.
+#
+# Serviceless: CONTEXT.database (documents + metadata_edit) and CONTEXT.queue are stubbed (pattern
+# from test_document_views.py). The tests prove the request/response contract and the ONE behavioural
+# decision the router owns: the re-embed job is enqueued IFF a changed field is semantic/lexical.
 
 import uuid
 from types import SimpleNamespace

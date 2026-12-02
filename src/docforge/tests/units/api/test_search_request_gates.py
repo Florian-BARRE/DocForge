@@ -1,6 +1,7 @@
-"""SearchTargetValidator / SearchModelMapper.to_search_targets / SearchFilterValidator / ScoreKindClassifier — the store-free 422 guards the search
-route runs BEFORE any spend, and the pure request → public SearchTarget mapper. Lightweight
-stand-ins (matching the `.field_name`/`.semantic`/`.lexical` reads) stand in for MetadataField rows."""
+# ====== Code Summary ======
+# SearchTargetValidator / SearchModelMapper.to_search_targets / SearchFilterValidator / ScoreKindClassifier — the store-free 422 guards the search
+# route runs BEFORE any spend, and the pure request → public SearchTarget mapper. Lightweight
+# stand-ins (matching the `.field_name`/`.semantic`/`.lexical` reads) stand in for MetadataField rows.
 
 from types import SimpleNamespace
 

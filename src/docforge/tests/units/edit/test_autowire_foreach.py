@@ -1,8 +1,9 @@
-"""AutoWire types a ForEach's ``items`` from the SAME collection-contract rule the validator uses:
-every body terminal must produce the same single Artifact. A body whose terminals AGREE auto-wires a
-downstream list consumer to the loop's ``items``; a body whose terminals DISAGREE types to no item
-(None) — so AutoWire refuses the wire the validator would reject, instead of adopting the first
-terminal's type (the divergence this guards)."""
+# ====== Code Summary ======
+# AutoWire types a ForEach's ``items`` from the SAME collection-contract rule the validator uses:
+# every body terminal must produce the same single Artifact. A body whose terminals AGREE auto-wires a
+# downstream list consumer to the loop's ``items``; a body whose terminals DISAGREE types to no item
+# (None) — so AutoWire refuses the wire the validator would reject, instead of adopting the first
+# terminal's type (the divergence this guards).
 
 from shared_libs.pipelines.base import FromNode, FromRunInput, Transition
 from shared_libs.pipelines.build.blob import (

@@ -1,10 +1,10 @@
-"""IoSlot.required is derived from the underlying field's optionality.
-
-describe() must report a slot backed by an OPTIONAL field (``X | None``) or a DEFAULTED field
-(a defaulted list, an optional with a default) as ``required=False``, and a genuinely mandatory
-field as ``required=True`` — so discovery/UI can tell an optional input from a mandatory one.
-Regression guard for the FAIBLE divergence where ``required`` was hardcoded True for every slot.
-"""
+# ====== Code Summary ======
+# IoSlot.required is derived from the underlying field's optionality.
+#
+# describe() must report a slot backed by an OPTIONAL field (``X | None``) or a DEFAULTED field
+# (a defaulted list, an optional with a default) as ``required=False``, and a genuinely mandatory
+# field as ``required=True`` — so discovery/UI can tell an optional input from a mandatory one.
+# Regression guard for the FAIBLE divergence where ``required`` was hardcoded True for every slot.
 
 from pydantic import BaseModel, Field
 

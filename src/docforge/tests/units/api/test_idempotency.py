@@ -1,14 +1,14 @@
-"""Idempotency coverage: the pure eligibility matcher + actor-scope resolver, and the
-IdempotencyMiddleware driven at the pure-ASGI layer (a stub downstream). The middleware contract:
-a new key runs the handler once + caches a definitive response; a retry with the same key+body
-replays the cached bytes WITHOUT re-invoking the handler (+ ``Idempotency-Replayed`` header); a same
-key with a different body is 422; an in-progress duplicate is 409; a 5xx / exception is NOT cached
-(the guard row is dropped so a retry re-runs); an ineligible route / missing header / over-cap body
-is a transparent passthrough; and a normal (non-replayed) request still sees its full body via the
-re-fed receive channel.
-
-All store access is mocked via CONTEXT.database.idempotency.
-"""
+# ====== Code Summary ======
+# Idempotency coverage: the pure eligibility matcher + actor-scope resolver, and the
+# IdempotencyMiddleware driven at the pure-ASGI layer (a stub downstream). The middleware contract:
+# a new key runs the handler once + caches a definitive response; a retry with the same key+body
+# replays the cached bytes WITHOUT re-invoking the handler (+ ``Idempotency-Replayed`` header); a same
+# key with a different body is 422; an in-progress duplicate is 409; a 5xx / exception is NOT cached
+# (the guard row is dropped so a retry re-runs); an ineligible route / missing header / over-cap body
+# is a transparent passthrough; and a normal (non-replayed) request still sees its full body via the
+# re-fed receive channel.
+#
+# All store access is mocked via CONTEXT.database.idempotency.
 
 import hashlib
 import uuid

@@ -1,9 +1,9 @@
-"""Collection aliases (G1): the alias-name grammar, the `{collection_id}` ref resolver (UUID or alias,
-unknown → 404), a key scoped `alias:<name>` following a re-point on the very next request and failing
-closed once the alias is gone, the alias write route (422 / 409 clash / 201 create / 200 re-point), the
-alias↔collection-name collision both ways, the collection DELETE refused while aliased (409), the
-key-write existence check, and the audit attribution of alias routes.
-"""
+# ====== Code Summary ======
+# Collection aliases (G1): the alias-name grammar, the `{collection_id}` ref resolver (UUID or alias,
+# unknown → 404), a key scoped `alias:<name>` following a re-point on the very next request and failing
+# closed once the alias is gone, the alias write route (422 / 409 clash / 201 create / 200 re-point), the
+# alias↔collection-name collision both ways, the collection DELETE refused while aliased (409), the
+# key-write existence check, and the audit attribution of alias routes.
 
 import uuid
 from datetime import UTC, datetime

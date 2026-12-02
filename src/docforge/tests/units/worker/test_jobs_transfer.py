@@ -1,7 +1,8 @@
-"""export_collection / import_collection arq tasks: the contract around the engine — string ids
-coerced, the tracking row driven RUNNING → DONE (FAILED on error), the artifact reference stamped
-for export, and the new collection id surfaced for import. The heavy engine is stubbed (it has its
-own tests); this pins the task's orchestration + return shape."""
+# ====== Code Summary ======
+# export_collection / import_collection arq tasks: the contract around the engine — string ids
+# coerced, the tracking row driven RUNNING → DONE (FAILED on error), the artifact reference stamped
+# for export, and the new collection id surfaced for import. The heavy engine is stubbed (it has its
+# own tests); this pins the task's orchestration + return shape.
 
 import uuid
 from types import SimpleNamespace

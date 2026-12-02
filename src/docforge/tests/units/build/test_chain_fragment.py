@@ -1,13 +1,13 @@
-"""ChainFragmentBuilder in isolation: the reusable provider-chain topology.
-
-Proves the four load-bearing shapes the enrich body (and later the ingest assembler) rely on:
-  a. a 1-step chain is byte-identical to a lone provider — one node, a plain FromNode output, no
-     escalation edges;
-  b. a 2-step SCORED chain escalates on ScoreBelow + falls through on OnFailure, and converges
-     best-first (FromFirst([step1, step0]));
-  c. a 2-step NON-scored chain emits ONLY OnFailure, drops any score_below and flags the drop;
-  d. the consumed face is bound identically to every step.
-"""
+# ====== Code Summary ======
+# ChainFragmentBuilder in isolation: the reusable provider-chain topology.
+#
+# Proves the four load-bearing shapes the enrich body (and later the ingest assembler) rely on:
+#   a. a 1-step chain is byte-identical to a lone provider — one node, a plain FromNode output, no
+#      escalation edges;
+#   b. a 2-step SCORED chain escalates on ScoreBelow + falls through on OnFailure, and converges
+#      best-first (FromFirst([step1, step0]));
+#   c. a 2-step NON-scored chain emits ONLY OnFailure, drops any score_below and flags the drop;
+#   d. the consumed face is bound identically to every step.
 
 import pytest
 

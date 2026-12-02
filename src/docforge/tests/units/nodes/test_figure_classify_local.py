@@ -1,13 +1,13 @@
-"""B2 — the fully-local figure classifier backend (classify_backend="local").
-
-Proves the classify node classifies with NO hosted VLM call when its backend is ``local``:
-  * the geometric fast-paths still fire (full-page crop -> scanned_text, tiny crop -> decorative);
-  * the local OCR text-density signal drives scanned_text on dense text;
-  * an ambiguous crop degrades to photo with a LOW score;
-  * the VLM hook is NEVER invoked (fully offline).
-The local OCR signal is injected via the overridable ``_local_signal`` hook, so the test needs no
-onnxruntime — the same seam ``_ask_model`` gives the VLM backend.
-"""
+# ====== Code Summary ======
+# B2 — the fully-local figure classifier backend (classify_backend="local").
+#
+# Proves the classify node classifies with NO hosted VLM call when its backend is ``local``:
+#   * the geometric fast-paths still fire (full-page crop -> scanned_text, tiny crop -> decorative);
+#   * the local OCR text-density signal drives scanned_text on dense text;
+#   * an ambiguous crop degrades to photo with a LOW score;
+#   * the VLM hook is NEVER invoked (fully offline).
+# The local OCR signal is injected via the overridable ``_local_signal`` hook, so the test needs no
+# onnxruntime — the same seam ``_ask_model`` gives the VLM backend.
 
 import struct
 

@@ -1,5 +1,6 @@
-"""SetBinding, SetAfter, SetCondition, SetConfig, SetLoopProp — the remaining edit operations
-not covered by the scratchpad's test_edit_api.py (which only exercised 4 of the 9)."""
+# ====== Code Summary ======
+# SetBinding, SetAfter, SetCondition, SetConfig, SetLoopProp — the remaining edit operations
+# not covered by the scratchpad's test_edit_api.py (which only exercised 4 of the 9).
 
 from shared_libs.pipelines.base import Always, FromNode, FromRunInput, OnFailure, Transition
 from shared_libs.pipelines.build import GroupNodeBlob

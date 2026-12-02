@@ -1,8 +1,9 @@
-"""Collection ``tags`` round-trip through the router: a create carrying labels persists them onto the
-new ``Collection`` row and the response echoes them back; an untagged create returns ``[]`` (never
-null). The data layer is mocked — the create façade echoes the row it is handed (as the real one does
-once the DB assigns the id), so the assertions pin the router wiring (request → row → response model),
-not Postgres. ``CollectionStoreSync.grant_creator_scope`` is stubbed (auth-off root create)."""
+# ====== Code Summary ======
+# Collection ``tags`` round-trip through the router: a create carrying labels persists them onto the
+# new ``Collection`` row and the response echoes them back; an untagged create returns ``[]`` (never
+# null). The data layer is mocked — the create façade echoes the row it is handed (as the real one does
+# once the DB assigns the id), so the assertions pin the router wiring (request → row → response model),
+# not Postgres. ``CollectionStoreSync.grant_creator_scope`` is stubbed (auth-off root create).
 
 import uuid
 from unittest.mock import AsyncMock

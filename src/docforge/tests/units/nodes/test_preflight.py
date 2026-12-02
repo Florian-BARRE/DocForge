@@ -1,9 +1,9 @@
-"""Per-node preflight() reachability — the honest fail-fast-before-spend hook.
-
-Covers the shared EndpointReachability probe's narrow semantics (connection failure fatal, 401/403
-fatal, any other status = reachable) and that the base node's preflight() is a no-op. The runner
-sweep (collect all action nodes → probe concurrently → fail fast before execute) is exercised live.
-"""
+# ====== Code Summary ======
+# Per-node preflight() reachability — the honest fail-fast-before-spend hook.
+#
+# Covers the shared EndpointReachability probe's narrow semantics (connection failure fatal, 401/403
+# fatal, any other status = reachable) and that the base node's preflight() is a no-op. The runner
+# sweep (collect all action nodes → probe concurrently → fail fast before execute) is exercised live.
 
 import httpx
 import pytest

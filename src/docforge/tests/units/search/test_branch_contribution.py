@@ -1,7 +1,8 @@
-"""Dense/sparse fusion breakdown (slice 1B), OFF by default. Serviceless — a spy Database records
-every hybrid_ids call. The headline guard: measure_branch_contribution=False ⇒ EXACTLY one Qdrant
-query (zero behavioural difference). ON ⇒ two extra concurrent branch probes (dense-only / sparse-
-only), best-effort (a probe failure never fails the search, never records a breakdown)."""
+# ====== Code Summary ======
+# Dense/sparse fusion breakdown (slice 1B), OFF by default. Serviceless — a spy Database records
+# every hybrid_ids call. The headline guard: measure_branch_contribution=False ⇒ EXACTLY one Qdrant
+# query (zero behavioural difference). ON ⇒ two extra concurrent branch probes (dense-only / sparse-
+# only), best-effort (a probe failure never fails the search, never records a breakdown).
 
 import asyncio
 import uuid

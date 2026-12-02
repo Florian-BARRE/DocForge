@@ -1,8 +1,8 @@
-"""Trace-payload purge routes: reclaim the stored full execution-trace payloads of a whole collection
-or a single document. The scope target must exist (404 for an unknown collection/document), the purge
-itself is idempotent (a scope that stored nothing returns zeros, never a 404) and best-effort (the
-façade never raises). No live stack — the façade is mocked.
-"""
+# ====== Code Summary ======
+# Trace-payload purge routes: reclaim the stored full execution-trace payloads of a whole collection
+# or a single document. The scope target must exist (404 for an unknown collection/document), the purge
+# itself is idempotent (a scope that stored nothing returns zeros, never a 404) and best-effort (the
+# façade never raises). No live stack — the façade is mocked.
 
 import uuid
 from types import SimpleNamespace

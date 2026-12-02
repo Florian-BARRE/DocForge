@@ -1,6 +1,7 @@
-"""The worker reaches S3 only through the Database façades. These pin the façade side: each
-new method performs EXACTLY the object-store operation the worker used to issue directly (same
-bucket, same key, same arguments), so only the call path changed, never the S3 effect."""
+# ====== Code Summary ======
+# The worker reaches S3 only through the Database façades. These pin the façade side: each
+# new method performs EXACTLY the object-store operation the worker used to issue directly (same
+# bucket, same key, same arguments), so only the call path changed, never the S3 effect.
 
 import pathlib
 from contextlib import asynccontextmanager

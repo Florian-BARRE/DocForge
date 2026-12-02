@@ -1,6 +1,7 @@
-"""Versioned config history (G3): author stamped at every write site, the list / masked get / diff
-routes, and the restore secret rule (current same-endpoint key wins, a moved endpoint is a 422, a
-provider without a current key gets the snapshot's own key back). CONTEXT.database is mocked."""
+# ====== Code Summary ======
+# Versioned config history (G3): author stamped at every write site, the list / masked get / diff
+# routes, and the restore secret rule (current same-endpoint key wins, a moved endpoint is a 422, a
+# provider without a current key gets the snapshot's own key back). CONTEXT.database is mocked.
 
 import copy
 import uuid

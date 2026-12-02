@@ -1,7 +1,8 @@
-"""DocumentAdmissionHelpers.extension_rejection — the anti-garbage gate the upload route layers on
-top of the content sniff: a PRESENT-but-foreign filename extension is rejected with a clear message,
-while an extensionless upload defers to content-truth. Pure/static: the helper pulls in no backend
-context."""
+# ====== Code Summary ======
+# DocumentAdmissionHelpers.extension_rejection — the anti-garbage gate the upload route layers on
+# top of the content sniff: a PRESENT-but-foreign filename extension is rejected with a clear message,
+# while an extensionless upload defers to content-truth. Pure/static: the helper pulls in no backend
+# context.
 
 from backend.routers.documents.helpers import DocumentAdmissionHelpers
 

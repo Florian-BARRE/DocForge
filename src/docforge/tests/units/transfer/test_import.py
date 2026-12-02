@@ -1,8 +1,9 @@
-"""CollectionImporterV1: the restore is the exporter in reverse — a real bundle is produced by the
-exporter, then imported through a recording fake gateway to prove the id-REMAP (every id regenerated,
-metadata int id re-linked by field NAME, the chunk id kept == its Qdrant point id THROUGH the remap,
-the block id re-namespaced onto the new doc), the collision rename, the manifest-count reconciliation,
-consistent dangling-reference handling, and the whole-collection rollback on a mid-restore failure."""
+# ====== Code Summary ======
+# CollectionImporterV1: the restore is the exporter in reverse — a real bundle is produced by the
+# exporter, then imported through a recording fake gateway to prove the id-REMAP (every id regenerated,
+# metadata int id re-linked by field NAME, the chunk id kept == its Qdrant point id THROUGH the remap,
+# the block id re-namespaced onto the new doc), the collision rename, the manifest-count reconciliation,
+# consistent dangling-reference handling, and the whole-collection rollback on a mid-restore failure.
 
 import json
 import uuid

@@ -1,14 +1,14 @@
-"""The stage VIEW/READ layer: the default blob's canonical shape, the full 12-stage catalog,
-and the compiler's dependency-cascade correctness (enrich requires render).
-
-Sections 1, 2, 4a, 4b of the scratchpad's test_stage_layer.py — the only sections not already
-covered elsewhere (5-8 are in test_providers.py/test_chains.py/test_stack.py; section 9, the
-HTTP endpoints, belongs to tests/units/api/test_stage_endpoints.py). See
-[[port-scratchpad-gap-plan]] and [[stage-combinatorics-strategy]].
-
-Reuses the session-level ``builder``/``validator``/``compiler`` fixtures from
-``tests/units/conftest.py`` — no local redefinition needed.
-"""
+# ====== Code Summary ======
+# The stage VIEW/READ layer: the default blob's canonical shape, the full 12-stage catalog,
+# and the compiler's dependency-cascade correctness (enrich requires render).
+#
+# Sections 1, 2, 4a, 4b of the scratchpad's test_stage_layer.py — the only sections not already
+# covered elsewhere (5-8 are in test_providers.py/test_chains.py/test_stack.py; section 9, the
+# HTTP endpoints, belongs to tests/units/api/test_stage_endpoints.py). See
+# [[port-scratchpad-gap-plan]] and [[stage-combinatorics-strategy]].
+#
+# Reuses the session-level ``builder``/``validator``/``compiler`` fixtures from
+# ``tests/units/conftest.py`` — no local redefinition needed.
 
 from shared_libs.pipelines.base import FromNode
 from shared_libs.pipelines.ingest import IngestPipeline

@@ -1,10 +1,10 @@
-"""QueueClient.get_preview_result — the poll mapping from arq job state to the coarse preview status.
-
-The preview job keeps its result in Redis; this maps the arq JobStatus (+ the stored JobResult) to the
-``(status, result_dict | None, error | None)`` the poll endpoint returns. A completed successful job
-yields the PreviewResponse dict; a not-yet-terminal job yields pending/running with no result; an
-unknown/expired id yields not_found; a hard-crashed job (success=False) yields failed with the reason.
-"""
+# ====== Code Summary ======
+# QueueClient.get_preview_result — the poll mapping from arq job state to the coarse preview status.
+#
+# The preview job keeps its result in Redis; this maps the arq JobStatus (+ the stored JobResult) to the
+# ``(status, result_dict | None, error | None)`` the poll endpoint returns. A completed successful job
+# yields the PreviewResponse dict; a not-yet-terminal job yields pending/running with no result; an
+# unknown/expired id yields not_found; a hard-crashed job (success=False) yields failed with the reason.
 
 from types import SimpleNamespace
 from unittest.mock import AsyncMock

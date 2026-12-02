@@ -1,8 +1,8 @@
-"""PreviewService — the app-side dry-run coordinator. It proves the NON-PERSISTENCE contract: a
-preview reads the collection + schema, runs the graph inline, and projects a report — it never calls
-a write facade (no save, no index, no store_blobs). The inline runner is stubbed here so the test
-stays store-free + provider-free; the projection of a real RunBundle is covered by the projector test.
-"""
+# ====== Code Summary ======
+# PreviewService — the app-side dry-run coordinator. It proves the NON-PERSISTENCE contract: a
+# preview reads the collection + schema, runs the graph inline, and projects a report — it never calls
+# a write facade (no save, no index, no store_blobs). The inline runner is stubbed here so the test
+# stays store-free + provider-free; the projection of a real RunBundle is covered by the projector test.
 
 import uuid
 from types import SimpleNamespace

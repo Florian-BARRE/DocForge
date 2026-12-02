@@ -1,7 +1,8 @@
-"""MetaVectorSyncHelpers — the pure, I/O-free conventions MetaVectorSyncFacade leans on:
-rendering a document-scope value to embeddable text, locating the collection's embed node in a
-(possibly nested) ingestion blob, and rebuilding the embedder from its stored kind/config
-(extra="forbid" — a drifted blob fails loudly)."""
+# ====== Code Summary ======
+# MetaVectorSyncHelpers — the pure, I/O-free conventions MetaVectorSyncFacade leans on:
+# rendering a document-scope value to embeddable text, locating the collection's embed node in a
+# (possibly nested) ingestion blob, and rebuilding the embedder from its stored kind/config
+# (extra="forbid" — a drifted blob fails loudly).
 
 import pytest
 

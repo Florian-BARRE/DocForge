@@ -1,6 +1,7 @@
-"""backfill_collection_filters / backfill_collection_meta_vectors — the arq maintenance tasks: the
-string collection_id (arq's queue carries strings) is coerced to uuid.UUID before hitting the
-facade, and the facade's (documents, points) tuple is reshaped into the task's dict contract."""
+# ====== Code Summary ======
+# backfill_collection_filters / backfill_collection_meta_vectors — the arq maintenance tasks: the
+# string collection_id (arq's queue carries strings) is coerced to uuid.UUID before hitting the
+# facade, and the facade's (documents, points) tuple is reshaped into the task's dict contract.
 
 import uuid
 from types import SimpleNamespace

@@ -1,7 +1,8 @@
-"""HealthVerdictResolver — the pure roll-up of a collection's raw health signals into the five
-honest states (operational / empty / degraded / ingest_unavailable / down) plus a human reason.
-Lightweight stand-ins match the `.family`/`.status`/`.side`/`.kind`/`.detail` reads of a
-ProviderProbeResult."""
+# ====== Code Summary ======
+# HealthVerdictResolver — the pure roll-up of a collection's raw health signals into the five
+# honest states (operational / empty / degraded / ingest_unavailable / down) plus a human reason.
+# Lightweight stand-ins match the `.family`/`.status`/`.side`/`.kind`/`.detail` reads of a
+# ProviderProbeResult.
 
 from types import SimpleNamespace
 

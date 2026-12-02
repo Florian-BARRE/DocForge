@@ -1,4 +1,5 @@
-"""Bulk-enqueue backpressure (429 + Retry-After) and the estimate-required gate (409)."""
+# ====== Code Summary ======
+# Bulk-enqueue backpressure (429 + Retry-After) and the estimate-required gate (409).
 
 import uuid
 from types import SimpleNamespace

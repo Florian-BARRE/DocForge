@@ -1,7 +1,8 @@
-"""Explorer read surface (wave A): the display title follows the collection's ``title_field``
-(read-time, the raw parsed ``title`` stays alongside), and every 0-based page carries its 1-based
-reader page next to it — ``page_number`` on chunks and IR blocks, ``page_label`` on pages (whose
-``page_number`` already meant the 0-based index and is left unchanged)."""
+# ====== Code Summary ======
+# Explorer read surface (wave A): the display title follows the collection's ``title_field``
+# (read-time, the raw parsed ``title`` stays alongside), and every 0-based page carries its 1-based
+# reader page next to it — ``page_number`` on chunks and IR blocks, ``page_label`` on pages (whose
+# ``page_number`` already meant the 0-based index and is left unchanged).
 
 import uuid
 from types import SimpleNamespace

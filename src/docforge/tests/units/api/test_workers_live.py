@@ -1,16 +1,16 @@
-"""GET /jobs/workers/live tenant isolation + crashed-worker pruning.
-
-The fleet-wide workers/live endpoint carries no ``collection_id`` in the path, so a naive READ gate
-would leak EVERY worker's running-job identifiers (job/document/collection ids) to any scoped key.
-These tests prove:
-  * WorkersLiveHelpers.assemble strips jobs outside the caller's allowed collections (None = all),
-    while still surfacing worker liveness for every worker.
-  * live_workers derives the allowed set from the principal (full access = all, scoped = its own),
-    and is SIDE-EFFECT-FREE: pruning stale heartbeats moved to the worker reaper cron, so a poll
-    never triggers a fleet-wide DELETE.
-
-Store access is mocked via CONTEXT.database.
-"""
+# ====== Code Summary ======
+# GET /jobs/workers/live tenant isolation + crashed-worker pruning.
+#
+# The fleet-wide workers/live endpoint carries no ``collection_id`` in the path, so a naive READ gate
+# would leak EVERY worker's running-job identifiers (job/document/collection ids) to any scoped key.
+# These tests prove:
+#   * WorkersLiveHelpers.assemble strips jobs outside the caller's allowed collections (None = all),
+#     while still surfacing worker liveness for every worker.
+#   * live_workers derives the allowed set from the principal (full access = all, scoped = its own),
+#     and is SIDE-EFFECT-FREE: pruning stale heartbeats moved to the worker reaper cron, so a poll
+#     never triggers a fleet-wide DELETE.
+#
+# Store access is mocked via CONTEXT.database.
 
 import uuid
 from datetime import UTC, datetime

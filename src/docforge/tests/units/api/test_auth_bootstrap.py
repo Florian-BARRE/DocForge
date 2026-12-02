@@ -1,6 +1,7 @@
-"""AuthBootstrap.ensure_root_credential — the startup provisioner for the root user + root API
-key. Called directly (lifespan does not run under TestClient); `CONTEXT.database.auth` is mocked.
-No live store."""
+# ====== Code Summary ======
+# AuthBootstrap.ensure_root_credential — the startup provisioner for the root user + root API
+# key. Called directly (lifespan does not run under TestClient); `CONTEXT.database.auth` is mocked.
+# No live store.
 
 from types import SimpleNamespace
 from unittest.mock import AsyncMock

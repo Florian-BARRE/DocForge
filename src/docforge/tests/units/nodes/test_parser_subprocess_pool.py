@@ -1,18 +1,18 @@
-"""The killable parse subprocess (DoclingSubprocessPool ↔ child) — the guard for Wave B.
-
-Proves the pool↔child contract WITHOUT importing docling or loading any model: a fake node class whose
-``_convert_to_ir`` we drive stands in for a real Docling parser. The child is a REAL forked process
-(so SIGKILL / broken-pipe / RLIMIT are exercised for real), and the fake is a module-level class so the
-forked child resolves it by (module, qualname) — fork inherits ``sys.modules``, so the test module is
-already importable in the child under its stem.
-
-Coverage: happy path (IR round-trips model_dump_json → model_validate_json), TIME cap (SIGKILL +
-respawn), a DEAD child (crash → broken pipe + respawn), a genuine convert error (plain RuntimeError,
-warm child KEPT), and the MEMORY branch (a real MemoryError over the pipe → "memory" outcome + kill,
-plus a real RLIMIT_AS application in a forked child). We deliberately do NOT allocate multi-GB to
-trigger the OS OOM-killer — the MemoryError path already crosses the real pipe end-to-end, and the
-RLIMIT test proves the cap is really set, so the branch is covered without a flaky giant allocation.
-"""
+# ====== Code Summary ======
+# The killable parse subprocess (DoclingSubprocessPool ↔ child) — the guard for Wave B.
+#
+# Proves the pool↔child contract WITHOUT importing docling or loading any model: a fake node class whose
+# ``_convert_to_ir`` we drive stands in for a real Docling parser. The child is a REAL forked process
+# (so SIGKILL / broken-pipe / RLIMIT are exercised for real), and the fake is a module-level class so the
+# forked child resolves it by (module, qualname) — fork inherits ``sys.modules``, so the test module is
+# already importable in the child under its stem.
+#
+# Coverage: happy path (IR round-trips model_dump_json → model_validate_json), TIME cap (SIGKILL +
+# respawn), a DEAD child (crash → broken pipe + respawn), a genuine convert error (plain RuntimeError,
+# warm child KEPT), and the MEMORY branch (a real MemoryError over the pipe → "memory" outcome + kill,
+# plus a real RLIMIT_AS application in a forked child). We deliberately do NOT allocate multi-GB to
+# trigger the OS OOM-killer — the MemoryError path already crosses the real pipe end-to-end, and the
+# RLIMIT test proves the cap is really set, so the branch is covered without a flaky giant allocation.
 
 import os
 import time

@@ -1,11 +1,11 @@
-"""GET /jobs/{job_id}/events/{event_id}/payload — the full execution-trace payload fetch route.
-
-Serviceless (CONTEXT.database mocked): the route resolves the job (404/403 gate like the other job
-routes), then delegates to ``database.trace_payloads.read_payload`` and maps its ``TracePayloadRead``
-to 200 / typed 404. Covered: the happy path (a stored ref → the payload), the two typed 404s (unknown
-row, shape-summary-only), the truncated-over-cap case, and the collection-scope gate (403 cross-tenant,
-404 unknown job) firing before any read.
-"""
+# ====== Code Summary ======
+# GET /jobs/{job_id}/events/{event_id}/payload — the full execution-trace payload fetch route.
+#
+# Serviceless (CONTEXT.database mocked): the route resolves the job (404/403 gate like the other job
+# routes), then delegates to ``database.trace_payloads.read_payload`` and maps its ``TracePayloadRead``
+# to 200 / typed 404. Covered: the happy path (a stored ref → the payload), the two typed 404s (unknown
+# row, shape-summary-only), the truncated-over-cap case, and the collection-scope gate (403 cross-tenant,
+# 404 unknown job) firing before any read.
 
 import uuid
 from types import SimpleNamespace

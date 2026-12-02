@@ -1,6 +1,7 @@
-"""The ``jobs.ingest`` collaborators on their own: the cache-hook rule, the runner kwargs of the two
-run modes, the shared translation (strategy + config hash) and the replay failure marking. The whole
-``ingest_document`` lifecycle is pinned by test_jobs_core.py and the characterization call-order net."""
+# ====== Code Summary ======
+# The ``jobs.ingest`` collaborators on their own: the cache-hook rule, the runner kwargs of the two
+# run modes, the shared translation (strategy + config hash) and the replay failure marking. The whole
+# ``ingest_document`` lifecycle is pinned by test_jobs_core.py and the characterization call-order net.
 
 import hashlib
 import json

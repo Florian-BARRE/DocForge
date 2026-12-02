@@ -1,20 +1,20 @@
-"""Alembic chain integrity — locks in the bug class that shipped this session: a migration
-(b1c7e9a4d2f8) froze the whole up/down chain (its ``downgrade()`` didn't invert its own
-``upgrade()``), which nothing caught because no test ever ran the chain end to end.
-
-Two checks, both against a REAL Postgres (DDL, partial indexes, enums don't fake convincingly):
-
-1. ``test_full_chain_round_trips`` — upgrade head -> downgrade base -> upgrade head. Any revision
-   whose ``downgrade()`` doesn't cleanly invert its ``upgrade()`` breaks this.
-2. ``test_head_schema_has_no_unexpected_drift`` — autogenerate-vs-live-schema diff, ALLOWLISTED for
-   the two known, intentional migration-only diffs (see ``_KNOWN_DIFFS``). Anything NOT on the
-   allowlist fails the test — that's what would have caught ``jsonb_extract_path_text``-shaped bugs
-   where a hand-written migration and the ORM model silently diverge.
-
-Sync test functions on purpose: Alembic's ``env.py`` calls ``asyncio.run(...)`` internally on every
-command, which raises ``RuntimeError: asyncio.run() cannot be called from a running event loop`` if
-invoked from inside an ``async def`` test (pytest-asyncio's own loop). Plain ``def`` avoids the clash.
-"""
+# ====== Code Summary ======
+# Alembic chain integrity — locks in the bug class that shipped this session: a migration
+# (b1c7e9a4d2f8) froze the whole up/down chain (its ``downgrade()`` didn't invert its own
+# ``upgrade()``), which nothing caught because no test ever ran the chain end to end.
+#
+# Two checks, both against a REAL Postgres (DDL, partial indexes, enums don't fake convincingly):
+#
+# 1. ``test_full_chain_round_trips`` — upgrade head -> downgrade base -> upgrade head. Any revision
+#    whose ``downgrade()`` doesn't cleanly invert its ``upgrade()`` breaks this.
+# 2. ``test_head_schema_has_no_unexpected_drift`` — autogenerate-vs-live-schema diff, ALLOWLISTED for
+#    the two known, intentional migration-only diffs (see ``_KNOWN_DIFFS``). Anything NOT on the
+#    allowlist fails the test — that's what would have caught ``jsonb_extract_path_text``-shaped bugs
+#    where a hand-written migration and the ORM model silently diverge.
+#
+# Sync test functions on purpose: Alembic's ``env.py`` calls ``asyncio.run(...)`` internally on every
+# command, which raises ``RuntimeError: asyncio.run() cannot be called from a running event loop`` if
+# invoked from inside an ``async def`` test (pytest-asyncio's own loop). Plain ``def`` avoids the clash.
 
 import pytest
 from alembic import command

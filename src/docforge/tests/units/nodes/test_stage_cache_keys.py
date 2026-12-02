@@ -1,11 +1,11 @@
-"""The stage-cache serialisation + key composition (ArtifactCodec + CacheKeyBuilder).
-
-Two guarantees a wrong hit would break: (1) a cached artefact round-trips BYTE-IDENTICALLY — even
-binary figure-crop bytes and tuple bboxes survive the msgpack frame + model re-validation; (2) the
-Merkle key changes whenever ANY of its five components change — the upstream input, the whole config
-subtree, the node identity, the CACHE_VERSION/epoch, and the collection_id (the per-collection
-isolation). Identical inputs in the SAME collection are the only thing that collides.
-"""
+# ====== Code Summary ======
+# The stage-cache serialisation + key composition (ArtifactCodec + CacheKeyBuilder).
+#
+# Two guarantees a wrong hit would break: (1) a cached artefact round-trips BYTE-IDENTICALLY — even
+# binary figure-crop bytes and tuple bboxes survive the msgpack frame + model re-validation; (2) the
+# Merkle key changes whenever ANY of its five components change — the upstream input, the whole config
+# subtree, the node identity, the CACHE_VERSION/epoch, and the collection_id (the per-collection
+# isolation). Identical inputs in the SAME collection are the only thing that collides.
 
 import uuid
 

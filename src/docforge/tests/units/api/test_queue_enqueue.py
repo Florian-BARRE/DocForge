@@ -1,10 +1,10 @@
-"""QueueClient.enqueue_ingest — the queued message is IDS ONLY. arq has no per-message job timeout
-(``enqueue_job`` accepts only ``_job_id``/``_queue_name``/``_defer_*``/``_expires``), so a budget is
-NEVER passed to it — passing an unknown ``_job_timeout`` kwarg would land as a task arg and crash
-``ingest_document``. The per-collection budget is applied by the WORKER (it reads
-``collection.job_timeout_seconds`` and hands it to the engine). The lazy arq pool is faked, so no
-Redis is touched.
-"""
+# ====== Code Summary ======
+# QueueClient.enqueue_ingest — the queued message is IDS ONLY. arq has no per-message job timeout
+# (``enqueue_job`` accepts only ``_job_id``/``_queue_name``/``_defer_*``/``_expires``), so a budget is
+# NEVER passed to it — passing an unknown ``_job_timeout`` kwarg would land as a task arg and crash
+# ``ingest_document``. The per-collection budget is applied by the WORKER (it reads
+# ``collection.job_timeout_seconds`` and hands it to the engine). The lazy arq pool is faked, so no
+# Redis is touched.
 
 from unittest.mock import AsyncMock
 

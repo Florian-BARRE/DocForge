@@ -1,9 +1,9 @@
-"""Collection PATCH schema ops (wave E1 / finding D1): ``field_ops`` + ``dry_run`` + ``schema_diff``.
-
-Pins the pure planner/differ (add/update/remove/rename, rename collapse, validation errors,
-values_lost, reindex fields) and the route contract (fields+field_ops → 422, dry_run writes nothing,
-renames reach the facade spec, departed fields are purged post-commit). Stores are mocked.
-"""
+# ====== Code Summary ======
+# Collection PATCH schema ops (wave E1 / finding D1): ``field_ops`` + ``dry_run`` + ``schema_diff``.
+#
+# Pins the pure planner/differ (add/update/remove/rename, rename collapse, validation errors,
+# values_lost, reindex fields) and the route contract (fields+field_ops → 422, dry_run writes nothing,
+# renames reach the facade spec, departed fields are purged post-commit). Stores are mocked.
 
 import uuid
 from types import SimpleNamespace

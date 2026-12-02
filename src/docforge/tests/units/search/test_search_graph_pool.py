@@ -1,11 +1,11 @@
-"""SearchRunner's BuiltGraphPool: the stock search graph is built + validated ONCE across many
-requests (the W2-01 hot-path fix), a DISTINCT blob builds its own graph, and concurrent runs on
-different collections never cross-bind their read ports.
-
-All HTTP-free: a fake embedder the encode node rebuilds from the contract, and mock read ports that
-return fixed candidates — no Qdrant, no Postgres, no network. The pool caches the immutable build +
-validate work; the read port stays bound PER RUN (the mutable seam the pool must not share).
-"""
+# ====== Code Summary ======
+# SearchRunner's BuiltGraphPool: the stock search graph is built + validated ONCE across many
+# requests (the W2-01 hot-path fix), a DISTINCT blob builds its own graph, and concurrent runs on
+# different collections never cross-bind their read ports.
+#
+# All HTTP-free: a fake embedder the encode node rebuilds from the contract, and mock read ports that
+# return fixed candidates — no Qdrant, no Postgres, no network. The pool caches the immutable build +
+# validate work; the read port stays bound PER RUN (the mutable seam the pool must not share).
 
 import asyncio
 from unittest.mock import patch

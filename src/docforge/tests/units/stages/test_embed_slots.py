@@ -1,10 +1,10 @@
-"""The embed node's dense / sparse provider SLOTS at the stage layer + the legacy heal.
-
-Pins: a pre-slots stored embed step (bge_server with/without sparse, openai_compatible) heals to the
-``(embed, dense_sparse)`` slots it is equivalent to (node-level knobs kept top-level); SetProvider with
-a slot switches an axis off / back on, refuses turning BOTH off (a notice, the blob unchanged) and
-refuses a kind that cannot fill the slot; SetStageConfig with a slot edits that slot keeping its kind.
-"""
+# ====== Code Summary ======
+# The embed node's dense / sparse provider SLOTS at the stage layer + the legacy heal.
+#
+# Pins: a pre-slots stored embed step (bge_server with/without sparse, openai_compatible) heals to the
+# ``(embed, dense_sparse)`` slots it is equivalent to (node-level knobs kept top-level); SetProvider with
+# a slot switches an axis off / back on, refuses turning BOTH off (a notice, the blob unchanged) and
+# refuses a kind that cannot fill the slot; SetStageConfig with a slot edits that slot keeping its kind.
 
 import copy
 

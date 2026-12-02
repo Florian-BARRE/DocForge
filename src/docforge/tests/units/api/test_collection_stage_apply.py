@@ -1,8 +1,9 @@
-"""POST /collections/{id}/pipeline/stages/apply — the collection-scoped stage edit. The DB façade is
-mocked at CONTEXT.database: a valid change persists through update_config (one config version) with the
-stored secret kept, the response stage view is redacted, an invalid result / no-op persists nothing. The
-write is a compare-and-swap on the config version read with the row: a lost race recomputes once on the
-fresh head, a second loss is a 409 (never a silently overwritten concurrent write)."""
+# ====== Code Summary ======
+# POST /collections/{id}/pipeline/stages/apply — the collection-scoped stage edit. The DB façade is
+# mocked at CONTEXT.database: a valid change persists through update_config (one config version) with the
+# stored secret kept, the response stage view is redacted, an invalid result / no-op persists nothing. The
+# write is a compare-and-swap on the config version read with the row: a lost race recomputes once on the
+# fresh head, a second loss is a 409 (never a silently overwritten concurrent write).
 
 import uuid
 from types import SimpleNamespace

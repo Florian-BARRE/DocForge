@@ -1,14 +1,14 @@
-"""Stuck-job reaper — the recovery path for jobs orphaned by a worker hot-reload/crash.
-
-Three surfaces:
-  * JobApi.list_stale — the PREDICATE: RUNNING-only, DB-clock cutoff (so PENDING/DONE/FAILED and
-    recently-updated RUNNING rows are never candidates). Proven by compiling the real statement.
-  * JobsFacade.reap_stale — the ORCHESTRATION: each stale job marked FAILED + its document FAILED,
-    the reaped ids returned; nothing stale => a clean no-op.
-  * reap_stuck_jobs — the CRON coroutine: honours WORKER_REAP_ENABLED and forwards the threshold.
-
-Postgres is fully mocked (same session-yielding stub as test_ingestion_facade.py).
-"""
+# ====== Code Summary ======
+# Stuck-job reaper — the recovery path for jobs orphaned by a worker hot-reload/crash.
+#
+# Three surfaces:
+#   * JobApi.list_stale — the PREDICATE: RUNNING-only, DB-clock cutoff (so PENDING/DONE/FAILED and
+#     recently-updated RUNNING rows are never candidates). Proven by compiling the real statement.
+#   * JobsFacade.reap_stale — the ORCHESTRATION: each stale job marked FAILED + its document FAILED,
+#     the reaped ids returned; nothing stale => a clean no-op.
+#   * reap_stuck_jobs — the CRON coroutine: honours WORKER_REAP_ENABLED and forwards the threshold.
+#
+# Postgres is fully mocked (same session-yielding stub as test_ingestion_facade.py).
 
 import datetime as _dt
 import sys

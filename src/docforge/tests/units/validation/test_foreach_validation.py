@@ -1,7 +1,7 @@
-"""ForEach-specific validator rules: foreach_invalid_body, 'over' type mismatch, items unknown_field.
-
-Ported from the scratchpad's test_foreach.py (validator section).
-"""
+# ====== Code Summary ======
+# ForEach-specific validator rules: foreach_invalid_body, 'over' type mismatch, items unknown_field.
+#
+# Ported from the scratchpad's test_foreach.py (validator section).
 
 from shared_libs.pipelines.base import ActionNode, NodeConfig, NodeInput, NodeOutput
 from shared_libs.pipelines.build import PipelineBuilder

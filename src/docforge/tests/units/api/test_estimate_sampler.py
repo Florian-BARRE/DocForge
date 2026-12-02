@@ -1,7 +1,8 @@
-"""DocumentSampler (edge, pure over rows): row→SampleStats aggregation. An EXACT page count (ingest
-already ran) is trusted and counted as probed; a not-yet-ingested binary document derives pages from
-byte size; a text-native format derives tokens straight from byte size. The provenance count that
-drives the accuracy caveat is asserted too. No DB — the sampler folds plain row objects."""
+# ====== Code Summary ======
+# DocumentSampler (edge, pure over rows): row→SampleStats aggregation. An EXACT page count (ingest
+# already ran) is trusted and counted as probed; a not-yet-ingested binary document derives pages from
+# byte size; a text-native format derives tokens straight from byte size. The provenance count that
+# drives the accuracy caveat is asserted too. No DB — the sampler folds plain row objects.
 
 from types import SimpleNamespace
 

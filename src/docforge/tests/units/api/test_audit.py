@@ -1,13 +1,13 @@
-"""Audit-trail coverage: the pure target parser + applicability/actor helpers, the AuditMiddleware
-(records a mutation with the right actor/target/status/correlation, skips reads, is FAIL-SAFE — a
-façade error never 500s the request — and honours AUDIT_ENABLED=false), and the root-only GET /audit
-handler (403 for a scoped key, keyset pagination + filter passthrough for a full-access key) plus its
-opaque cursor codec.
-
-All store access is mocked via CONTEXT.database.
-The middleware is driven at the pure-ASGI layer (a stub downstream) because the real app mounts
-StaticFiles at ``/`` which would shadow a test route — this isolates the middleware contract itself.
-"""
+# ====== Code Summary ======
+# Audit-trail coverage: the pure target parser + applicability/actor helpers, the AuditMiddleware
+# (records a mutation with the right actor/target/status/correlation, skips reads, is FAIL-SAFE — a
+# façade error never 500s the request — and honours AUDIT_ENABLED=false), and the root-only GET /audit
+# handler (403 for a scoped key, keyset pagination + filter passthrough for a full-access key) plus its
+# opaque cursor codec.
+#
+# All store access is mocked via CONTEXT.database.
+# The middleware is driven at the pure-ASGI layer (a stub downstream) because the real app mounts
+# StaticFiles at ``/`` which would shadow a test route — this isolates the middleware contract itself.
 
 import uuid
 from datetime import UTC, datetime

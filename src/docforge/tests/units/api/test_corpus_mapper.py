@@ -1,8 +1,8 @@
-"""CorpusMapper (pure) + DocumentQueryApi (statement assembly): the request→spec mapping resolves
-metadata references against the schema (id + type), validates op/type compatibility and sort fields,
-shapes a grid row; and the builder compiles an id-stabilised, metadata-EXISTS-carrying statement. No
-DB — the mapper is pure and the builder statements are compiled to SQL text only.
-"""
+# ====== Code Summary ======
+# CorpusMapper (pure) + DocumentQueryApi (statement assembly): the request→spec mapping resolves
+# metadata references against the schema (id + type), validates op/type compatibility and sort fields,
+# shapes a grid row; and the builder compiles an id-stabilised, metadata-EXISTS-carrying statement. No
+# DB — the mapper is pure and the builder statements are compiled to SQL text only.
 
 import uuid
 import warnings

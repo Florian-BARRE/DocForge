@@ -1,10 +1,10 @@
-"""Embed as a NON-scored fallback chain of ``dense_sparse`` slot nodes: a >1-step embed chain
-build/validates, wires OnFailure-only escalation (NO ScoreBelow) with a best-first join, and
-round-trips through the reader. A legacy single-provider kind (bge_server / openai_compatible)
-re-stated by a caller lands migrated as ``dense_sparse`` (dense_sparse is not single-use, so a
-migrated legacy bge → openai chain still builds). A score_below on an embed step is dropped (embed is
-failure-only). SetProvider(embed) stays 1-step sugar.
-"""
+# ====== Code Summary ======
+# Embed as a NON-scored fallback chain of ``dense_sparse`` slot nodes: a >1-step embed chain
+# build/validates, wires OnFailure-only escalation (NO ScoreBelow) with a best-first join, and
+# round-trips through the reader. A legacy single-provider kind (bge_server / openai_compatible)
+# re-stated by a caller lands migrated as ``dense_sparse`` (dense_sparse is not single-use, so a
+# migrated legacy bge → openai chain still builds). A score_below on an embed step is dropped (embed is
+# failure-only). SetProvider(embed) stays 1-step sugar.
 
 from shared_libs.pipelines.base import FromFirst, FromNode, OnFailure, OnSuccess, ScoreBelow
 from shared_libs.pipelines.ingest import IngestPipeline

@@ -1,7 +1,7 @@
-"""LogSafeHelpers: user-controlled strings are made safe to interpolate into a log line — control
-characters (CR/LF/tab) that enable log-line splitting are stripped, whitespace runs collapse, the
-length is capped, and an all-control/whitespace value renders as a visible placeholder.
-"""
+# ====== Code Summary ======
+# LogSafeHelpers: user-controlled strings are made safe to interpolate into a log line — control
+# characters (CR/LF/tab) that enable log-line splitting are stripped, whitespace runs collapse, the
+# length is capped, and an all-control/whitespace value renders as a visible placeholder.
 
 from backend.libs.logsafe import LogSafeHelpers
 

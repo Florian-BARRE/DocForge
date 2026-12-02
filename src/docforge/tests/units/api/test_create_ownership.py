@@ -1,13 +1,13 @@
-"""Auto-ownership on collection creation: `CollectionStoreSync.grant_creator_scope` now delegates the
-read → append-if-list-scoped-and-absent → persist logic to the store façade's
-`grant_collection_to_key` (shared with the async import path). This test pins the APP-SIDE contract:
-a full-access / keyless principal short-circuits (no façade call); any permissioned key delegates the
-decision to the façade with `(key.id, collection_id)`. The wildcard / duplicate NO-OP itself lives in
-the façade now and is covered in `test_auth_grant_facade.py`.
-
-Exercises `CollectionStoreSync.grant_creator_scope` directly with an explicit principal + a mocked
-auth facade — no store, no HTTP.
-"""
+# ====== Code Summary ======
+# Auto-ownership on collection creation: `CollectionStoreSync.grant_creator_scope` now delegates the
+# read → append-if-list-scoped-and-absent → persist logic to the store façade's
+# `grant_collection_to_key` (shared with the async import path). This test pins the APP-SIDE contract:
+# a full-access / keyless principal short-circuits (no façade call); any permissioned key delegates the
+# decision to the façade with `(key.id, collection_id)`. The wildcard / duplicate NO-OP itself lives in
+# the façade now and is covered in `test_auth_grant_facade.py`.
+#
+# Exercises `CollectionStoreSync.grant_creator_scope` directly with an explicit principal + a mocked
+# auth facade — no store, no HTTP.
 
 import uuid
 from types import SimpleNamespace

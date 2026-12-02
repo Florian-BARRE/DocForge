@@ -1,6 +1,6 @@
-"""The search response carries the termless-lexical-target hint the read port recorded on the probe
-(a stopword-only query against a BM25 metadata lexical target). Service mocked.
-"""
+# ====== Code Summary ======
+# The search response carries the termless-lexical-target hint the read port recorded on the probe
+# (a stopword-only query against a BM25 metadata lexical target). Service mocked.
 
 from types import SimpleNamespace
 from unittest.mock import AsyncMock

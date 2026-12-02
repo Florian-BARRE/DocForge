@@ -1,4 +1,5 @@
-"""WhenEquals switch routing + priority vs ScoreBelow (ported from test_when_equals.py)."""
+# ====== Code Summary ======
+# WhenEquals switch routing + priority vs ScoreBelow (ported from test_when_equals.py).
 
 import asyncio
 

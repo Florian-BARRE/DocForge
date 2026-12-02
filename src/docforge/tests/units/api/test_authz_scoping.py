@@ -1,13 +1,13 @@
-"""Multi-tenant scope enforcement (the cross-tenant gap closure): the two AuthzGuard scope helpers
-(`assert_collection_scope` / `assert_any_collection_scope`), the explorer chokepoints that apply
-them (`_require_document` / `_assert_chunk_scope`), and the resource-router handlers wired to them
-(jobs · blobs · explorer) — proving a key scoped to collection A is 403 on collection B's data and
-allowed on A's, while a full-access (root) key is entirely unaffected.
-
-All store access is mocked via CONTEXT.database. The autouse fixture forces auth OFF, but
-these tests call the handlers/helpers directly with an explicit principal, so the toggle is moot —
-they exercise the scope logic regardless of AUTH_ENABLED.
-"""
+# ====== Code Summary ======
+# Multi-tenant scope enforcement (the cross-tenant gap closure): the two AuthzGuard scope helpers
+# (`assert_collection_scope` / `assert_any_collection_scope`), the explorer chokepoints that apply
+# them (`_require_document` / `_assert_chunk_scope`), and the resource-router handlers wired to them
+# (jobs · blobs · explorer) — proving a key scoped to collection A is 403 on collection B's data and
+# allowed on A's, while a full-access (root) key is entirely unaffected.
+#
+# All store access is mocked via CONTEXT.database. The autouse fixture forces auth OFF, but
+# these tests call the handlers/helpers directly with an explicit principal, so the toggle is moot —
+# they exercise the scope logic regardless of AUTH_ENABLED.
 
 import importlib
 import uuid

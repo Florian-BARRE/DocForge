@@ -1,6 +1,7 @@
-"""EstimateOverrides validation: a per-collection cost override must reject nonsensical values —
-negative rates and inf/nan — so a stored override can never poison the estimate (the earlier contract
-constrained only the chat models' input/output, leaving embed/ocr dict values and inf unbounded)."""
+# ====== Code Summary ======
+# EstimateOverrides validation: a per-collection cost override must reject nonsensical values —
+# negative rates and inf/nan — so a stored override can never poison the estimate (the earlier contract
+# constrained only the chat models' input/output, leaving embed/ocr dict values and inf unbounded).
 
 import pytest
 from pydantic import ValidationError

@@ -1,7 +1,8 @@
-"""ingest_document — the best-effort filter/meta-vector sync hooks after index(): a hiccup in
-EITHER hook must NOT fail an already-persisted ingestion (mark_done, never mark_failed, no
-re-raise), and neither hook runs when the translated run produced no points. Database/S3/runner
-are fully mocked through the module's own `CONTEXT` name (see conftest.py for why)."""
+# ====== Code Summary ======
+# ingest_document — the best-effort filter/meta-vector sync hooks after index(): a hiccup in
+# EITHER hook must NOT fail an already-persisted ingestion (mark_done, never mark_failed, no
+# re-raise), and neither hook runs when the translated run produced no points. Database/S3/runner
+# are fully mocked through the module's own `CONTEXT` name (see conftest.py for why).
 
 import asyncio
 import sys

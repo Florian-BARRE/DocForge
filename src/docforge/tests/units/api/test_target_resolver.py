@@ -1,6 +1,7 @@
-"""TargetVectorResolver.resolve — pure static mapping from SearchTarget selections to the named
-query-vector dicts a store search consumes. No store, no mocks: only EncodedQuery/SearchTarget in,
-a (dense, sparse) tuple out (target_resolver.py lives under app/backend/libs/search)."""
+# ====== Code Summary ======
+# TargetVectorResolver.resolve — pure static mapping from SearchTarget selections to the named
+# query-vector dicts a store search consumes. No store, no mocks: only EncodedQuery/SearchTarget in,
+# a (dense, sparse) tuple out (target_resolver.py lives under app/backend/libs/search).
 
 import pytest
 

@@ -1,9 +1,9 @@
-"""Phase 2 C — the human-readable names surfaced on the job responses.
-
-The jobs list + single GET join the job row to its document filename and collection name at read
-(no denormalised column). These tests prove the two routes carry those names — plus the current
-stage and the cancel_requested flag — onto the JobStatus model, with CONTEXT.database mocked.
-"""
+# ====== Code Summary ======
+# Phase 2 C — the human-readable names surfaced on the job responses.
+#
+# The jobs list + single GET join the job row to its document filename and collection name at read
+# (no denormalised column). These tests prove the two routes carry those names — plus the current
+# stage and the cancel_requested flag — onto the JobStatus model, with CONTEXT.database mocked.
 
 import uuid
 from datetime import UTC, datetime

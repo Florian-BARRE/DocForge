@@ -1,12 +1,12 @@
-"""Transfer GC cron — reclaim expired export bundles (S3 object + tracking row).
-
-Two surfaces:
-  * CollectionTransferFacade.gc_expired_bundles — the ORCHESTRATION: every expired export row has its
-    S3 object dropped THEN its row deleted (bytes-first), and the reclaimed ids are returned.
-  * gc_expired_transfers — the CRON coroutine: honours WORKER_TRANSFER_GC_ENABLED and forwards now().
-
-Postgres + S3 are mocked (the same session-yielding stub the other facade tests use).
-"""
+# ====== Code Summary ======
+# Transfer GC cron — reclaim expired export bundles (S3 object + tracking row).
+#
+# Two surfaces:
+#   * CollectionTransferFacade.gc_expired_bundles — the ORCHESTRATION: every expired export row has its
+#     S3 object dropped THEN its row deleted (bytes-first), and the reclaimed ids are returned.
+#   * gc_expired_transfers — the CRON coroutine: honours WORKER_TRANSFER_GC_ENABLED and forwards now().
+#
+# Postgres + S3 are mocked (the same session-yielding stub the other facade tests use).
 
 import sys
 import uuid

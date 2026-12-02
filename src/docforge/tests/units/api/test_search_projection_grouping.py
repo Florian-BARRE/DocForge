@@ -1,11 +1,11 @@
-"""Search lean responses: the ``return_fields`` hit projection and the ``group_by="document"`` cap.
-
-Covers the wire contract (the default response is unchanged; a projected hit carries ONLY the requested
-keys, absent — not null — through FastAPI's response_model serialization; identity keys always kept;
-unknown names → 422), the hydration saving (the read port skips the geometry / metadata / document reads
-of unrequested fields), and the per-document cap (order kept, filled from other documents, fewer when
-impossible, request bounds).
-"""
+# ====== Code Summary ======
+# Search lean responses: the ``return_fields`` hit projection and the ``group_by="document"`` cap.
+#
+# Covers the wire contract (the default response is unchanged; a projected hit carries ONLY the requested
+# keys, absent — not null — through FastAPI's response_model serialization; identity keys always kept;
+# unknown names → 422), the hydration saving (the read port skips the geometry / metadata / document reads
+# of unrequested fields), and the per-document cap (order kept, filled from other documents, fewer when
+# impossible, request bounds).
 
 import asyncio
 import uuid

@@ -1,9 +1,9 @@
-"""PreviewProjector — the PURE projection of an inline dry-run's in-memory result into the bounded
-report. It proves the feature's heart WITHOUT a store: a delivered RunBundle yields an IR summary +
-the first N chunks (text clipped, the rest only counted) + the ACTUAL metered cost + the flattened
-execution trace; a zero-chunk delivery is a warning (not a failure); and a failed run (no bundle) is
-DATA — ok=false + the deepest failing node + its partial trace — never an exception.
-"""
+# ====== Code Summary ======
+# PreviewProjector — the PURE projection of an inline dry-run's in-memory result into the bounded
+# report. It proves the feature's heart WITHOUT a store: a delivered RunBundle yields an IR summary +
+# the first N chunks (text clipped, the rest only counted) + the ACTUAL metered cost + the flattened
+# execution trace; a zero-chunk delivery is a warning (not a failure); and a failed run (no bundle) is
+# DATA — ok=false + the deepest failing node + its partial trace — never an exception.
 
 from shared_libs.pipelines.base import (
     ErrorInfo,

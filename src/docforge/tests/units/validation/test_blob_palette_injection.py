@@ -1,4 +1,5 @@
-"""BlobStructureValidator takes its palettes through an injected source, no facade import."""
+# ====== Code Summary ======
+# BlobStructureValidator takes its palettes through an injected source, no facade import.
 
 import pytest
 

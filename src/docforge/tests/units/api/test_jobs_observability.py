@@ -1,15 +1,15 @@
-"""SRE observability on the jobs router — triage filters, failure breakdown, new-failures, trends.
-
-Guards the V1 observability surface added for the SRE persona:
-  * GET /jobs threads the triage facets (stage / error class / id search / date range / sort) to the
-    data layer, and a job carries a ``duration_seconds``.
-  * GET /jobs/failures/breakdown rolls failures up three ways (cause / stage / collection), gated
-    fleet-vs-scoped exactly like the listing.
-  * GET /jobs/failures/new counts failures past a cursor (optionally returning ids).
-  * GET /jobs/timeseries reconstructs contiguous hourly buckets (done/failed/arrivals/backlog).
-
-CONTEXT.database is mocked.
-"""
+# ====== Code Summary ======
+# SRE observability on the jobs router — triage filters, failure breakdown, new-failures, trends.
+#
+# Guards the V1 observability surface added for the SRE persona:
+#   * GET /jobs threads the triage facets (stage / error class / id search / date range / sort) to the
+#     data layer, and a job carries a ``duration_seconds``.
+#   * GET /jobs/failures/breakdown rolls failures up three ways (cause / stage / collection), gated
+#     fleet-vs-scoped exactly like the listing.
+#   * GET /jobs/failures/new counts failures past a cursor (optionally returning ids).
+#   * GET /jobs/timeseries reconstructs contiguous hourly buckets (done/failed/arrivals/backlog).
+#
+# CONTEXT.database is mocked.
 
 import uuid
 from datetime import UTC, datetime, timedelta

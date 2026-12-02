@@ -1,14 +1,14 @@
-"""The read_technical surface withheld from text-only callers (findings M1, M2, L1, L3).
-
-M1: the search + chunk-browse hits never carry the drawing geometry (block_ids, 0-based page, bbox,
-block_locations) for a key without read_technical, even when ``return_fields`` asks for it —
-page_number (the citation) stays; a technical key still gets it. M2: every route returning a
-collection contract either shapes it through CollectionTechnicalView or demands read_technical (a
-source-level ratchet over the real app), and the shape nulls the blobs on the PATCH response too. L1:
-a job's error has its URLs / host:port / request paths masked for a non-technical reader (list, get,
-document failure_reason) while error_type and the failed node are kept. L3: key creation/rotation
-refuses the reserved author names "root" / "anonymous".
-"""
+# ====== Code Summary ======
+# The read_technical surface withheld from text-only callers (findings M1, M2, L1, L3).
+#
+# M1: the search + chunk-browse hits never carry the drawing geometry (block_ids, 0-based page, bbox,
+# block_locations) for a key without read_technical, even when ``return_fields`` asks for it —
+# page_number (the citation) stays; a technical key still gets it. M2: every route returning a
+# collection contract either shapes it through CollectionTechnicalView or demands read_technical (a
+# source-level ratchet over the real app), and the shape nulls the blobs on the PATCH response too. L1:
+# a job's error has its URLs / host:port / request paths masked for a non-technical reader (list, get,
+# document failure_reason) while error_type and the failed node are kept. L3: key creation/rotation
+# refuses the reserved author names "root" / "anonymous".
 
 import importlib
 import inspect

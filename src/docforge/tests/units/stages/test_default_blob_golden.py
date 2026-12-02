@@ -1,18 +1,18 @@
-"""Frozen golden of the stock ingestion blob — locks the default topology byte-for-byte.
-
-The "byte-identical default" guarantee that lets every phase evolve the pipeline without silently
-drifting the stock blob is pinned HERE: a single checked-in snapshot of
-``IngestAssembler.assemble(default_state()).model_dump(mode="json")``. If a change to the assembler,
-the state defaults or any stage builder alters the default blob, this test fails loudly and the
-snapshot must be regenerated ON PURPOSE (never blindly). To regenerate after an intended change:
-``fixtures/default_blob.json`` = json.dumps(blob.model_dump(mode="json"), sort_keys=True, indent=2)
-(pretty-printed so its diff stays readable — the test compares dicts, so the layout is cosmetic).
-
-A SECOND lock ties that shape to ``ENGINE_BLOB_VERSION``: a shape change that keeps a stale version
-number lets already-stored blobs wrongly fast-path as "current" (the exact bug the v1→v2 comment in
-``normalizer.py`` records — the source_probe wiring shipped without a bump). The version-lock test
-turns that silent miss into a failing test, so the bump can never be forgotten again.
-"""
+# ====== Code Summary ======
+# Frozen golden of the stock ingestion blob — locks the default topology byte-for-byte.
+#
+# The "byte-identical default" guarantee that lets every phase evolve the pipeline without silently
+# drifting the stock blob is pinned HERE: a single checked-in snapshot of
+# ``IngestAssembler.assemble(default_state()).model_dump(mode="json")``. If a change to the assembler,
+# the state defaults or any stage builder alters the default blob, this test fails loudly and the
+# snapshot must be regenerated ON PURPOSE (never blindly). To regenerate after an intended change:
+# ``fixtures/default_blob.json`` = json.dumps(blob.model_dump(mode="json"), sort_keys=True, indent=2)
+# (pretty-printed so its diff stays readable — the test compares dicts, so the layout is cosmetic).
+#
+# A SECOND lock ties that shape to ``ENGINE_BLOB_VERSION``: a shape change that keeps a stale version
+# number lets already-stored blobs wrongly fast-path as "current" (the exact bug the v1→v2 comment in
+# ``normalizer.py`` records — the source_probe wiring shipped without a bump). The version-lock test
+# turns that silent miss into a failing test, so the bump can never be forgotten again.
 
 import hashlib
 import json

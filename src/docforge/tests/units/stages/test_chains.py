@@ -1,4 +1,5 @@
-"""SetChain: every enrich slot x chain length (0/1/2/3 steps), config completion, invalid slot."""
+# ====== Code Summary ======
+# SetChain: every enrich slot x chain length (0/1/2/3 steps), config completion, invalid slot.
 
 import pytest
 

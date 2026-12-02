@@ -1,10 +1,10 @@
-"""Figure taxonomy single-source guard: FigureKind ⇄ FIGURE_ROUTING ⇄ enrich branches never drift.
-
-FigureKind is the single source of the figure taxonomy. FIGURE_ROUTING hangs the routing off each
-member; FIGURE_BRANCHES, DECORATIVE_KINDS and the classifier prompt all derive from it. These tests
-lock the coupling so that adding a FigureKind without wiring its branch fails HERE (and at build),
-never in production as a document that stalls on the classifier.
-"""
+# ====== Code Summary ======
+# Figure taxonomy single-source guard: FigureKind ⇄ FIGURE_ROUTING ⇄ enrich branches never drift.
+#
+# FigureKind is the single source of the figure taxonomy. FIGURE_ROUTING hangs the routing off each
+# member; FIGURE_BRANCHES, DECORATIVE_KINDS and the classifier prompt all derive from it. These tests
+# lock the coupling so that adding a FigureKind without wiring its branch fails HERE (and at build),
+# never in production as a document that stalls on the classifier.
 
 import pytest
 

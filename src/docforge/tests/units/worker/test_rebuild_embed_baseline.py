@@ -1,8 +1,9 @@
-"""rebuild_index derives needs_reindex PER AXIS of the indexed embed baseline: a sparse-provider switch
-the copy re-encodes clears the flag and advances both baselines; a dense model switch keeps it raised
-(a rebuild never re-embeds dense content); a non-IDF sparse endpoint switch (bge A → bge B), which the
-store alone cannot see, is re-encoded thanks to the baseline and then cleared. A baseline stamped
-before the per-axis split (one whole-space sha256) is still read per axis."""
+# ====== Code Summary ======
+# rebuild_index derives needs_reindex PER AXIS of the indexed embed baseline: a sparse-provider switch
+# the copy re-encodes clears the flag and advances both baselines; a dense model switch keeps it raised
+# (a rebuild never re-embeds dense content); a non-IDF sparse endpoint switch (bge A → bge B), which the
+# store alone cannot see, is re-encoded thanks to the baseline and then cleared. A baseline stamped
+# before the per-axis split (one whole-space sha256) is still read per axis.
 
 # ====== Standard Library Imports ======
 import copy

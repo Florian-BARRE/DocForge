@@ -1,11 +1,11 @@
-"""On-the-fly markdown/HTML document views (generated from the IR: docs/architecture.md §1).
-
-Two concerns, all serviceless (the DB façade is mocked):
-  1. IRBundleAdapter — the IRBundle(DB rows) -> DocumentIR reconstruction: enrichment fold onto the
-     figure slot, BlockTable -> TableData, and reading_order preserved verbatim.
-  2. The GET /documents/{id}/{markdown,html} endpoints — content-type, body and the ?download
-     Content-Disposition contract.
-"""
+# ====== Code Summary ======
+# On-the-fly markdown/HTML document views (generated from the IR: docs/architecture.md §1).
+#
+# Two concerns, all serviceless (the DB façade is mocked):
+#   1. IRBundleAdapter — the IRBundle(DB rows) -> DocumentIR reconstruction: enrichment fold onto the
+#      figure slot, BlockTable -> TableData, and reading_order preserved verbatim.
+#   2. The GET /documents/{id}/{markdown,html} endpoints — content-type, body and the ?download
+#      Content-Disposition contract.
 
 import uuid
 from types import SimpleNamespace

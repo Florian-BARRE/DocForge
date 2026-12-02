@@ -1,6 +1,7 @@
-"""Replay-from-stage — the engine's mid-graph start (ResumePoint) on the REAL default ingest graph,
-the pure ReplayPlanner (supported vs refused stages + the fidelity of each seed) and the
-ReplaySeeder."""
+# ====== Code Summary ======
+# Replay-from-stage — the engine's mid-graph start (ResumePoint) on the REAL default ingest graph,
+# the pure ReplayPlanner (supported vs refused stages + the fidelity of each seed) and the
+# ReplaySeeder.
 
 import uuid
 from unittest.mock import AsyncMock

@@ -1,7 +1,8 @@
-"""SearchHealthReader folds the docforge_search_* series into the cockpit tile. Covers the pure
-quantile-from-buckets helper (known buckets → expected boundary, including the +Inf-overflow fallback)
-and the summary math (zeros/None when nothing has run; error/zero-result rates + avg_hits + p95 on
-seeded, ISOLATED collectors — never the process-global default registry, which other tests dirty)."""
+# ====== Code Summary ======
+# SearchHealthReader folds the docforge_search_* series into the cockpit tile. Covers the pure
+# quantile-from-buckets helper (known buckets → expected boundary, including the +Inf-overflow fallback)
+# and the summary math (zeros/None when nothing has run; error/zero-result rates + avg_hits + p95 on
+# seeded, ISOLATED collectors — never the process-global default registry, which other tests dirty).
 
 import math
 

@@ -1,8 +1,8 @@
-"""Per-request search tuning (C3): the pure nodes honour the request flags (rerank skip → the reranker
-is never called; fusion override reaches the read port), the rerank node keeps the fusion score, the
-hydrate node records score provenance, SearchTuning builds the flags / checks the blob / relabels
-score_kind, and the finalize step applies min_score BEFORE the per-document cap. No store, no network.
-"""
+# ====== Code Summary ======
+# Per-request search tuning (C3): the pure nodes honour the request flags (rerank skip → the reranker
+# is never called; fusion override reaches the read port), the rerank node keeps the fusion score, the
+# hydrate node records score provenance, SearchTuning builds the flags / checks the blob / relabels
+# score_kind, and the finalize step applies min_score BEFORE the per-document cap. No store, no network.
 
 import asyncio
 

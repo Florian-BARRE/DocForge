@@ -1,10 +1,10 @@
-"""Business presets — every curated preset builds a valid blob, and presets() self-describes cleanly.
-
-A preset is a curated, validation-passing stock blob (a starting point, NOT a new engine): each must
-build into a graph the ``GraphValidator`` accepts with zero issues, exactly like the stock default.
-Both pipeline facades (ingest + search) expose the same ``presets()`` / ``preset_blob()`` contract;
-this locks that contract for both, plus the dense-only normalize knob that backs the search preset.
-"""
+# ====== Code Summary ======
+# Business presets — every curated preset builds a valid blob, and presets() self-describes cleanly.
+#
+# A preset is a curated, validation-passing stock blob (a starting point, NOT a new engine): each must
+# build into a graph the ``GraphValidator`` accepts with zero issues, exactly like the stock default.
+# Both pipeline facades (ingest + search) expose the same ``presets()`` / ``preset_blob()`` contract;
+# this locks that contract for both, plus the dense-only normalize knob that backs the search preset.
 
 import pytest
 

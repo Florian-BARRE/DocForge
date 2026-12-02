@@ -1,8 +1,8 @@
-"""ForEach execution: per-item switch routing, ordering, concurrency, runtime failures.
-
-Ported from the scratchpad's test_foreach.py (execution half; validator-code assertions live in
-tests/units/validation/test_foreach_validation.py).
-"""
+# ====== Code Summary ======
+# ForEach execution: per-item switch routing, ordering, concurrency, runtime failures.
+#
+# Ported from the scratchpad's test_foreach.py (execution half; validator-code assertions live in
+# tests/units/validation/test_foreach_validation.py).
 
 import asyncio
 

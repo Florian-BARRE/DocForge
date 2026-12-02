@@ -1,8 +1,9 @@
-"""EXECUTES the contains / prefix filter-operator expansion against a real Postgres: case-insensitive
-matching returning every stored case variant, `%` and `_` taken as LITERAL characters (a naive LIKE
-would treat them as wildcards), keyword_list element explosion, per-field (hence per-collection)
-isolation, the bounded limit, and the SearchFilterResolver end to end — a pattern covering more than
-MAX_PATTERN_VALUES stored values is a 422 (never a silently narrowed filter)."""
+# ====== Code Summary ======
+# EXECUTES the contains / prefix filter-operator expansion against a real Postgres: case-insensitive
+# matching returning every stored case variant, `%` and `_` taken as LITERAL characters (a naive LIKE
+# would treat them as wildcards), keyword_list element explosion, per-field (hence per-collection)
+# isolation, the bounded limit, and the SearchFilterResolver end to end — a pattern covering more than
+# MAX_PATTERN_VALUES stored values is a 422 (never a silently narrowed filter).
 
 # ====== Standard Library Imports ======
 import pathlib

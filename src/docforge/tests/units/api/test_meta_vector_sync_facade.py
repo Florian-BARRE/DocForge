@@ -1,8 +1,9 @@
-"""MetaVectorSyncFacade — denormalises a document's SEMANTIC/LEXICAL document-scope metadata onto
-every one of its chunk Qdrant points as named vectors. Postgres + Qdrant + the embedder fully
-mocked (pattern from test_filter_sync_facade.py): the test proves the values are embedded in ONE
-batched pass per axis and written in ONE update_vectors call, and that the backfill PAGES through a
-collection's documents instead of loading them all at once — never a real store or model."""
+# ====== Code Summary ======
+# MetaVectorSyncFacade — denormalises a document's SEMANTIC/LEXICAL document-scope metadata onto
+# every one of its chunk Qdrant points as named vectors. Postgres + Qdrant + the embedder fully
+# mocked (pattern from test_filter_sync_facade.py): the test proves the values are embedded in ONE
+# batched pass per axis and written in ONE update_vectors call, and that the backfill PAGES through a
+# collection's documents instead of loading them all at once — never a real store or model.
 
 import uuid
 from contextlib import asynccontextmanager

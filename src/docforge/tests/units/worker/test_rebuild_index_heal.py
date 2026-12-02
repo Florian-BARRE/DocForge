@@ -1,6 +1,6 @@
-"""rebuild_index data-safety: the stranded-generation self-heal, the generation settle rules, the swap
-cleanup paths, and the own-row abort between copy batches — all against the in-memory fake Qdrant.
-"""
+# ====== Code Summary ======
+# rebuild_index data-safety: the stranded-generation self-heal, the generation settle rules, the swap
+# cleanup paths, and the own-row abort between copy batches — all against the in-memory fake Qdrant.
 
 # ====== Standard Library Imports ======
 import itertools

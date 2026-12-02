@@ -1,10 +1,10 @@
-"""POST /collections/{id}/chunks/browse — the query-less, filter-only chunk listing (C2).
-
-Route level (ChunkBrowser mocked): the shared filter gate (422s + resolved values + hints), the lean
-default shape (no score, no drawing geometry), return_fields, the opaque cursor round-trip, 404, and
-READ authz + collection scope. Store level (fake Qdrant client): the (document, chunk_index) order,
-keyset pagination across documents, the exclusion filter, and ChunkBrowser's limit+1 → next_cursor.
-"""
+# ====== Code Summary ======
+# POST /collections/{id}/chunks/browse — the query-less, filter-only chunk listing (C2).
+#
+# Route level (ChunkBrowser mocked): the shared filter gate (422s + resolved values + hints), the lean
+# default shape (no score, no drawing geometry), return_fields, the opaque cursor round-trip, 404, and
+# READ authz + collection scope. Store level (fake Qdrant client): the (document, chunk_index) order,
+# keyset pagination across documents, the exclusion filter, and ChunkBrowser's limit+1 → next_cursor.
 
 import uuid
 from types import SimpleNamespace

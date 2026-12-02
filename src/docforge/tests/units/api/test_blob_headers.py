@@ -1,8 +1,9 @@
-"""GET /blobs/{hash} response-header hardening: an uploaded HTML/SVG/text original must never be
-served in a way a browser can render as a live same-origin document (stored-XSS -> token theft). The
-route serves inert types (PDF, raster images) inline but forces a download + sandbox on everything
-else, and always forbids MIME sniffing. Handler is called directly with a full-access principal (the
-autouse fixture forces auth off); the store is mocked."""
+# ====== Code Summary ======
+# GET /blobs/{hash} response-header hardening: an uploaded HTML/SVG/text original must never be
+# served in a way a browser can render as a live same-origin document (stored-XSS -> token theft). The
+# route serves inert types (PDF, raster images) inline but forces a download + sandbox on everything
+# else, and always forbids MIME sniffing. Handler is called directly with a full-access principal (the
+# autouse fixture forces auth off); the store is mocked.
 
 from types import SimpleNamespace
 from unittest.mock import AsyncMock

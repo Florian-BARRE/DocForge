@@ -1,12 +1,12 @@
-"""EXECUTES the audit data layer (AuditApi + AuditFacade) against a real Postgres — the keyset
-ordering (created_at DESC, id DESC), the filter predicates, and the retention prune are all SQL that
-a shape-only unit test never runs. Covers: newest-first ordering with the id tiebreaker under a
-same-instant burst, keyset paging via the row-value comparison (no skip/dup), the actor/target/
-correlation filters + the created_at window, and prune deleting strictly older than a cutoff.
-
-Each test opens its own engine/session against the session-scoped migrated throwaway db; the audit
-table is emptied at the top of each test so the suite is order-independent.
-"""
+# ====== Code Summary ======
+# EXECUTES the audit data layer (AuditApi + AuditFacade) against a real Postgres — the keyset
+# ordering (created_at DESC, id DESC), the filter predicates, and the retention prune are all SQL that
+# a shape-only unit test never runs. Covers: newest-first ordering with the id tiebreaker under a
+# same-instant burst, keyset paging via the row-value comparison (no skip/dup), the actor/target/
+# correlation filters + the created_at window, and prune deleting strictly older than a cutoff.
+#
+# Each test opens its own engine/session against the session-scoped migrated throwaway db; the audit
+# table is emptied at the top of each test so the suite is order-independent.
 
 import uuid
 from collections.abc import AsyncIterator

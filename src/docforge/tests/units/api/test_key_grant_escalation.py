@@ -1,8 +1,8 @@
-"""H1 — no privilege escalation through key management. A SCOPED admin key cannot mint a
-root-equivalent (permissions=null) or '*' key, cannot grant collections / aliases / capabilities beyond
-its own, cannot list / rotate / revoke a key outside its scope, while a full-access caller still can.
-Plus L3: the reserved author labels "root" / "anonymous" are refused as key names.
-"""
+# ====== Code Summary ======
+# H1 — no privilege escalation through key management. A SCOPED admin key cannot mint a
+# root-equivalent (permissions=null) or '*' key, cannot grant collections / aliases / capabilities beyond
+# its own, cannot list / rotate / revoke a key outside its scope, while a full-access caller still can.
+# Plus L3: the reserved author labels "root" / "anonymous" are refused as key names.
 
 import uuid
 from datetime import UTC, datetime

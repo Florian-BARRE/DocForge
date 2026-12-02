@@ -1,13 +1,13 @@
-"""Collection-alias authorization ratchets (the pre-0.29 review findings).
-
-* alias writes are full-access only — a scoped admin re-pointing an alias would re-scope every key
-  bound to it, including keys it could never manage (H1);
-* an alias named by live keys cannot be deleted — a freed name would re-bind those keys to whoever
-  re-creates it (H2);
-* a scoped caller grants only what it STORES — never an alias's current target as a pinned UUID (M1);
-* an alias outside the caller's scope answers the same 404 as an unknown one, never a 403 naming its
-  target id, and a key lacking the route's capability never reaches the alias lookup (M2).
-"""
+# ====== Code Summary ======
+# Collection-alias authorization ratchets (the pre-0.29 review findings).
+#
+# * alias writes are full-access only — a scoped admin re-pointing an alias would re-scope every key
+#   bound to it, including keys it could never manage (H1);
+# * an alias named by live keys cannot be deleted — a freed name would re-bind those keys to whoever
+#   re-creates it (H2);
+# * a scoped caller grants only what it STORES — never an alias's current target as a pinned UUID (M1);
+# * an alias outside the caller's scope answers the same 404 as an unknown one, never a 403 naming its
+#   target id, and a key lacking the route's capability never reaches the alias lookup (M2).
 
 import uuid
 from types import SimpleNamespace

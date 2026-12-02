@@ -1,13 +1,13 @@
-"""Live RAG-benchmark smoke test — a tiny end-to-end run against the RUNNING stack.
-
-Skips unless DOCFORGE_TOKEN is exported and the API answers. Ingests a few QASPER papers on the
-default pipeline (no LLM/VLM — zero API cost) and asserts the benchmark loop actually retrieves the
-gold evidence for at least some questions. It does NOT assert a precise score (that is the runner's
-job); it guards that the harness end-to-end works. Run with:
-
-    DOCFORGE_TOKEN=$(docker compose ... exec -T docforge_app printenv AUTH_ROOT_TOKEN | tr -d '\\r') \\
-      uv run pytest tests/rag_eval/test_rag_eval_live.py -m live -s
-"""
+# ====== Code Summary ======
+# Live RAG-benchmark smoke test — a tiny end-to-end run against the RUNNING stack.
+#
+# Skips unless DOCFORGE_TOKEN is exported and the API answers. Ingests a few QASPER papers on the
+# default pipeline (no LLM/VLM — zero API cost) and asserts the benchmark loop actually retrieves the
+# gold evidence for at least some questions. It does NOT assert a precise score (that is the runner's
+# job); it guards that the harness end-to-end works. Run with:
+#
+#     DOCFORGE_TOKEN=$(docker compose ... exec -T docforge_app printenv AUTH_ROOT_TOKEN | tr -d '\r') \
+#       uv run pytest tests/rag_eval/test_rag_eval_live.py -m live -s
 
 import pytest
 

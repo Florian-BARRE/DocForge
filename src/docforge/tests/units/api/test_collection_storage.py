@@ -1,8 +1,9 @@
-"""Storage-footprint router: GET /collections/{id}/storage. The facade is mocked at the
-CONTEXT.database.storage seam (no DB/Qdrant), so the test asserts the route wiring only — the 404
-ladder on an unknown collection, and the 200 response SHAPE (s3/postgres/qdrant/grand_total_bytes and
-the per-document breakdown) the frontend panel consumes. The aggregation math is locked separately in
-test_storage_footprint_facade.py."""
+# ====== Code Summary ======
+# Storage-footprint router: GET /collections/{id}/storage. The facade is mocked at the
+# CONTEXT.database.storage seam (no DB/Qdrant), so the test asserts the route wiring only — the 404
+# ladder on an unknown collection, and the 200 response SHAPE (s3/postgres/qdrant/grand_total_bytes and
+# the per-document breakdown) the frontend panel consumes. The aggregation math is locked separately in
+# test_storage_footprint_facade.py.
 
 import uuid
 from types import SimpleNamespace

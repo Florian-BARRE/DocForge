@@ -1,16 +1,16 @@
-"""The enrich topology mode (`figure_enrich_mode`): classified (stock) vs uniform (one treatment).
-
-Proves the bodies the enrich ForEach compiles to:
-  * classified (default) is UNCHANGED — a classifier drives a per-class WhenEquals switch;
-  * uniform drops the classifier + switch entirely — every figure runs ONE treatment and closes on a
-    model-free terminal, with an OnFailure fail-soft so an un-enriched figure still passes:
-      - treatment ``ocr`` → a local OCR chain closing on figure_entry;
-      - treatment ``vlm`` → a vision-model chain (describe, configurable prompt) closing on vlm_entry.
-Both must pass GraphValidator, and the mode/treatment must round-trip through the stage view/compile.
-The pre-0.12 ``ocr_only`` mode value is still accepted (normalised to uniform).
-
-Reuses the session-level ``builder``/``validator``/``compiler`` fixtures from tests/units/conftest.py.
-"""
+# ====== Code Summary ======
+# The enrich topology mode (`figure_enrich_mode`): classified (stock) vs uniform (one treatment).
+#
+# Proves the bodies the enrich ForEach compiles to:
+#   * classified (default) is UNCHANGED — a classifier drives a per-class WhenEquals switch;
+#   * uniform drops the classifier + switch entirely — every figure runs ONE treatment and closes on a
+#     model-free terminal, with an OnFailure fail-soft so an un-enriched figure still passes:
+#       - treatment ``ocr`` → a local OCR chain closing on figure_entry;
+#       - treatment ``vlm`` → a vision-model chain (describe, configurable prompt) closing on vlm_entry.
+# Both must pass GraphValidator, and the mode/treatment must round-trip through the stage view/compile.
+# The pre-0.12 ``ocr_only`` mode value is still accepted (normalised to uniform).
+#
+# Reuses the session-level ``builder``/``validator``/``compiler`` fixtures from tests/units/conftest.py.
 
 from shared_libs.pipelines.base import OnFailure, OnSuccess, WhenEquals
 from shared_libs.pipelines.ingest import IngestPipeline

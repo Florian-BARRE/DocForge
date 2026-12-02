@@ -1,15 +1,15 @@
-"""QdrantCollectionApi.ensure / reconcile — the idempotent create-or-align path.
-
-collection_exists()→create_collection is not atomic: several documents ingesting concurrently into
-a BRAND-NEW collection can both see "missing" and both create it; the loser gets Qdrant's 409
-"already exists". That is success (the winner built the same space), so ensure() must swallow the
-409 and never fail the ingest — while any OTHER error still propagates.
-
-When the collection ALREADY exists, ensure() no longer short-circuits: it RECONCILES the store with
-the current schema — adding the payload indexes it is missing LIVE (a field toggled filterable after
-first ingest becomes queryable without a reindex) and reporting the semantic/lexical fields whose
-named vector Qdrant cannot add live (reindex-required). No real Qdrant here: the client is mocked.
-"""
+# ====== Code Summary ======
+# QdrantCollectionApi.ensure / reconcile — the idempotent create-or-align path.
+#
+# collection_exists()→create_collection is not atomic: several documents ingesting concurrently into
+# a BRAND-NEW collection can both see "missing" and both create it; the loser gets Qdrant's 409
+# "already exists". That is success (the winner built the same space), so ensure() must swallow the
+# 409 and never fail the ingest — while any OTHER error still propagates.
+#
+# When the collection ALREADY exists, ensure() no longer short-circuits: it RECONCILES the store with
+# the current schema — adding the payload indexes it is missing LIVE (a field toggled filterable after
+# first ingest becomes queryable without a reindex) and reporting the semantic/lexical fields whose
+# named vector Qdrant cannot add live (reindex-required). No real Qdrant here: the client is mocked.
 
 import uuid
 from types import SimpleNamespace

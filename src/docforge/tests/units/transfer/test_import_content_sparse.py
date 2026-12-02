@@ -1,8 +1,9 @@
-"""Import never hides a sparse-encoder mismatch: when the bundle cannot vouch for its content sparse
-vectors (source flagged needs_reindex, or its embed baseline's sparse half is unknown / differs from the
-config) they are re-encoded from the restored chunk text through the configured sparse provider. A
-vouched bundle keeps its vectors verbatim (no provider call); a provider failure keeps the bundle
-vectors, flags needs_reindex and never fails the import. The baseline round-trips through the bundle."""
+# ====== Code Summary ======
+# Import never hides a sparse-encoder mismatch: when the bundle cannot vouch for its content sparse
+# vectors (source flagged needs_reindex, or its embed baseline's sparse half is unknown / differs from the
+# config) they are re-encoded from the restored chunk text through the configured sparse provider. A
+# vouched bundle keeps its vectors verbatim (no provider call); a provider failure keeps the bundle
+# vectors, flags needs_reindex and never fails the import. The baseline round-trips through the bundle.
 
 # ====== Standard Library Imports ======
 from types import SimpleNamespace

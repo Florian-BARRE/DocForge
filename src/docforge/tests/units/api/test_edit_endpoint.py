@@ -1,11 +1,11 @@
-"""POST /api/v1/pipelines/ingest/edit — the HTTP round trip for graph editing.
-
-GraphEditor semantics themselves (add/remove/insert/set_binding, EditError messages) are already
-covered directly in tests/units/edit/*.py — this file ports ONLY section 6 of the scratchpad's
-test_edit_api.py, the real gap per [[port-scratchpad-gap-plan]]: the endpoint contract (happy
-path bridges the graph; an impossible op is DATA — 200 + edit_error + the ORIGINAL blob echoed,
-never a 500).
-"""
+# ====== Code Summary ======
+# POST /api/v1/pipelines/ingest/edit — the HTTP round trip for graph editing.
+#
+# GraphEditor semantics themselves (add/remove/insert/set_binding, EditError messages) are already
+# covered directly in tests/units/edit/*.py — this file ports ONLY section 6 of the scratchpad's
+# test_edit_api.py, the real gap per [[port-scratchpad-gap-plan]]: the endpoint contract (happy
+# path bridges the graph; an impossible op is DATA — 200 + edit_error + the ORIGINAL blob echoed,
+# never a 500).
 
 from shared_libs.pipelines.ingest import IngestPipeline
 from shared_libs.pipelines.ingest.stages import EnableStage, StageCompiler

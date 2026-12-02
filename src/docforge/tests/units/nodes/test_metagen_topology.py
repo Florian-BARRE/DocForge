@@ -1,12 +1,12 @@
-"""The externalised metagen topology (prep -> ForEach(structgen chain [+ skip]) -> apply), for both
-scopes — the shape the P5c stage rewire emits.
-
-A FAKE structgen kind returns canned answers so the ONLY thing under test is the new topology (the
-coercion path is proven in test_structgen.py). The absolute expected values below were locked in P5b
-against the (now-deleted) monolithic metagen node — parity is frozen here as literal assertions.
-on_error is verified as a GRAPH EDGE (skip terminal vs a propagating item failure), and the loud
-bad-target guard is verified to still fire in prep.
-"""
+# ====== Code Summary ======
+# The externalised metagen topology (prep -> ForEach(structgen chain [+ skip]) -> apply), for both
+# scopes — the shape the P5c stage rewire emits.
+#
+# A FAKE structgen kind returns canned answers so the ONLY thing under test is the new topology (the
+# coercion path is proven in test_structgen.py). The absolute expected values below were locked in P5b
+# against the (now-deleted) monolithic metagen node — parity is frozen here as literal assertions.
+# on_error is verified as a GRAPH EDGE (skip terminal vs a propagating item failure), and the loud
+# bad-target guard is verified to still fire in prep.
 
 import uuid
 

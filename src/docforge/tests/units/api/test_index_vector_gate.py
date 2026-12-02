@@ -1,8 +1,9 @@
-"""Finding D5 — a field flagged semantic/lexical in Postgres but whose named vector the Qdrant store
-never declared (Qdrant cannot add a vector to a live collection) must be reported honestly: the search
-target gate 422s with the rebuild hint (instead of Qdrant's misleading "invalid search graph"), the
-collection detail exposes ``missing_vectors`` and the PATCH response folds the store gap into
-``schema_diff.reindex_required_fields``."""
+# ====== Code Summary ======
+# Finding D5 — a field flagged semantic/lexical in Postgres but whose named vector the Qdrant store
+# never declared (Qdrant cannot add a vector to a live collection) must be reported honestly: the search
+# target gate 422s with the rebuild hint (instead of Qdrant's misleading "invalid search graph"), the
+# collection detail exposes ``missing_vectors`` and the PATCH response folds the store gap into
+# ``schema_diff.reindex_required_fields``.
 
 import uuid
 from types import SimpleNamespace

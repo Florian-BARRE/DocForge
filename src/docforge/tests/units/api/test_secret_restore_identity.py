@@ -1,7 +1,8 @@
-"""restore_blob_secrets identity rule: an OMITTED secret on the same node id AND kind is kept, an
-explicit "" clears it, a kind mismatch never restores, a chain reorder never cross-restores (a
-same-kind sibling at the same endpoint is the source; a different kind never is), and an endpoint
-change never carries the stored key — a masked/omitted secret there is refused (SecretReentryRequired)."""
+# ====== Code Summary ======
+# restore_blob_secrets identity rule: an OMITTED secret on the same node id AND kind is kept, an
+# explicit "" clears it, a kind mismatch never restores, a chain reorder never cross-restores (a
+# same-kind sibling at the same endpoint is the source; a different kind never is), and an endpoint
+# change never carries the stored key — a masked/omitted secret there is refused (SecretReentryRequired).
 
 import pytest
 

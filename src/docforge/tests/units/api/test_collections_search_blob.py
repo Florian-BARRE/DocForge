@@ -1,12 +1,12 @@
-"""Collections router: the ``search`` column is a SEARCH GRAPH BLOB now (the search analog of
-``pipeline``), validated on write exactly like the pipeline blob.
-
-A PATCH carrying a structurally broken search blob (a node kind the registry does not know) must be
-rejected 422 BEFORE storage — apply_update is never reached, so the stored value cannot change. A
-valid search blob is stored verbatim. The empty ``{}`` sentinel ("use the stock default") is always
-allowed through, unvalidated. CONTEXT is patched with recording fakes so the endpoint runs without a
-store.
-"""
+# ====== Code Summary ======
+# Collections router: the ``search`` column is a SEARCH GRAPH BLOB now (the search analog of
+# ``pipeline``), validated on write exactly like the pipeline blob.
+#
+# A PATCH carrying a structurally broken search blob (a node kind the registry does not know) must be
+# rejected 422 BEFORE storage — apply_update is never reached, so the stored value cannot change. A
+# valid search blob is stored verbatim. The empty ``{}`` sentinel ("use the stock default") is always
+# allowed through, unvalidated. CONTEXT is patched with recording fakes so the endpoint runs without a
+# store.
 
 import uuid
 from types import SimpleNamespace

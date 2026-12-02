@@ -1,12 +1,12 @@
-"""Re-ingest route: re-run ingestion on an existing document's stored original — no delete + re-upload.
-
-The facade returns a ReingestResult: ADMITTED (document + fresh job) for an idle document, NOT_FOUND
-for an unknown id, or ALREADY_ACTIVE when a run is already queued/executing. The route enqueues an
-ADMITTED run (the worker refetches the original by source_hash and re-runs the collection's current
-pipeline) as 202; an unknown document is 404 (nothing enqueued); an already-active document is 409
-(no second concurrent job — that would strand orphan Qdrant points); a queue failure marks the fresh
-job FAILED and surfaces as 503 (never an orphan PENDING). No live stack — facade + queue mocked.
-"""
+# ====== Code Summary ======
+# Re-ingest route: re-run ingestion on an existing document's stored original — no delete + re-upload.
+#
+# The facade returns a ReingestResult: ADMITTED (document + fresh job) for an idle document, NOT_FOUND
+# for an unknown id, or ALREADY_ACTIVE when a run is already queued/executing. The route enqueues an
+# ADMITTED run (the worker refetches the original by source_hash and re-runs the collection's current
+# pipeline) as 202; an unknown document is 404 (nothing enqueued); an already-active document is 409
+# (no second concurrent job — that would strand orphan Qdrant points); a queue failure marks the fresh
+# job FAILED and surfaces as 503 (never an orphan PENDING). No live stack — facade + queue mocked.
 
 import uuid
 from types import SimpleNamespace

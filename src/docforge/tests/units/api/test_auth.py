@@ -1,9 +1,9 @@
-"""API-key auth (Lot 4): key generation/hashing (AuthKeys), the authN gate (authenticate — bearer
-token -> AuthPrincipal, uniform 401 on any credential failure), the authZ gate (AuthzGuard.enforce /
-require — capability + path-scoped collection check on top of the authenticated principal), and the
-KeyPermissions scope model (extra="forbid" + the collections validator). All store access is mocked
-via CONTEXT.database.auth.
-"""
+# ====== Code Summary ======
+# API-key auth: key generation/hashing (AuthKeys), the authN gate (authenticate — bearer
+# token -> AuthPrincipal, uniform 401 on any credential failure), the authZ gate (AuthzGuard.enforce /
+# require — capability + path-scoped collection check on top of the authenticated principal), and the
+# KeyPermissions scope model (extra="forbid" + the collections validator). All store access is mocked
+# via CONTEXT.database.auth.
 
 import hashlib
 from datetime import UTC, datetime, timedelta

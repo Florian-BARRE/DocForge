@@ -1,16 +1,16 @@
-"""Worker de-registration + crashed-worker pruning (the 'stale off workers accumulate forever' fix).
-
-Three surfaces:
-  * HeartbeatWriter.stop — on a CLEAN shutdown it cancels the beat loop AND deletes its own row, so
-    the worker vanishes from the fleet immediately; a delete error is best-effort (swallowed).
-  * JobsFacade.delete_heartbeat / prune_stale_heartbeats — the orchestration wrappers.
-  * JobApi.prune_stale_heartbeats — the PREDICATE: a DB-clock cutoff DELETE ... RETURNING, so a
-    crashed worker (no clean shutdown) is removed once it ages past the cutoff.
-
-HeartbeatWriter is flat-importable (worker/backend/libs on sys.path — see the root conftest); it
-only imports shared_libs, never the worker's backend package, so no fake-backend dance is needed.
-Postgres is fully mocked (same session-yielding stub as the reaper/ingestion-facade tests).
-"""
+# ====== Code Summary ======
+# Worker de-registration + crashed-worker pruning (the 'stale off workers accumulate forever' fix).
+#
+# Three surfaces:
+#   * HeartbeatWriter.stop — on a CLEAN shutdown it cancels the beat loop AND deletes its own row, so
+#     the worker vanishes from the fleet immediately; a delete error is best-effort (swallowed).
+#   * JobsFacade.delete_heartbeat / prune_stale_heartbeats — the orchestration wrappers.
+#   * JobApi.prune_stale_heartbeats — the PREDICATE: a DB-clock cutoff DELETE ... RETURNING, so a
+#     crashed worker (no clean shutdown) is removed once it ages past the cutoff.
+#
+# HeartbeatWriter is flat-importable (worker/backend/libs on sys.path — see the root conftest); it
+# only imports shared_libs, never the worker's backend package, so no fake-backend dance is needed.
+# Postgres is fully mocked (same session-yielding stub as the reaper/ingestion-facade tests).
 
 from contextlib import asynccontextmanager
 from types import SimpleNamespace

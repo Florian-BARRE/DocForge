@@ -1,11 +1,11 @@
-"""Knob B — the create-endpoint's stock-blob preset selectors (ingestion + search).
-
-``CollectionBlobHelpers.preset_blob`` delegates to ``IngestPipeline.preset_blob`` (the curated stock
-topologies have ONE definition); ``search_preset_blob`` delegates to ``SearchPipeline.preset_blob``
-but collapses the default to the ``{}`` sentinel. The create endpoint's
-``request.pipeline or CollectionBlobHelpers.preset_blob(request.preset)`` makes an explicit pipeline
-win over the preset. Exercised directly (no store, no HTTP) behind the booted app fixture.
-"""
+# ====== Code Summary ======
+# Knob B — the create-endpoint's stock-blob preset selectors (ingestion + search).
+#
+# ``CollectionBlobHelpers.preset_blob`` delegates to ``IngestPipeline.preset_blob`` (the curated stock
+# topologies have ONE definition); ``search_preset_blob`` delegates to ``SearchPipeline.preset_blob``
+# but collapses the default to the ``{}`` sentinel. The create endpoint's
+# ``request.pipeline or CollectionBlobHelpers.preset_blob(request.preset)`` makes an explicit pipeline
+# win over the preset. Exercised directly (no store, no HTTP) behind the booted app fixture.
 
 from backend.routers.collections.blob_helpers import CollectionBlobHelpers
 from backend.routers.collections.models import CreateCollectionRequest

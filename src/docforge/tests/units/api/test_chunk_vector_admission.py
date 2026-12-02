@@ -1,7 +1,7 @@
-"""Upload + single-reingest admission refuse (409 ``rebuild_index_required``) BEFORE any job is minted
-when the store lacks a chunk-scope semantic/lexical vector, and never read the store for a collection
-without chunk-scope searchable fields. Facades + queue mocked.
-"""
+# ====== Code Summary ======
+# Upload + single-reingest admission refuse (409 ``rebuild_index_required``) BEFORE any job is minted
+# when the store lacks a chunk-scope semantic/lexical vector, and never read the store for a collection
+# without chunk-scope searchable fields. Facades + queue mocked.
 
 import importlib
 import uuid

@@ -1,6 +1,7 @@
-"""CollectionExporter: the streamed bundle shaping over a mocked store gateway — id preservation,
-metadata keyed by field NAME (not the server-local int id), the dense/sparse point split, blob
-dedup, and a manifest whose counts + checksums make the produced tree self-validating."""
+# ====== Code Summary ======
+# CollectionExporter: the streamed bundle shaping over a mocked store gateway — id preservation,
+# metadata keyed by field NAME (not the server-local int id), the dense/sparse point split, blob
+# dedup, and a manifest whose counts + checksums make the produced tree self-validating.
 
 import json
 from types import SimpleNamespace

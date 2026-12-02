@@ -1,4 +1,5 @@
-"""Smoke test: the bootstrap resolves shared_libs, worker libs and the app import root."""
+# ====== Code Summary ======
+# Smoke test: the bootstrap resolves shared_libs, worker libs and the app import root.
 
 
 def test_shared_libs_importable() -> None:

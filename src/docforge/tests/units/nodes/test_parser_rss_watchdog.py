@@ -1,15 +1,15 @@
-"""The parse subprocess' resident-memory watchdog — the default-ON guard against a docling OOM.
-
-Covers the four pieces end to end:
-
-- ``ParseRssWatchdog.wait`` decides reply / timeout / rss from a fake pipe + fake RSS readings
-  (fully deterministic, no process);
-- the pool KILLS a real forked child whose tree RSS crosses the limit (a scripted RSS reader keeps
-  it deterministic; one test also allocates for real with a wide margin) and raises the attributed
-  ``ParseMemoryExceededError``, while a child under the limit completes and keeps its warm process;
-- ``ProcessTreeHelpers`` counts and kills descendants;
-- the default derives from cgroup v2 ``memory.max`` / host RAM and honours an explicit override.
-"""
+# ====== Code Summary ======
+# The parse subprocess' resident-memory watchdog — the default-ON guard against a docling OOM.
+#
+# Covers the four pieces end to end:
+#
+# - ``ParseRssWatchdog.wait`` decides reply / timeout / rss from a fake pipe + fake RSS readings
+#   (fully deterministic, no process);
+# - the pool KILLS a real forked child whose tree RSS crosses the limit (a scripted RSS reader keeps
+#   it deterministic; one test also allocates for real with a wide margin) and raises the attributed
+#   ``ParseMemoryExceededError``, while a child under the limit completes and keeps its warm process;
+# - ``ProcessTreeHelpers`` counts and kills descendants;
+# - the default derives from cgroup v2 ``memory.max`` / host RAM and honours an explicit override.
 
 import multiprocessing
 import os

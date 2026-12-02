@@ -1,5 +1,6 @@
-"""CORS exposes the API's custom response headers — without ``expose_headers`` a cross-origin browser
-can't read ``X-Total-Count`` (the chunk-list total) and the other non-safelisted headers."""
+# ====== Code Summary ======
+# CORS exposes the API's custom response headers — without ``expose_headers`` a cross-origin browser
+# can't read ``X-Total-Count`` (the chunk-list total) and the other non-safelisted headers.
 
 from config import RUNTIME_CONFIG
 

@@ -1,8 +1,8 @@
-"""Embed stage: batching, dense+sparse, semantic field vectors, chunk linkage, and the trace's
-record strip (large numeric vectors compacted to a placeholder — never the raw payload).
-
-Ported from the scratchpad's test_embed_stage.py.
-"""
+# ====== Code Summary ======
+# Embed stage: batching, dense+sparse, semantic field vectors, chunk linkage, and the trace's
+# record strip (large numeric vectors compacted to a placeholder — never the raw payload).
+#
+# Ported from the scratchpad's test_embed_stage.py.
 
 import asyncio
 import json

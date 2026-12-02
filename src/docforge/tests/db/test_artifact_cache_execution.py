@@ -1,13 +1,13 @@
-"""EXECUTES the artifact-cache data layer (ArtifactCacheApi + ArtifactCacheFacade) against a real
-Postgres, with an in-memory fake S3 for the byte side. Covers: the upsert-on-hit (hit_count +
-last_hit_at bump), the idempotent store insert (on_conflict_do_nothing), the GC read paths
-(list_expired / collection_sizes / list_by_recency), on-document-delete row drops, the facade
-store→lookup→load round-trip, and the GC prune (TTL + per-collection LRU size cap) with the global
-ref-count orphan sweep that reclaims a stage-artifact blob once its last pointer is gone.
-
-Each test opens its own engine/session against the session-scoped migrated throwaway db; the
-artifact_cache + blob tables are emptied at the top of each test so the suite is order-independent.
-"""
+# ====== Code Summary ======
+# EXECUTES the artifact-cache data layer (ArtifactCacheApi + ArtifactCacheFacade) against a real
+# Postgres, with an in-memory fake S3 for the byte side. Covers: the upsert-on-hit (hit_count +
+# last_hit_at bump), the idempotent store insert (on_conflict_do_nothing), the GC read paths
+# (list_expired / collection_sizes / list_by_recency), on-document-delete row drops, the facade
+# store→lookup→load round-trip, and the GC prune (TTL + per-collection LRU size cap) with the global
+# ref-count orphan sweep that reclaims a stage-artifact blob once its last pointer is gone.
+#
+# Each test opens its own engine/session against the session-scoped migrated throwaway db; the
+# artifact_cache + blob tables are emptied at the top of each test so the suite is order-independent.
 
 import uuid
 from collections.abc import AsyncIterator

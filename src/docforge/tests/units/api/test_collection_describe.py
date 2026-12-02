@@ -1,13 +1,13 @@
-"""GET /collections/{id}/describe — the lean agent guide to querying one collection.
-
-Pins: field descriptions + real example values flow through; free text (text/text_list) never gets
-examples (a note instead) and long values are truncated; non-filterable high-cardinality fields get
-no examples; ``searchable_targets`` = content (both axes) + each vector-indexed field on its own axes;
-example requests use the collection's real field names/values (JSON-typed); unknown collection → 404;
-the route is READ-gated and collection-scoped (a key scoped elsewhere → 403); no blob leaks.
-
-Store access is mocked via CONTEXT.database.
-"""
+# ====== Code Summary ======
+# GET /collections/{id}/describe — the lean agent guide to querying one collection.
+#
+# Pins: field descriptions + real example values flow through; free text (text/text_list) never gets
+# examples (a note instead) and long values are truncated; non-filterable high-cardinality fields get
+# no examples; ``searchable_targets`` = content (both axes) + each vector-indexed field on its own axes;
+# example requests use the collection's real field names/values (JSON-typed); unknown collection → 404;
+# the route is READ-gated and collection-scoped (a key scoped elsewhere → 403); no blob leaks.
+#
+# Store access is mocked via CONTEXT.database.
 
 import uuid
 from types import SimpleNamespace

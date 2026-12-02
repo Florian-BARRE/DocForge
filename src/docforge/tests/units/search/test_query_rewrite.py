@@ -1,10 +1,10 @@
-"""The LLM query-rewrite node: with the provider chat call mocked, it replaces ONLY the spec's text
-with the model's rewrite (every other field copied through) and stamps token usage; on any provider
-failure OR an empty answer it returns the ORIGINAL spec unchanged — the degrade discipline that keeps
-an enabled rewrite from ever breaking a search. Also proves the rewrite blob builds + validates and
-splices the transform between normalize and encode with all three spec consumers repointed. No
-network, no store.
-"""
+# ====== Code Summary ======
+# The LLM query-rewrite node: with the provider chat call mocked, it replaces ONLY the spec's text
+# with the model's rewrite (every other field copied through) and stamps token usage; on any provider
+# failure OR an empty answer it returns the ORIGINAL spec unchanged — the degrade discipline that keeps
+# an enabled rewrite from ever breaking a search. Also proves the rewrite blob builds + validates and
+# splices the transform between normalize and encode with all three spec consumers repointed. No
+# network, no store.
 
 import asyncio
 

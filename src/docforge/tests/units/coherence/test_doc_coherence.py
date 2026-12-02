@@ -1,23 +1,23 @@
-"""Doc↔code coherence ratchets — the mechanical guard against divergence-doc rot.
-
-The 2026-09 full audit's single largest finding class was documentation divergence: code moved,
-the living docs (PIPELINE.md, docs/, AGENTS.md) did not. These tests turn the cheap, objective
-slices of that contract into CI-enforced invariants, so the drift is caught at the gate instead of
-by the next audit:
-
-  * every registered INGEST node kind must appear (as a literal, grep-able string) in PIPELINE.md —
-    the living pipeline reference. This is exactly the "PIPELINE.md inventory drift" finding, now a
-    ratchet. (On first landing, this immediately caught the undocumented ``metagen_skip``.)
-  * the seven stage names must appear in PIPELINE.md.
-  * repo-path references in the tracked top-level docs (docs/*.md, PIPELINE.md, README.md) must
-    point at files/dirs that exist — a rename that forgets its doc ripple goes red here.
-  * every compose file must keep the ``compose.*.yml`` naming (the Dependabot docker-compose glob):
-    a new scenario/overlay added under the old bare naming would silently lose dependency coverage.
-  * AGENTS.md's referenced repo paths must exist (the agents' rules file; CLAUDE.md only imports it).
-
-Deliberately narrow: only objective, string-level facts are checked (a kind name, a path, a stage
-token). Prose accuracy stays a human/review concern.
-"""
+# ====== Code Summary ======
+# Doc↔code coherence ratchets — the mechanical guard against divergence-doc rot.
+#
+# The 2026-09 full audit's single largest finding class was documentation divergence: code moved,
+# the living docs (PIPELINE.md, docs/, AGENTS.md) did not. These tests turn the cheap, objective
+# slices of that contract into CI-enforced invariants, so the drift is caught at the gate instead of
+# by the next audit:
+#
+#   * every registered INGEST node kind must appear (as a literal, grep-able string) in PIPELINE.md —
+#     the living pipeline reference. This is exactly the "PIPELINE.md inventory drift" finding, now a
+#     ratchet. (On first landing, this immediately caught the undocumented ``metagen_skip``.)
+#   * the seven stage names must appear in PIPELINE.md.
+#   * repo-path references in the tracked top-level docs (docs/*.md, PIPELINE.md, README.md) must
+#     point at files/dirs that exist — a rename that forgets its doc ripple goes red here.
+#   * every compose file must keep the ``compose.*.yml`` naming (the Dependabot docker-compose glob):
+#     a new scenario/overlay added under the old bare naming would silently lose dependency coverage.
+#   * AGENTS.md's referenced repo paths must exist (the agents' rules file; CLAUDE.md only imports it).
+#
+# Deliberately narrow: only objective, string-level facts are checked (a kind name, a path, a stage
+# token). Prose accuracy stays a human/review concern.
 
 import json
 import pathlib

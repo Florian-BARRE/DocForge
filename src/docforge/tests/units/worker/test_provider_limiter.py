@@ -1,5 +1,6 @@
-"""Shared-embedder limiter: Redis lease semaphore (fakeredis), TTL expiry, no-op default, node wiring,
-parse-memory fallback, endpoint normalisation."""
+# ====== Code Summary ======
+# Shared-embedder limiter: Redis lease semaphore (fakeredis), TTL expiry, no-op default, node wiring,
+# parse-memory fallback, endpoint normalisation.
 
 import asyncio
 import json

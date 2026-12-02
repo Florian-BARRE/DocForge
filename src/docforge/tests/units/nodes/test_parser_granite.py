@@ -1,10 +1,10 @@
-"""The Granite-Docling VLM parser brick — registration, config shape, VLM converter build, and the
-proof that it reuses the UNCHANGED DoclingIRMapper.
-
-Everything is mocked (no real docling / no 515 MB model), mirroring how the standard docling node is
-tested: fake `docling.*` modules are injected only for the `_build_converter` call so the assertions
-stay fully offline.
-"""
+# ====== Code Summary ======
+# The Granite-Docling VLM parser brick — registration, config shape, VLM converter build, and the
+# proof that it reuses the UNCHANGED DoclingIRMapper.
+#
+# Everything is mocked (no real docling / no 515 MB model), mirroring how the standard docling node is
+# tested: fake `docling.*` modules are injected only for the `_build_converter` call so the assertions
+# stay fully offline.
 
 import asyncio
 import sys

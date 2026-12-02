@@ -1,14 +1,14 @@
-"""Collection transfer (export/import) endpoints — the API delivery over the async worker engine.
-
-Covers the four routes' handler logic plus the two new queue-seam calls, all with the stores + queue
-mocked (no compose stack): export opens a PENDING row + enqueues ids-only + is 404 on an unknown
-collection + is cross-tenant 403; import stages the upload to a staging key + enqueues + needs CREATE
-(it mints a brand-new collection, exactly like POST /collections);
-the poll route shapes a row's status; download streams a done export and is 404 otherwise. The enqueue
-seam is asserted to carry IDS/SCALARS ONLY — an arq control kwarg would crash the worker task.
-
-The autouse conftest fixture forces auth OFF; the scope tests pass explicit principals.
-"""
+# ====== Code Summary ======
+# Collection transfer (export/import) endpoints — the API delivery over the async worker engine.
+#
+# Covers the four routes' handler logic plus the two new queue-seam calls, all with the stores + queue
+# mocked (no compose stack): export opens a PENDING row + enqueues ids-only + is 404 on an unknown
+# collection + is cross-tenant 403; import stages the upload to a staging key + enqueues + needs CREATE
+# (it mints a brand-new collection, exactly like POST /collections);
+# the poll route shapes a row's status; download streams a done export and is 404 otherwise. The enqueue
+# seam is asserted to carry IDS/SCALARS ONLY — an arq control kwarg would crash the worker task.
+#
+# The autouse conftest fixture forces auth OFF; the scope tests pass explicit principals.
 
 import uuid
 from datetime import UTC, datetime, timedelta

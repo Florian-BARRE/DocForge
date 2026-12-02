@@ -1,8 +1,8 @@
-"""IngestionFacade — the worker's persistence path (dedup, blob storage, the one-transaction
-save, vector indexing). Never exercised before (mocked away entirely in test_jobs_core.py); this
-proves its ACTUAL ordering + derivation contracts. Postgres/Qdrant/S3 fully mocked, same
-``_postgres_yielding``-style session stub as test_filter_sync_facade.py — no real store touched.
-"""
+# ====== Code Summary ======
+# IngestionFacade — the worker's persistence path (dedup, blob storage, the one-transaction
+# save, vector indexing). Never exercised before (mocked away entirely in test_jobs_core.py); this
+# proves its ACTUAL ordering + derivation contracts. Postgres/Qdrant/S3 fully mocked, same
+# ``_postgres_yielding``-style session stub as test_filter_sync_facade.py — no real store touched.
 
 import uuid
 from contextlib import asynccontextmanager

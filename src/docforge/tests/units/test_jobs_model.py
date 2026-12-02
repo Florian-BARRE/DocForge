@@ -1,12 +1,12 @@
-"""JobStatus.from_row — the ``stalled`` derivation + the ``updated_at`` passthrough.
-
-Only a RUNNING job can stall (its ``updated_at`` freezes when progress stops); a RUNNING row idle
-past STALLED_AFTER_SECONDS is an EARLY wedge warning the UI shows before the worker reaper hard-fails
-it. done/failed/pending are never stalled, however old their ``updated_at`` is.
-
-The router model module is loaded by FILE PATH (it depends only on pydantic + the shared_libs ORM
-enum, never on the app runtime), so the test needs neither an app boot nor the services ``.env``.
-"""
+# ====== Code Summary ======
+# JobStatus.from_row — the ``stalled`` derivation + the ``updated_at`` passthrough.
+#
+# Only a RUNNING job can stall (its ``updated_at`` freezes when progress stops); a RUNNING row idle
+# past STALLED_AFTER_SECONDS is an EARLY wedge warning the UI shows before the worker reaper hard-fails
+# it. done/failed/pending are never stalled, however old their ``updated_at`` is.
+#
+# The router model module is loaded by FILE PATH (it depends only on pydantic + the shared_libs ORM
+# enum, never on the app runtime), so the test needs neither an app boot nor the services ``.env``.
 
 import importlib.util
 import pathlib

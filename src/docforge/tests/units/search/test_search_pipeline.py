@@ -1,11 +1,11 @@
-"""The search pipeline: the default graph builds + validates clean, and executes end-to-end to a
-ranked SearchResult with a MOCKED CollectionReadPort (no Qdrant, no Postgres) and a fake, HTTP-free
-embedder — proving the graph is real, not scaffolding.
-
-Wave 1 (pipeline agent): artefacts + families + must-have nodes + facade + port interface. The
-engine/builder/validator are reused verbatim; the read port is bound by hand here exactly as Wave 2's
-request-context resolver will bind it before FlowEngine.execute.
-"""
+# ====== Code Summary ======
+# The search pipeline: the default graph builds + validates clean, and executes end-to-end to a
+# ranked SearchResult with a MOCKED CollectionReadPort (no Qdrant, no Postgres) and a fake, HTTP-free
+# embedder — proving the graph is real, not scaffolding.
+#
+# Wave 1 (pipeline agent): artefacts + families + must-have nodes + facade + port interface. The
+# engine/builder/validator are reused verbatim; the read port is bound by hand here exactly as Wave 2's
+# request-context resolver will bind it before FlowEngine.execute.
 
 import asyncio
 

@@ -1,8 +1,8 @@
-"""An in-memory fake of the AsyncQdrantClient slice an index rebuild touches, with Qdrant's alias
-semantics (an alias can't shadow a collection; deleting a physical collection drops its aliases;
-deleting an alias NAME is a no-op) and collection metadata (the COMPLETE stamp). Shared by the
-rebuild store / self-heal tests.
-"""
+# ====== Code Summary ======
+# An in-memory fake of the AsyncQdrantClient slice an index rebuild touches, with Qdrant's alias
+# semantics (an alias can't shadow a collection; deleting a physical collection drops its aliases;
+# deleting an alias NAME is a no-op) and collection metadata (the COMPLETE stamp). Shared by the
+# rebuild store / self-heal tests.
 
 # ====== Standard Library Imports ======
 import uuid

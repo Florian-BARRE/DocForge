@@ -1,9 +1,9 @@
-"""The openai_compat client factory must not STACK retries: a node that owns a TimeoutRetryConfig
-loop (VLM, embed) leaves the factory's max_retries unpinned, and the factory then hands the openai
-SDK client max_retries=0 — so the node's loop is the ONLY retry layer. Left at the SDK's silent
-default of 2, an outage would multiply (e.g. 3×3). A consumer with no own loop (llm/structgen/ocr/
-classify) pins a value and the factory delegates retries to the SDK unchanged.
-"""
+# ====== Code Summary ======
+# The openai_compat client factory must not STACK retries: a node that owns a TimeoutRetryConfig
+# loop (VLM, embed) leaves the factory's max_retries unpinned, and the factory then hands the openai
+# SDK client max_retries=0 — so the node's loop is the ONLY retry layer. Left at the SDK's silent
+# default of 2, an outage would multiply (e.g. 3×3). A consumer with no own loop (llm/structgen/ocr/
+# classify) pins a value and the factory delegates retries to the SDK unchanged.
 
 from shared_libs.pipelines.nodes.openai_compat import OpenAICompatConfig, OpenAICompatHelpers
 
