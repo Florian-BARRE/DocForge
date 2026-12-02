@@ -33,7 +33,7 @@ class ContainerMemoryBudget:
     def __cgroup_limit(path: pathlib.Path) -> int | None:
         """The cgroup v2 limit in bytes, or None when absent / unlimited ("max") / unreadable."""
         try:
-            raw = path.read_text().strip()
+            raw = path.read_text(encoding="utf-8").strip()
         except OSError:
             return None
         if not raw.isdigit():

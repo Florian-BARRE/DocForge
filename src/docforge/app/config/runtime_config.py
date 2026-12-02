@@ -3,7 +3,7 @@
 # settings the worker never needs (FastAPI, CORS, SSE fan-out, resource admission).
 # Imported as `from config import RUNTIME_CONFIG` (resolves to this app's config tree).
 
-# ====== Standard Library Imports =====
+# ====== Standard Library Imports ======
 
 import pathlib
 import sys
@@ -46,17 +46,10 @@ class RUNTIME_CONFIG(EnvConfigLoader):
     PATH_ROOT_DIR_APP_FRONTEND = PATH_ROOT_DIR_APP / "frontend" / "dist"
 
     # Internal libraries directories
-    #
-    # backend/libs:
-    #   Added directly to sys.path.
-    #   Allows imports like:
-    #       import my_backend_lib
-    #
-    # shared/libs:
-    #   Exposed as the package alias `shared_libs`.
-    #   Allows imports like:
-    #       import shared_libs.xxx
-    #       from shared_libs import xxx
+    # - backend/libs is added directly to sys.path, so a backend lib imports by its bare name
+    #   (`import my_backend_lib`).
+    # - shared/libs is exposed as the package alias `shared_libs` (`import shared_libs.xxx`,
+    #   `from shared_libs import xxx`).
     PATH_LIBS = PATH_ROOT_DIR_APP_BACKEND / "libs"
     PATH_SHARED_LIBS = PATH_ROOT_DIR_SHARED / "libs"
 

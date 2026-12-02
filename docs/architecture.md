@@ -209,9 +209,12 @@ build rather than being silently ignored. A broken blob comes back as **data** (
 
 Validation is honestly scoped: it checks topology and config shape, **not connectivity**. A wrong or
 unreachable `base_url`/`api_key` builds cleanly and fails at **run** (surfaced by `job.error` naming
-the offending node). A per-provider `preflight()` (`WORKER_PREFLIGHT_ENABLED`, **on by default** —
-safe because the stock pipeline ships its provider-hosted stages OFF) checks reachability before the
-first spend.
+the offending node). A per-provider `preflight()` (`WORKER_PREFLIGHT_ENABLED`, **on by default**)
+checks reachability before the first spend. The stock pipeline ships its external-provider stages
+(figure enrich, metagen) OFF, but keeps gotenberg and bge_server ON with fixed compose-internal default
+addresses (`http://gotenberg:3000`, `http://bge_server:80`): on a deployment where those services
+answer elsewhere, preflight fails a collection created from the default preset until its endpoints
+are edited.
 
 Every network node inherits a **shared timeout/retry surface** (`TimeoutConfig`: `timeout_seconds`,
 `preflight_timeout_seconds` — plus `TimeoutRetryConfig`: `max_retries`, `retry_backoff_seconds` for

@@ -52,7 +52,7 @@ class CpuBudget(LoggerClass):
     def _read_cgroup_quota(self) -> int | None:
         """floor(quota / period) (minimum 1) from `cpu.max`; None on absent, "max" or garbled."""
         try:
-            quota_text, period_text = self._cgroup_cpu_max_path.read_text().split()
+            quota_text, period_text = self._cgroup_cpu_max_path.read_text(encoding="utf-8").split()
             if quota_text == "max":
                 return None
             quota, period = int(quota_text), int(period_text)

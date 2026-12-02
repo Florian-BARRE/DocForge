@@ -9,7 +9,7 @@ It is **model-free**: its only dependencies are `fastapi`, `uvicorn`, `pydantic`
 by the server that owns the heavy dependency.
 
 > Status: all four model hosts (`bge_server`, `paddle_server`, `mineru_server`, `dots_ocr_server`)
-> adopt this core (R-27).
+> adopt this core.
 
 ## The bricks
 
