@@ -168,7 +168,6 @@ class CollectionHealthService(LoggerClass):
         search_operational = HealthVerdictResolver.search(
             search_buildable=search_build.buildable,
             providers=search_providers,
-            vector_count=vector_count,
         )
 
         # 6. Assemble the response contract.

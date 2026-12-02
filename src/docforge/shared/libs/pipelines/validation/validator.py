@@ -18,7 +18,7 @@ from shared_libs.pipelines.base import (
 )
 
 # ====== Local Project Imports ======
-from .issues import GraphInvalidError, ValidationCode, ValidationIssue
+from .issues import ValidationCode, ValidationIssue
 from .rules import (
     ChildBindingRules,
     IssueCollector,
@@ -132,24 +132,6 @@ class GraphValidator(LoggerClass):
         self.__validate_group(group, collector)
         UniquenessRules.check(group, collector)
         return collector.issues
-
-    def validate_or_raise(self, group: Group) -> None:
-        """
-        Validate a graph and raise if it is invalid.
-
-        Args:
-            group (Group): The graph root to validate.
-
-        Raises:
-            GraphInvalidError: If any issue is found, carrying the full list.
-        """
-        issues = self.validate(group)
-        if issues:
-            self.logger.error(
-                f"Pipeline '{group.id}' failed validation with {len(issues)} issue(s)"
-            )
-            raise GraphInvalidError(issues)
-        self.logger.info(f"Pipeline '{group.id}' validated: no issues")
 
 
 __all__ = ["GraphValidator"]

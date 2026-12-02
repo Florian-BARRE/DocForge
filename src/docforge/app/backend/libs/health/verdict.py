@@ -190,7 +190,6 @@ class HealthVerdictResolver:
         *,
         search_buildable: bool,
         providers: list[ProviderProbeResult],
-        vector_count: int,
     ) -> SearchOperational:
         """
         Roll the search-side signals up into the tri-state search-operational verdict.
@@ -201,14 +200,11 @@ class HealthVerdictResolver:
         Args:
             search_buildable (bool): Whether the search graph builds + validates.
             providers (list[ProviderProbeResult]): The search sweep (query embedder + reranker).
-            vector_count (int): The collection's indexed vector count (unused for the tri-state now,
-                kept for signature stability with the overall roll-up caller).
 
         Returns:
             SearchOperational: ``False`` when the search graph is unbuildable or the query embedder
             is down; ``"degraded"`` when the embedder is fine but the reranker is down; else ``True``.
         """
-        _ = vector_count
         # 1. No graph, or the query embedder cannot be reached — nothing can be served.
         if not search_buildable or cls.__query_embedder_down(providers):
             return False

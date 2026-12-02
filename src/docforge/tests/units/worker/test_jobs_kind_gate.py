@@ -1,4 +1,4 @@
-"""JobsFacade side-job handling — the ``_terminate`` KIND GATE across every entry point, plus the
+"""JobsFacade side-job handling — the ``JobReaperOps.terminate`` KIND GATE across every entry point, plus the
 ``create_metadata_sync`` / ``abandon`` / ``abandon_ingest`` helpers.
 
 Serviceless (JobApi / DocumentApi patched, same stub style as test_jobs_reaper.py). The invariant: a

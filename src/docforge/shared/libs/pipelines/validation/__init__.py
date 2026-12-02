@@ -7,7 +7,7 @@ from .palette import PaletteScopeValidator
 from .search_contract import SearchResultContract
 
 # ---------------------- Issues ---------------------- #
-from .issues import GraphInvalidError, ValidationCode, ValidationIssue
+from .issues import ValidationCode, ValidationIssue
 
 # ------------------- Public API ------------------- #
 __all__ = [
@@ -19,5 +19,4 @@ __all__ = [
     "SearchResultContract",
     "ValidationCode",
     "ValidationIssue",
-    "GraphInvalidError",
 ]

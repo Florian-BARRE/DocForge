@@ -12,7 +12,6 @@ from decimal import Decimal
 
 # ====== Third-Party Library Imports ======
 from loggerplusplus import LoggerClass
-from sqlalchemy.ext.asyncio import AsyncSession
 
 # ====== Internal Project Imports ======
 from shared_libs.pipelines.base import NodeExecutionRecord
@@ -23,7 +22,6 @@ from shared_libs.services.db.postgresql.apis.job_api import (
     TimeseriesAggregates,
 )
 from shared_libs.services.db.postgresql.tables import (
-    DocumentStatus,
     Job,
     JobStageEvent,
     JobStatus,
@@ -346,26 +344,6 @@ class JobsFacade(LoggerClass):
     async def abandon_ingest(self, job_id: uuid.UUID, reason: str) -> None:
         """Fail a just-admitted INGEST job whose enqueue then failed — frees the lock AND fails the doc."""
         await self._reaper.abandon_ingest(job_id, reason)
-
-    async def _terminate(
-        self,
-        session: AsyncSession,
-        job_id: uuid.UUID,
-        *,
-        job_status: JobStatus,
-        doc_status: DocumentStatus,
-        reason: str,
-        error_type: str | None = None,
-    ) -> Job | None:
-        """Transition ONE job to a terminal status inside the caller's session (see ``JobReaperOps.terminate``)."""
-        return await self._reaper.terminate(
-            session,
-            job_id,
-            job_status=job_status,
-            doc_status=doc_status,
-            reason=reason,
-            error_type=error_type,
-        )
 
     async def force_terminate(self, job_id: uuid.UUID, reason: str) -> Job | None:
         """Immediately CANCEL a job and its document, regardless of worker state — the manual reaper."""
