@@ -141,6 +141,12 @@ then `compose.dev.yml`, then `compose.base.yml`) — see each scenario file's ow
 `compose.telemetry.yml` are never `include:`d (always layered with a plain `-f` on top of an already-
 assembled scenario file), so they don't need this ordering trick.
 
+**Compose v5 is required.** The v2 line refuses two `include:`d files that declare the same service
+(`services.<name> conflicts with imported resource`): reproduced with `config -q` on
+`compose.dev-cpu.yml`, v2.38.2 (the one preinstalled on GitHub's ubuntu runners) fails, v5.6.1
+resolves. `.github/workflows/retrieval-quality.yml` therefore installs a pinned, checksum-verified
+Compose with `scripts/ci/install_compose.sh` before it starts the stack.
+
 If you add a new overlay that touches a service `compose.base.yml` (or another overlay) also defines,
 list it **before** the file(s) it needs to override in every scenario file that combines them,
 and re-run `make config-check-all` to prove the resolved values are what you expect — `config -q`
