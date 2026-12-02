@@ -1,7 +1,7 @@
 // ====== Code Summary ======
 // Characterization (safety net) of search-pipeline/state/blobOps.ts: records TODAY's pure blob edits
 // (node config replace, rerank toggle, rewrite/hyde transform select) as input -> output goldens so
-// the big-component split (R-33) cannot change what the search pipeline editor sends. Pins the exact
+// the big-component split cannot change what the search pipeline editor sends. Pins the exact
 // topology (node order, transitions, bindings) and the idempotence / immutability of every op.
 
 // ====== Third-Party Library Imports ======

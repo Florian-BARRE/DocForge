@@ -1,6 +1,6 @@
 // ====== Code Summary ======
 // Characterization (safety net) of `streamJobEvents` (api/jobs.ts): the hand-rolled SSE reader that
-// the polling-hook refactor (R-29) and the api split (R-31) must keep intact. Drives it with a fake
+// the polling-hook refactor and the api split must keep intact. Drives it with a fake
 // ReadableStream and records frame parsing across chunk boundaries, garbled-frame skipping,
 // event/status dispatch, the 401 / non-2xx rejections and abort propagation.
 

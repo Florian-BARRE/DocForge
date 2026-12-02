@@ -1,6 +1,6 @@
 # ====== Code Summary ======
 # Structure guard for the MCP tool modules: each file stays within the 400-line unit size and no
-# single register function grows back into a giant closure (R-26). The registered catalogue itself
+# single register function grows back into a giant closure. The registered catalogue itself
 # is pinned by tests/characterization.
 
 from __future__ import annotations

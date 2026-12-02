@@ -1,4 +1,4 @@
-"""services/db/trace — the pure execution-tree code lives there; the old apis paths re-export it (R-10)."""
+"""services/db/trace — the pure execution-tree code lives there; the old apis paths re-export it."""
 
 from shared_libs.services.db import trace
 from shared_libs.services.db.postgresql import apis

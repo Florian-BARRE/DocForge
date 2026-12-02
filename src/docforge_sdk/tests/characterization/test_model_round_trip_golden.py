@@ -1,5 +1,5 @@
 # ====== Code Summary ======
-# Characterization of the SDK models (safety net of the R-24 models split, and a detector of hidden
+# Characterization of the SDK models (safety net of the models split, and a detector of hidden
 # type drift). For every published model a payload is synthesised from its own JSON schema (all
 # properties, then required ones only), parsed into the model and dumped back to JSON: the dumps, the
 # field annotations and the required-ness are the golden. A dumped payload must also survive a second

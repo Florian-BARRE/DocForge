@@ -5,7 +5,7 @@
 # 400 lines, or (b) an allowlisted file grows past its recorded size. The allowlist is a CEILING, never
 # a floor: splitting a file lets you lower its number (or drop it once it is back to 400 lines or fewer;
 # the stale-entry test then forces that edit), nobody raises one. It lists today's reality, found when
-# the ratchet was written (R-33 already split the frontend's oversized files, so none remains there).
+# the ratchet was written (the frontend's oversized files were already split, so none remains there).
 # A "line" is what ``str.splitlines`` counts; ``.venv``/``node_modules``/build outputs are not scanned.
 
 # ====== Standard Library Imports ======

@@ -1,5 +1,5 @@
 {
-  "_comment": "Ceiling of RUNTIME_CONFIG reads per file outside the entry points, recorded before R-23 (config injection). R-23 shrinks it: lower a count or drop a file as reads are removed; never raise or add one.",
+  "_comment": "Ceiling of RUNTIME_CONFIG reads per file outside the entry points, recorded before the config-injection refactor, which shrinks it: lower a count or drop a file as reads are removed; never raise or add one.",
   "reads": {
     "app/backend/libs/audit/middleware.py": 2,
     "app/backend/libs/auth/bootstrap.py": 3,

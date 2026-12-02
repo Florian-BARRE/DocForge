@@ -55,6 +55,6 @@ def test_ocr_page_pricing_lists_only_paid_kinds() -> None:
 
 
 def test_unused_per_page_helper_is_gone() -> None:
-    # price_ocr_pages had no caller (the estimator reads OCR_PAGE_PRICING directly): removed (R-01).
+    # price_ocr_pages had no caller (the estimator reads OCR_PAGE_PRICING directly): removed.
     assert not hasattr(openai_compat, "price_ocr_pages")
     assert "price_ocr_pages" not in openai_compat.__all__

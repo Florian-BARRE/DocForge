@@ -1,6 +1,6 @@
 // ====== Code Summary ======
 // Characterization (safety net) of api/http.ts: records TODAY's behaviour of the fetch chokepoint so
-// the planned api split (R-31) cannot change it silently. Pins every `detail` shape `normalizeDetail`
+// the api split cannot change it silently. Pins every `detail` shape `normalizeDetail`
 // understands (through `apiFetch`, it is not exported), the 204 / 401 / Retry-After / non-JSON paths,
 // the Bearer attachment and the Blob variant. A diff here is a behaviour change to review, not a
 // test to "fix".

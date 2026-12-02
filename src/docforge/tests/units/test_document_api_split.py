@@ -1,5 +1,5 @@
 # ====== Code Summary ======
-# Structure guard of the DocumentApi split (R-09): every unit of ``apis/documents/`` stays within
+# Structure guard of the DocumentApi split: every unit of ``apis/documents/`` stays within
 # the 400-line budget, and the ``DocumentApi`` facade delegates each public method to exactly one
 # split class (same callable, so SQL and behaviour are the ones the characterization goldens pin).
 

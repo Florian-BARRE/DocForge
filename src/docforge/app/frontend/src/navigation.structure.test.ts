@@ -1,5 +1,5 @@
 // ====== Code Summary ======
-// Structure guard of the navigation channel (R-34). Navigation is reached through `useNavigate()`
+// Structure guard of the navigation channel. Navigation is reached through `useNavigate()`
 // (shell/navigation.tsx); the `onNavigate` prop survives ONLY at the route-table boundary: the
 // routed entry pages (the pages src/routes.tsx renders), the always-mounted chrome App.tsx hands
 // it to (Sidebar, CommandPalette), and the few hooks/builders those entries call with it. A new

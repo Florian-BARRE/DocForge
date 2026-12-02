@@ -1,5 +1,5 @@
 # ====== Code Summary ======
-# Structure guard of the JobApi split (R-06): every unit of ``apis/jobs/`` stays within the 400-line
+# Structure guard of the JobApi split: every unit of ``apis/jobs/`` stays within the 400-line
 # budget, and the ``JobApi`` facade delegates each public method to exactly one split class (same
 # callable, so SQL and behaviour are the ones the characterization goldens pin).
 

@@ -1,6 +1,6 @@
 # ====== Code Summary ======
 # Characterization of the blob-secrets public surface (safety net for turning blob_secrets.py into the
-# BlobSecrets class behind a function facade, R-16). It pins TODAY's behaviour of ``redact_blob_secrets`` /
+# BlobSecrets class behind a function facade). It pins TODAY's behaviour of ``redact_blob_secrets`` /
 # ``redact_config_snapshot`` / ``restore_blob_secrets`` / ``has_blob_secrets`` / ``is_masked`` and the
 # ``SecretReentryRequired`` refusal over representative blobs: groups and foreach bodies, an OCR chain
 # reordered and an endpoint edited in place, nested metagen target keys, legacy embed slots, and the

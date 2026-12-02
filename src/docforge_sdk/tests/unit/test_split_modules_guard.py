@@ -1,5 +1,5 @@
 # ====== Code Summary ======
-# Structure guard for the R-24/R-25 split of the resource/model modules: each split module is a
+# Structure guard for the split of the resource/model modules: each split module is a
 # package whose ``__init__`` re-exports its classes at the path they always had, no SDK source file
 # under ``resources/`` or ``models/`` exceeds the 400-line unit size, and ``pin_module_path`` only
 # rewrites the ``__module__`` of classes defined in a sub-module of the package.
