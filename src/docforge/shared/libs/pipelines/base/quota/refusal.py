@@ -1,0 +1,188 @@
+# ====== Code Summary ======
+# ProviderRefusalClassifier — turns one failed provider call (its HTTP status, or none for a timeout /
+# transport error, plus its parsed rate-limit headers and the caller's token estimate) into a
+# RefusalVerdict: the RefusalClass, how long to wait, which budget and window bind, and whether the
+# wait is short enough to happen in place or long enough to suspend the run. Pure and stateless: the
+# escalations that need history (a header-less 429 repeated until a long wait; two 429s on a full
+# token window meaning the request alone is too large) belong to the caller that keeps it.
+#
+#   429, request larger than the per-minute token limit   → REQUEST_TOO_LARGE (never waits)
+#   429, wait ≤ max_inline_wait_seconds (or no hint)      → QUOTA_SHORT
+#   429, wait >  max_inline_wait_seconds                  → QUOTA_LONG (suspends)
+#   503 with Retry-After                                  → PROVIDER_BUSY (suspends past the budget)
+#   no status (timeout, transport), 408, 5xx              → TRANSIENT
+#   any other 4xx                                         → PERMANENT
+
+# ====== Standard Library Imports ======
+from dataclasses import dataclass
+
+# ====== Internal Project Imports ======
+from .enums import QuotaDimension, QuotaWindow, RefusalClass
+from .rate_limit_headers import RateLimitHeaders, RateLimitWindow
+
+# The longest wait spent in place before a run is suspended instead (study default: 90 s).
+DEFAULT_MAX_INLINE_WAIT_SECONDS = 90.0
+
+_TOO_MANY_REQUESTS = 429
+_SERVICE_UNAVAILABLE = 503
+_REQUEST_TIMEOUT = 408
+
+
+@dataclass(frozen=True, slots=True)
+class RefusalVerdict:
+    """
+    What a refused provider call means and what the caller does next.
+
+    Attributes:
+        refusal_class (RefusalClass): The class of the refusal.
+        wait_seconds (float | None): How long to wait before the next attempt; None when the provider
+            gave no hint (the caller's own backoff applies) or when waiting is pointless.
+        dimension (QuotaDimension | None): The budget that binds, when known.
+        window (QuotaWindow | None): The window of that budget, when known.
+        suspends (bool): The wait is longer than the in-place budget: suspend the run until it ends.
+    """
+
+    refusal_class: RefusalClass
+    wait_seconds: float | None = None
+    dimension: QuotaDimension | None = None
+    window: QuotaWindow | None = None
+    suspends: bool = False
+
+
+class ProviderRefusalClassifier:
+    """Classifies provider refusals; one instance per quota policy (its in-place wait budget)."""
+
+    def __init__(
+        self,
+        *,
+        max_inline_wait_seconds: float = DEFAULT_MAX_INLINE_WAIT_SECONDS,
+        minute_token_limit: int | None = None,
+    ) -> None:
+        """
+        Args:
+            max_inline_wait_seconds (float): The longest wait spent in place; beyond it the verdict
+                suspends the run.
+            minute_token_limit (int | None): The provider's per-minute token limit when the
+                configuration declares it; used when the headers describe the day window instead.
+
+        Raises:
+            ValueError: A negative wait budget or a non-positive token limit.
+        """
+        if max_inline_wait_seconds < 0:
+            raise ValueError("max_inline_wait_seconds must be >= 0.")
+        if minute_token_limit is not None and minute_token_limit <= 0:
+            raise ValueError("minute_token_limit must be > 0 when set.")
+        self._max_inline = max_inline_wait_seconds
+        self._minute_token_limit = minute_token_limit
+
+    def classify(
+        self,
+        status_code: int | None,
+        headers: RateLimitHeaders,
+        *,
+        estimate_tokens: int | None = None,
+    ) -> RefusalVerdict:
+        """
+        Classify one failed provider call.
+
+        Args:
+            status_code (int | None): The HTTP status, None for a timeout or a transport error.
+            headers (RateLimitHeaders): The parsed headers of the response (empty when none).
+            estimate_tokens (int | None): The caller's token estimate of the refused request.
+
+        Returns:
+            RefusalVerdict: The class, the wait and its scope.
+
+        Raises:
+            ValueError: ``status_code`` is not an error status (below 400): it is not a refusal.
+        """
+        if status_code is None or status_code == _REQUEST_TIMEOUT or status_code >= 500:
+            if status_code == _SERVICE_UNAVAILABLE and headers.retry_after_seconds is not None:
+                return self._busy(headers.retry_after_seconds)
+            return RefusalVerdict(RefusalClass.TRANSIENT)
+        if status_code < 400:
+            raise ValueError(f"HTTP {status_code} is not a provider refusal.")
+        if status_code == _TOO_MANY_REQUESTS:
+            return self._quota(headers, estimate_tokens)
+        return RefusalVerdict(RefusalClass.PERMANENT)
+
+    def exceeds_minute_limit(self, estimate_tokens: int | None, headers: RateLimitHeaders) -> bool:
+        """
+        Whether a request of ``estimate_tokens`` can never fit the per-minute token limit.
+
+        Usable before a call as well as on a 429: such a request is refused at every reset.
+
+        Args:
+            estimate_tokens (int | None): The request's token estimate; None → unknown, never too large.
+            headers (RateLimitHeaders): The last known headers for the same account and model.
+
+        Returns:
+            bool: True when the estimate exceeds the per-minute limit, from the headers when they
+                describe the minute window, else from the declared limit.
+        """
+        if estimate_tokens is None:
+            return False
+        tokens = headers.tokens
+        if tokens is not None and tokens.window is QuotaWindow.MINUTE:
+            return estimate_tokens > tokens.limit
+        return self._minute_token_limit is not None and estimate_tokens > self._minute_token_limit
+
+    def _quota(self, headers: RateLimitHeaders, estimate_tokens: int | None) -> RefusalVerdict:
+        """A 429: too large, or a quota wait bound by the latest reset among the binding budgets."""
+        if self.exceeds_minute_limit(estimate_tokens, headers):
+            return RefusalVerdict(
+                RefusalClass.REQUEST_TOO_LARGE,
+                dimension=QuotaDimension.TOKENS,
+                window=QuotaWindow.MINUTE,
+            )
+        binding = self._binding_window(headers, estimate_tokens)
+        wait = binding.reset_seconds if binding is not None else None
+        if headers.retry_after_seconds is not None and (
+            wait is None or headers.retry_after_seconds > wait
+        ):
+            wait = headers.retry_after_seconds
+        if wait is None:
+            return RefusalVerdict(RefusalClass.QUOTA_SHORT)
+        suspends = wait > self._max_inline
+        return RefusalVerdict(
+            RefusalClass.QUOTA_LONG if suspends else RefusalClass.QUOTA_SHORT,
+            wait_seconds=wait,
+            dimension=binding.dimension if binding is not None else None,
+            window=binding.window if binding is not None else None,
+            suspends=suspends,
+        )
+
+    def _busy(self, retry_after_seconds: float) -> RefusalVerdict:
+        """A 503 with ``Retry-After``: the provider is overloaded; the call was not counted."""
+        return RefusalVerdict(
+            RefusalClass.PROVIDER_BUSY,
+            wait_seconds=retry_after_seconds,
+            suspends=retry_after_seconds > self._max_inline,
+        )
+
+    @staticmethod
+    def _binding_window(
+        headers: RateLimitHeaders, estimate_tokens: int | None
+    ) -> RateLimitWindow | None:
+        """
+        The budget that refused the call: the exhausted one with the latest reset.
+
+        A token budget whose remainder is below the estimate counts as exhausted (the provider refuses
+        a prompt larger than what is left). When no reported budget looks exhausted, the latest reset
+        among those reported is the safe bound.
+        """
+        exhausted = [
+            window
+            for window in headers.windows
+            if window.exhausted
+            or (
+                window.dimension is QuotaDimension.TOKENS
+                and estimate_tokens is not None
+                and window.remaining < estimate_tokens
+            )
+        ]
+        candidates = exhausted or list(headers.windows)
+        return max(candidates, key=lambda window: window.reset_seconds, default=None)
+
+
+__all__ = ["DEFAULT_MAX_INLINE_WAIT_SECONDS", "ProviderRefusalClassifier", "RefusalVerdict"]

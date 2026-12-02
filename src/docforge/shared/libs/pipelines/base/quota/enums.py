@@ -1,0 +1,59 @@
+# ====== Code Summary ======
+# The closed sets of the provider-quota primitives: which budget a limit counts (requests or tokens),
+# which window it resets over (minute or day), and the class a provider refusal falls into. Kept in
+# their own module so the header parser, the refusal classifier and the gate share one spelling.
+
+# ====== Standard Library Imports ======
+from enum import StrEnum
+
+
+class QuotaDimension(StrEnum):
+    """
+    The budget a provider limit counts.
+
+    Attributes:
+        REQUESTS: Calls per window (RPM / RPD).
+        TOKENS: Tokens per window (TPM / TPD).
+    """
+
+    REQUESTS = "requests"
+    TOKENS = "tokens"
+
+
+class QuotaWindow(StrEnum):
+    """
+    The period a provider limit resets over.
+
+    Attributes:
+        MINUTE: A per-minute limit (RPM, TPM): its reset is at most a minute away.
+        DAY: A per-day limit (RPD, TPD): its reset can be hours away.
+    """
+
+    MINUTE = "minute"
+    DAY = "day"
+
+
+class RefusalClass(StrEnum):
+    """
+    What a provider refusal means for the caller, and therefore what it must do next.
+
+    Attributes:
+        QUOTA_SHORT: A quota refusal whose reset is near: wait in place, then try again.
+        QUOTA_LONG: A quota refusal whose reset is far: suspend the run until the reset.
+        PROVIDER_BUSY: The provider is overloaded (503 with ``Retry-After``), not the caller's quota:
+            wait as told; the call was not counted.
+        REQUEST_TOO_LARGE: The request alone exceeds the per-minute token limit: it will be refused
+            at every reset, so waiting is pointless and the call fails at once.
+        TRANSIENT: A timeout, a transport error or a 5xx: the existing bounded retries apply.
+        PERMANENT: Any other 4xx (authentication, bad request): fail at once.
+    """
+
+    QUOTA_SHORT = "quota_short"
+    QUOTA_LONG = "quota_long"
+    PROVIDER_BUSY = "provider_busy"
+    REQUEST_TOO_LARGE = "request_too_large"
+    TRANSIENT = "transient"
+    PERMANENT = "permanent"
+
+
+__all__ = ["QuotaDimension", "QuotaWindow", "RefusalClass"]

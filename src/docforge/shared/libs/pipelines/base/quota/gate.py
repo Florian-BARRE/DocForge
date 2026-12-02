@@ -1,0 +1,168 @@
+# ====== Code Summary ======
+# QuotaGate — the pure-engine seam through which a provider call asks "may this request go out now
+# against this account's quota?" and reports what the provider then said. Modelled on ProviderLimiter:
+# the engine ships only the contract, the no-op default and the process-wide registry; a shared
+# implementation (a budget all worker processes see) lives at the edge and is installed at startup.
+# Unbound (unit tests, a deployment without quota support) resolves to the no-op, which admits every
+# call and records nothing, so behaviour is unchanged. One call follows ``admit`` → the request →
+# exactly one of ``observe`` (the provider answered, success or refusal) or ``release`` (no answer).
+
+# ====== Standard Library Imports ======
+from abc import ABC, abstractmethod
+from dataclasses import dataclass
+from datetime import datetime
+
+# ====== Internal Project Imports ======
+from .enums import QuotaDimension, QuotaWindow
+from .key import QuotaKey
+from .rate_limit_headers import RateLimitHeaders
+from .usage import QuotaUsage
+
+
+@dataclass(frozen=True, slots=True)
+class QuotaAdmission:
+    """
+    The gate's answer to one call: go now, or not before ``resume_at``.
+
+    Attributes:
+        key (QuotaKey): The quota the call is counted against.
+        estimate_tokens (int): The token estimate the call was admitted (or refused) with.
+        admitted (bool): Whether the call may go out now.
+        reservation_id (str | None): The gate's handle on the budget held for an admitted call.
+        resume_at (datetime | None): When a refused call may be tried again (timezone-aware).
+        dimension (QuotaDimension | None): The budget that refused the call, when known.
+        window (QuotaWindow | None): The window of that budget, when known.
+    """
+
+    key: QuotaKey
+    estimate_tokens: int
+    admitted: bool
+    reservation_id: str | None = None
+    resume_at: datetime | None = None
+    dimension: QuotaDimension | None = None
+    window: QuotaWindow | None = None
+
+    def __post_init__(self) -> None:
+        """An admission is either granted, or deferred to a known, timezone-aware instant."""
+        if self.estimate_tokens < 0:
+            raise ValueError("estimate_tokens must be >= 0.")
+        if self.admitted and self.resume_at is not None:
+            raise ValueError("An admitted call has no resume_at.")
+        if not self.admitted and (self.resume_at is None or self.resume_at.tzinfo is None):
+            raise ValueError("A deferred call needs a timezone-aware resume_at.")
+
+    @classmethod
+    def granted(
+        cls, key: QuotaKey, estimate_tokens: int, reservation_id: str | None = None
+    ) -> "QuotaAdmission":
+        """The call may go out now."""
+        return cls(
+            key=key, estimate_tokens=estimate_tokens, admitted=True, reservation_id=reservation_id
+        )
+
+    @classmethod
+    def deferred(
+        cls,
+        key: QuotaKey,
+        estimate_tokens: int,
+        resume_at: datetime,
+        *,
+        dimension: QuotaDimension | None = None,
+        window: QuotaWindow | None = None,
+    ) -> "QuotaAdmission":
+        """The call must not go out before ``resume_at``."""
+        return cls(
+            key=key,
+            estimate_tokens=estimate_tokens,
+            admitted=False,
+            resume_at=resume_at,
+            dimension=dimension,
+            window=window,
+        )
+
+
+class QuotaGate(ABC):
+    """Admits provider calls against an account's quota and learns from every provider answer."""
+
+    @abstractmethod
+    async def admit(self, key: QuotaKey, estimate_tokens: int) -> QuotaAdmission:
+        """
+        Ask whether a call of ``estimate_tokens`` may go out now, and hold its budget if so.
+
+        Args:
+            key (QuotaKey): The account-and-model quota the call is counted against.
+            estimate_tokens (int): The call's token estimate (prompt, expected completion, images).
+
+        Returns:
+            QuotaAdmission: Granted (with a reservation to settle), or deferred to ``resume_at``.
+        """
+
+    @abstractmethod
+    async def observe(
+        self,
+        admission: QuotaAdmission,
+        headers: RateLimitHeaders,
+        usage: QuotaUsage | None,
+    ) -> None:
+        """
+        Settle an admitted call the provider answered, success or refusal.
+
+        Args:
+            admission (QuotaAdmission): The admission the call went out with.
+            headers (RateLimitHeaders): The provider's quota state from the response headers.
+            usage (QuotaUsage | None): What the call consumed; None for a refusal (not counted).
+        """
+
+    @abstractmethod
+    async def release(self, admission: QuotaAdmission) -> None:
+        """
+        Settle an admitted call that got no answer (timeout, transport error, cancellation).
+
+        Args:
+            admission (QuotaAdmission): The admission the call went out with.
+        """
+
+
+class NoOpQuotaGate(QuotaGate):
+    """The default when nothing is installed: every call is admitted, nothing is recorded."""
+
+    async def admit(self, key: QuotaKey, estimate_tokens: int) -> QuotaAdmission:
+        """Admit immediately."""
+        return QuotaAdmission.granted(key, estimate_tokens)
+
+    async def observe(
+        self,
+        admission: QuotaAdmission,
+        headers: RateLimitHeaders,
+        usage: QuotaUsage | None,
+    ) -> None:
+        """Nothing to record."""
+        _ = (admission, headers, usage)
+
+    async def release(self, admission: QuotaAdmission) -> None:
+        """Nothing to release."""
+        _ = admission
+
+
+class QuotaGateRegistry:
+    """Process-wide holder of the active quota gate, installed once at the process edge."""
+
+    _active: QuotaGate = NoOpQuotaGate()
+
+    @classmethod
+    def current(cls) -> QuotaGate:
+        """The installed gate, or the no-op default."""
+        return cls._active
+
+    @classmethod
+    def install(cls, gate: QuotaGate) -> None:
+        """Install the process-wide gate (process startup)."""
+        cls._active = gate
+
+    @classmethod
+    def reset(cls) -> None:
+        """Restore the no-op default (process shutdown, test isolation)."""
+        cls._active = NoOpQuotaGate()
+
+
+__all__ = ["NoOpQuotaGate", "QuotaAdmission", "QuotaGate", "QuotaGateRegistry"]
