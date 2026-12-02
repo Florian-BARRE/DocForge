@@ -36,8 +36,10 @@ function jsonResponse(body: unknown, status: number, headers: Record<string, str
   return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", ...headers } });
 }
 
-/** Reads a Blob as text through FileReader: jsdom 25's Blob has no `text()` method. */
+/** Reads a Blob as text. `Response.blob()` gives Node's own Blob on some Node versions and jsdom's
+ *  on others; jsdom 25's Blob has no `text()`, so that one is read through jsdom's FileReader. */
 function readBlobText(blob: Blob): Promise<string> {
+  if (typeof blob.text === "function") return blob.text();
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(reader.result as string);
