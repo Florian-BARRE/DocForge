@@ -4,8 +4,8 @@
 # requests`` and ``...-tokens``), each possibly over a different window: when a provider has both a
 # per-minute and a per-day limit, the headers describe the one with the least left, so ``requests``
 # can describe the minute while ``tokens`` describes the day. A dimension whose headers are absent
-# has no limit (``None``); a malformed value makes its dimension unknown (``None``) rather than a
-# guess. ``Retry-After`` (seconds or an HTTP date) is read alongside. Pure: no clock is read unless
+# has no limit (``None``); a malformed or incoherent value (``remaining`` above ``limit``) makes its
+# dimension unknown (``None``) rather than a guess. ``Retry-After`` (seconds or an HTTP date) is read alongside. Pure: no clock is read unless
 # the caller omits ``now``.
 
 # ====== Standard Library Imports ======
@@ -45,6 +45,11 @@ class RateLimitWindow:
         return (
             QuotaWindow.MINUTE if self.reset_seconds <= _MINUTE_WINDOW_SECONDS else QuotaWindow.DAY
         )
+
+    @property
+    def denies_access(self) -> bool:
+        """Whether the limit is zero: the account has no access to the model at all."""
+        return self.limit == 0
 
     @property
     def exhausted(self) -> bool:
@@ -110,7 +115,7 @@ class RateLimitHeaders:
         limit = RateLimitHeaders._count(headers.get(f"{_HEADER_PREFIX}limit-{dimension}"))
         remaining = RateLimitHeaders._count(headers.get(f"{_HEADER_PREFIX}remaining-{dimension}"))
         reset = HeaderDurations.reset_seconds(headers.get(f"{_HEADER_PREFIX}reset-{dimension}"))
-        if limit is None or remaining is None or reset is None:
+        if limit is None or remaining is None or reset is None or remaining > limit:
             return None
         return RateLimitWindow(
             dimension=dimension, limit=limit, remaining=remaining, reset_seconds=reset

@@ -4,6 +4,8 @@
 # fingerprint (the first 16 hex characters of a SHA-256 over the normalised endpoint and the key), so
 # the key itself never reaches a shared store key, a log line, a metric label or an API payload. Two
 # collections using the same key on the same endpoint, however its URL is spelled, share one quota.
+# The endpoint is normalised by EndpointKey, which drops any userinfo of the URL: two accounts told
+# apart only by credentials inside ``base_url`` (with no ``api_key``) share one fingerprint.
 
 # ====== Standard Library Imports ======
 import hashlib

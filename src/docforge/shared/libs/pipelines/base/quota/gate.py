@@ -6,6 +6,7 @@
 # Unbound (unit tests, a deployment without quota support) resolves to the no-op, which admits every
 # call and records nothing, so behaviour is unchanged. One call follows ``admit`` → the request →
 # exactly one of ``observe`` (the provider answered, success or refusal) or ``release`` (no answer).
+# Only a granted call is settled; a deferred call waits, a too-large call fails without being sent.
 
 # ====== Standard Library Imports ======
 from abc import ABC, abstractmethod
@@ -13,7 +14,7 @@ from dataclasses import dataclass
 from datetime import datetime
 
 # ====== Internal Project Imports ======
-from .enums import QuotaDimension, QuotaWindow
+from .enums import AdmissionOutcome, QuotaDimension, QuotaWindow
 from .key import QuotaKey
 from .rate_limit_headers import RateLimitHeaders
 from .usage import QuotaUsage
@@ -22,34 +23,51 @@ from .usage import QuotaUsage
 @dataclass(frozen=True, slots=True)
 class QuotaAdmission:
     """
-    The gate's answer to one call: go now, or not before ``resume_at``.
+    The gate's answer to one call: go now, not before ``resume_at``, or never (too large).
 
     Attributes:
         key (QuotaKey): The quota the call is counted against.
         estimate_tokens (int): The token estimate the call was admitted (or refused) with.
-        admitted (bool): Whether the call may go out now.
-        reservation_id (str | None): The gate's handle on the budget held for an admitted call.
-        resume_at (datetime | None): When a refused call may be tried again (timezone-aware).
+        outcome (AdmissionOutcome): Granted, deferred or too large.
+        reservation_id (str | None): The gate's handle on the budget held for a granted call.
+        resume_at (datetime | None): When a deferred call may be tried again (timezone-aware).
         dimension (QuotaDimension | None): The budget that refused the call, when known.
         window (QuotaWindow | None): The window of that budget, when known.
+        limit (int | None): For a too-large call, the per-minute token limit it exceeds.
     """
 
     key: QuotaKey
     estimate_tokens: int
-    admitted: bool
+    outcome: AdmissionOutcome
     reservation_id: str | None = None
     resume_at: datetime | None = None
     dimension: QuotaDimension | None = None
     window: QuotaWindow | None = None
+    limit: int | None = None
 
     def __post_init__(self) -> None:
-        """An admission is either granted, or deferred to a known, timezone-aware instant."""
+        """Each outcome carries exactly the fields that make sense for it."""
         if self.estimate_tokens < 0:
             raise ValueError("estimate_tokens must be >= 0.")
-        if self.admitted and self.resume_at is not None:
-            raise ValueError("An admitted call has no resume_at.")
-        if not self.admitted and (self.resume_at is None or self.resume_at.tzinfo is None):
+        if self.outcome is not AdmissionOutcome.DEFERRED and self.resume_at is not None:
+            raise ValueError(f"A {self.outcome} call has no resume_at.")
+        if self.outcome is not AdmissionOutcome.GRANTED and self.reservation_id is not None:
+            raise ValueError(f"A {self.outcome} call holds no reservation.")
+        if self.outcome is AdmissionOutcome.DEFERRED and (
+            self.resume_at is None or self.resume_at.tzinfo is None
+        ):
             raise ValueError("A deferred call needs a timezone-aware resume_at.")
+        if self.outcome is AdmissionOutcome.TOO_LARGE and (
+            self.limit is None or self.estimate_tokens <= self.limit
+        ):
+            raise ValueError("A too-large call needs the limit its estimate exceeds.")
+        if self.outcome is not AdmissionOutcome.TOO_LARGE and self.limit is not None:
+            raise ValueError("Only a too-large call carries a limit.")
+
+    @property
+    def admitted(self) -> bool:
+        """Whether the call may go out now."""
+        return self.outcome is AdmissionOutcome.GRANTED
 
     @classmethod
     def granted(
@@ -57,7 +75,10 @@ class QuotaAdmission:
     ) -> "QuotaAdmission":
         """The call may go out now."""
         return cls(
-            key=key, estimate_tokens=estimate_tokens, admitted=True, reservation_id=reservation_id
+            key=key,
+            estimate_tokens=estimate_tokens,
+            outcome=AdmissionOutcome.GRANTED,
+            reservation_id=reservation_id,
         )
 
     @classmethod
@@ -74,10 +95,22 @@ class QuotaAdmission:
         return cls(
             key=key,
             estimate_tokens=estimate_tokens,
-            admitted=False,
+            outcome=AdmissionOutcome.DEFERRED,
             resume_at=resume_at,
             dimension=dimension,
             window=window,
+        )
+
+    @classmethod
+    def too_large(cls, key: QuotaKey, estimate_tokens: int, limit: int) -> "QuotaAdmission":
+        """The call can never be admitted: ``estimate_tokens`` exceeds the per-minute ``limit``."""
+        return cls(
+            key=key,
+            estimate_tokens=estimate_tokens,
+            outcome=AdmissionOutcome.TOO_LARGE,
+            dimension=QuotaDimension.TOKENS,
+            window=QuotaWindow.MINUTE,
+            limit=limit,
         )
 
 
@@ -94,7 +127,9 @@ class QuotaGate(ABC):
             estimate_tokens (int): The call's token estimate (prompt, expected completion, images).
 
         Returns:
-            QuotaAdmission: Granted (with a reservation to settle), or deferred to ``resume_at``.
+            QuotaAdmission: Granted (with a reservation to settle), deferred to ``resume_at``, or
+                too large (the estimate exceeds the per-minute token limit the gate knows of):
+                never retry it.
         """
 
     @abstractmethod

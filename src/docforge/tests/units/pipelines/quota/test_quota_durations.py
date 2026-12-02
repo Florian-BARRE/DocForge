@@ -1,7 +1,8 @@
 # ====== Code Summary ======
 # HeaderDurations: the reset durations of ``x-ratelimit-reset-*`` (the documented ``49s`` and
 # ``5h12m30s``, plus ``ms``, fractional and bare-seconds forms) and ``Retry-After`` (seconds or an HTTP
-# date). Absent, malformed, out-of-order and negative values read as None, never as a guess.
+# date). Absent, malformed, out-of-order, negative, non-finite and oversized values (an epoch
+# timestamp, more than a day) read as None, never as a guess.
 
 # ====== Standard Library Imports ======
 from datetime import UTC, datetime, timedelta
@@ -10,7 +11,11 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 # ====== Internal Project Imports ======
-from shared_libs.pipelines.base.quota import HeaderDurations
+from shared_libs.pipelines.base.quota import (
+    MAX_RESET_SECONDS,
+    MAX_RETRY_AFTER_SECONDS,
+    HeaderDurations,
+)
 
 NOW = datetime(2026, 12, 2, 12, 0, 0, tzinfo=UTC)
 
@@ -85,3 +90,34 @@ def test_retry_after_refuses_a_naive_now() -> None:
 def test_the_class_is_static_only() -> None:
     with pytest.raises(TypeError):
         HeaderDurations()
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "9" * 400 + "s",  # a float overflow: inf
+        "9" * 400,
+        "1733150000",  # an epoch timestamp from another gateway, not a delay
+        "26h",
+        "25h0m1s",
+    ],
+)
+def test_resets_beyond_a_day_are_unreadable(value: str) -> None:
+    assert HeaderDurations.reset_seconds(value) is None
+
+
+def test_the_reset_maximum_itself_is_read() -> None:
+    assert MAX_RESET_SECONDS == 25 * 3600
+    assert HeaderDurations.reset_seconds("25h") == MAX_RESET_SECONDS
+    assert HeaderDurations.reset_seconds("23h59m59s") == 86_399
+
+
+@pytest.mark.parametrize(
+    "value", ["99999999999999", "9" * 400, "90001", "Fri, 01 Jan 2100 00:00:00 GMT"]
+)
+def test_retry_after_beyond_its_cap_is_unreadable(value: str) -> None:
+    assert HeaderDurations.retry_after_seconds(value, NOW) is None
+
+
+def test_retry_after_at_its_cap_is_read() -> None:
+    assert HeaderDurations.retry_after_seconds("90000", NOW) == MAX_RETRY_AFTER_SECONDS

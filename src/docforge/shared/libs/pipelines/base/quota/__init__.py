@@ -6,14 +6,19 @@
 # today's behaviour until an implementation is installed.
 
 # ---------------------- Closed sets ---------------------- #
-from .enums import QuotaDimension, QuotaWindow, RefusalClass
+from .enums import AdmissionOutcome, QuotaDimension, QuotaWindow, RefusalClass
 
 # ---------------------- Header parsing ---------------------- #
-from .durations import HeaderDurations
+from .durations import MAX_RESET_SECONDS, MAX_RETRY_AFTER_SECONDS, HeaderDurations
 from .rate_limit_headers import RateLimitHeaders, RateLimitWindow
 
 # ---------------------- Refusal classification ---------------------- #
-from .refusal import DEFAULT_MAX_INLINE_WAIT_SECONDS, ProviderRefusalClassifier, RefusalVerdict
+from .refusal import (
+    DEFAULT_MAX_INLINE_WAIT_SECONDS,
+    MIN_WAIT_SECONDS,
+    ProviderRefusalClassifier,
+    RefusalVerdict,
+)
 
 # ---------------------- Quota identity and consumption ---------------------- #
 from .key import QuotaKey
@@ -25,15 +30,19 @@ from .gate import NoOpQuotaGate, QuotaAdmission, QuotaGate, QuotaGateRegistry
 # ------------------- Public API ------------------- #
 __all__ = [
     # closed sets
+    "AdmissionOutcome",
     "QuotaDimension",
     "QuotaWindow",
     "RefusalClass",
     # header parsing
+    "MAX_RESET_SECONDS",
+    "MAX_RETRY_AFTER_SECONDS",
     "HeaderDurations",
     "RateLimitHeaders",
     "RateLimitWindow",
     # refusal classification
     "DEFAULT_MAX_INLINE_WAIT_SECONDS",
+    "MIN_WAIT_SECONDS",
     "ProviderRefusalClassifier",
     "RefusalVerdict",
     # quota identity and consumption

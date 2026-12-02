@@ -56,4 +56,20 @@ class RefusalClass(StrEnum):
     PERMANENT = "permanent"
 
 
-__all__ = ["QuotaDimension", "QuotaWindow", "RefusalClass"]
+class AdmissionOutcome(StrEnum):
+    """
+    The quota gate's answer to one call.
+
+    Attributes:
+        GRANTED: The call may go out now; its budget is held until it is settled.
+        DEFERRED: The call must not go out before a known instant (the binding budget's reset).
+        TOO_LARGE: The call can never be admitted: its estimate exceeds the per-minute token limit,
+            so it would be refused at every reset. The caller fails it at once, never waits.
+    """
+
+    GRANTED = "granted"
+    DEFERRED = "deferred"
+    TOO_LARGE = "too_large"
+
+
+__all__ = ["AdmissionOutcome", "QuotaDimension", "QuotaWindow", "RefusalClass"]

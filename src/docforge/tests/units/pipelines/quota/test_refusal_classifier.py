@@ -1,8 +1,9 @@
 # ====== Code Summary ======
 # ProviderRefusalClassifier: every row of the refusal table. A 429 waits for the binding budget's reset
 # (in place up to the inline budget, suspending beyond), a request larger than the per-minute token
-# limit fails at once, a 503 with Retry-After is "provider busy", timeouts and 5xx are transient, any
-# other 4xx is permanent, and a success is not a refusal.
+# limit fails at once, a zero limit is permanent, a 503 with Retry-After is "provider busy", timeouts
+# and 5xx are transient, any other 4xx is permanent, a success is not a refusal, no wait is shorter
+# than MIN_WAIT_SECONDS, and an aberrant delay never reaches a verdict.
 
 # ====== Standard Library Imports ======
 from datetime import UTC, datetime
@@ -13,6 +14,7 @@ import pytest
 # ====== Internal Project Imports ======
 from shared_libs.pipelines.base.quota import (
     DEFAULT_MAX_INLINE_WAIT_SECONDS,
+    MIN_WAIT_SECONDS,
     ProviderRefusalClassifier,
     QuotaDimension,
     QuotaWindow,
@@ -96,7 +98,7 @@ def test_a_token_remainder_below_the_estimate_binds() -> None:
     assert verdict.wait_seconds == 3 * 3600
 
 
-def test_without_an_exhausted_budget_the_latest_reset_is_the_safe_bound() -> None:
+def test_without_an_exhausted_budget_the_token_window_binds() -> None:
     headers = _headers(
         limit_requests="50",
         remaining_requests="3",
@@ -207,3 +209,84 @@ def test_a_custom_inline_budget() -> None:
 def test_invalid_policies_fail_at_construction(kwargs: dict[str, float]) -> None:
     with pytest.raises(ValueError):
         ProviderRefusalClassifier(**kwargs)
+
+
+def test_a_prompt_refused_for_its_size_waits_for_the_token_window_not_the_day() -> None:
+    # The provider counts the prompt with its own tokenizer (1 200 tokens) against the 1 100 left in
+    # the minute, while our estimate says 1 000: nothing looks exhausted. The token window binds
+    # (30 s), never the 5-hour request window that still has 400 calls left.
+    headers = _headers(
+        limit_requests="1000",
+        remaining_requests="400",
+        reset_requests="5h12m30s",
+        limit_tokens="128000",
+        remaining_tokens="1100",
+        reset_tokens="30s",
+    )
+    for estimate in (1000, None):
+        verdict = ProviderRefusalClassifier().classify(429, headers, estimate_tokens=estimate)
+        assert verdict == RefusalVerdict(
+            RefusalClass.QUOTA_SHORT,
+            wait_seconds=30.0,
+            dimension=QuotaDimension.TOKENS,
+            window=QuotaWindow.MINUTE,
+            suspends=False,
+        )
+
+
+def test_without_an_exhausted_budget_nor_tokens_the_request_window_binds() -> None:
+    day = _headers(limit_requests="1000", remaining_requests="400", reset_requests="5h")
+    verdict = ProviderRefusalClassifier().classify(429, day)
+    assert verdict.dimension is QuotaDimension.REQUESTS
+    assert verdict.wait_seconds == 5 * 3600
+
+
+@pytest.mark.parametrize("dimension", ["requests", "tokens"])
+def test_a_zero_limit_means_no_access_and_is_permanent(dimension: str) -> None:
+    headers = _headers(
+        **{f"limit_{dimension}": "0", f"remaining_{dimension}": "0", f"reset_{dimension}": "30s"}
+    )
+    classifier = ProviderRefusalClassifier()
+    verdict = classifier.classify(429, headers, estimate_tokens=500)
+    assert verdict.refusal_class is RefusalClass.PERMANENT
+    assert verdict.wait_seconds is None
+    assert not classifier.exceeds_minute_limit(500, headers)
+
+
+def test_a_zero_second_reset_still_waits_the_floor() -> None:
+    headers = _headers(limit_requests="10", remaining_requests="0", reset_requests="0s")
+    verdict = ProviderRefusalClassifier().classify(429, headers)
+    assert MIN_WAIT_SECONDS == 1.0
+    assert verdict.wait_seconds == MIN_WAIT_SECONDS
+    assert verdict.refusal_class is RefusalClass.QUOTA_SHORT
+
+
+def test_a_zero_retry_after_on_503_still_waits_the_floor() -> None:
+    verdict = ProviderRefusalClassifier().classify(503, _headers(retry_after="0"))
+    assert verdict.wait_seconds == MIN_WAIT_SECONDS
+
+
+@pytest.mark.parametrize(
+    "reset",
+    [
+        "9" * 400 + "s",  # overflows to inf
+        "1733150000",  # an epoch timestamp from another gateway, not a delay
+    ],
+)
+def test_an_aberrant_reset_never_reaches_the_verdict(reset: str) -> None:
+    headers = _headers(limit_requests="10", remaining_requests="0", reset_requests=reset)
+    assert ProviderRefusalClassifier().classify(429, headers) == RefusalVerdict(
+        RefusalClass.QUOTA_SHORT
+    )
+
+
+def test_an_aberrant_retry_after_never_reaches_the_verdict() -> None:
+    headers = _headers(
+        limit_requests="10",
+        remaining_requests="0",
+        reset_requests="49s",
+        retry_after="99999999999999",
+    )
+    assert ProviderRefusalClassifier().classify(429, headers).wait_seconds == 49.0
+    busy = ProviderRefusalClassifier().classify(503, _headers(retry_after="99999999999999"))
+    assert busy == RefusalVerdict(RefusalClass.TRANSIENT)

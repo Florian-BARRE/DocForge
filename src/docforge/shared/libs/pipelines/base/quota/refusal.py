@@ -3,15 +3,24 @@
 # transport error, plus its parsed rate-limit headers and the caller's token estimate) into a
 # RefusalVerdict: the RefusalClass, how long to wait, which budget and window bind, and whether the
 # wait is short enough to happen in place or long enough to suspend the run. Pure and stateless: the
-# escalations that need history (a header-less 429 repeated until a long wait; two 429s on a full
-# token window meaning the request alone is too large) belong to the caller that keeps it.
+# escalations that need history (a 429 repeated after its wait, a header-less 429 repeated until a
+# long wait, two 429s on a full token window meaning the request alone is too large) belong to the
+# caller that keeps it.
 #
-#   429, request larger than the per-minute token limit   → REQUEST_TOO_LARGE (never waits)
-#   429, wait ≤ max_inline_wait_seconds (or no hint)      → QUOTA_SHORT
-#   429, wait >  max_inline_wait_seconds                  → QUOTA_LONG (suspends)
-#   503 with Retry-After                                  → PROVIDER_BUSY (suspends past the budget)
-#   no status (timeout, transport), 408, 5xx              → TRANSIENT
-#   any other 4xx                                         → PERMANENT
+#   429, a reported limit of zero (no access to the model) → PERMANENT
+#   429, request larger than the per-minute token limit    → REQUEST_TOO_LARGE (never waits)
+#   429, wait ≤ max_inline_wait_seconds (or no hint)       → QUOTA_SHORT
+#   429, wait >  max_inline_wait_seconds                   → QUOTA_LONG (suspends)
+#   503 with Retry-After                                   → PROVIDER_BUSY (suspends past the budget)
+#   no status (timeout, transport), 408, 5xx               → TRANSIENT
+#   any other 4xx                                          → PERMANENT
+#
+# Which budget binds a 429: an exhausted one (nothing left, or fewer tokens left than the estimate),
+# the latest reset among them. When none looks exhausted, the provider most likely refused the prompt
+# for its size against the remaining tokens (it counts with its own tokenizer, our estimate is
+# approximate): the token window binds, else the request window, the only other. Retrying early costs nothing
+# (a refused call is not counted) while a wrong suspension costs hours. Every wait has a floor of
+# MIN_WAIT_SECONDS, so a ``0s`` reset never turns into a hot retry loop.
 
 # ====== Standard Library Imports ======
 from dataclasses import dataclass
@@ -22,6 +31,8 @@ from .rate_limit_headers import RateLimitHeaders, RateLimitWindow
 
 # The longest wait spent in place before a run is suspended instead (study default: 90 s).
 DEFAULT_MAX_INLINE_WAIT_SECONDS = 90.0
+# The shortest wait a verdict ever asks for: a reset announced at 0 s is already elapsed or rounding.
+MIN_WAIT_SECONDS = 1.0
 
 _TOO_MANY_REQUESTS = 429
 _SERVICE_UNAVAILABLE = 503
@@ -35,8 +46,9 @@ class RefusalVerdict:
 
     Attributes:
         refusal_class (RefusalClass): The class of the refusal.
-        wait_seconds (float | None): How long to wait before the next attempt; None when the provider
-            gave no hint (the caller's own backoff applies) or when waiting is pointless.
+        wait_seconds (float | None): How long to wait before the next attempt (at least
+            ``MIN_WAIT_SECONDS``); None when the provider gave no hint (the caller's own backoff
+            applies) or when waiting is pointless.
         dimension (QuotaDimension | None): The budget that binds, when known.
         window (QuotaWindow | None): The window of that budget, when known.
         suspends (bool): The wait is longer than the in-place budget: suspend the run until it ends.
@@ -110,7 +122,8 @@ class ProviderRefusalClassifier:
         """
         Whether a request of ``estimate_tokens`` can never fit the per-minute token limit.
 
-        Usable before a call as well as on a 429: such a request is refused at every reset.
+        Usable before a call as well as on a 429: such a request is refused at every reset. A limit
+        of zero is not a size problem (no access to the model at all) and never answers True.
 
         Args:
             estimate_tokens (int | None): The request's token estimate; None → unknown, never too large.
@@ -124,11 +137,16 @@ class ProviderRefusalClassifier:
             return False
         tokens = headers.tokens
         if tokens is not None and tokens.window is QuotaWindow.MINUTE:
-            return estimate_tokens > tokens.limit
+            return not tokens.denies_access and estimate_tokens > tokens.limit
         return self._minute_token_limit is not None and estimate_tokens > self._minute_token_limit
 
     def _quota(self, headers: RateLimitHeaders, estimate_tokens: int | None) -> RefusalVerdict:
-        """A 429: too large, or a quota wait bound by the latest reset among the binding budgets."""
+        """A 429: no access, too large, or a quota wait bound by the binding budget's reset."""
+        denied = next((window for window in headers.windows if window.denies_access), None)
+        if denied is not None:
+            return RefusalVerdict(
+                RefusalClass.PERMANENT, dimension=denied.dimension, window=denied.window
+            )
         if self.exceeds_minute_limit(estimate_tokens, headers):
             return RefusalVerdict(
                 RefusalClass.REQUEST_TOO_LARGE,
@@ -143,6 +161,7 @@ class ProviderRefusalClassifier:
             wait = headers.retry_after_seconds
         if wait is None:
             return RefusalVerdict(RefusalClass.QUOTA_SHORT)
+        wait = max(wait, MIN_WAIT_SECONDS)
         suspends = wait > self._max_inline
         return RefusalVerdict(
             RefusalClass.QUOTA_LONG if suspends else RefusalClass.QUOTA_SHORT,
@@ -154,10 +173,9 @@ class ProviderRefusalClassifier:
 
     def _busy(self, retry_after_seconds: float) -> RefusalVerdict:
         """A 503 with ``Retry-After``: the provider is overloaded; the call was not counted."""
+        wait = max(retry_after_seconds, MIN_WAIT_SECONDS)
         return RefusalVerdict(
-            RefusalClass.PROVIDER_BUSY,
-            wait_seconds=retry_after_seconds,
-            suspends=retry_after_seconds > self._max_inline,
+            RefusalClass.PROVIDER_BUSY, wait_seconds=wait, suspends=wait > self._max_inline
         )
 
     @staticmethod
@@ -165,11 +183,11 @@ class ProviderRefusalClassifier:
         headers: RateLimitHeaders, estimate_tokens: int | None
     ) -> RateLimitWindow | None:
         """
-        The budget that refused the call: the exhausted one with the latest reset.
+        The budget that refused the call (see the module header for the rule).
 
-        A token budget whose remainder is below the estimate counts as exhausted (the provider refuses
-        a prompt larger than what is left). When no reported budget looks exhausted, the latest reset
-        among those reported is the safe bound.
+        An exhausted budget binds, the latest reset among several. With none exhausted, the token
+        window binds (a prompt refused for its size), else the request window when it is the only
+        one reported.
         """
         exhausted = [
             window
@@ -181,8 +199,14 @@ class ProviderRefusalClassifier:
                 and window.remaining < estimate_tokens
             )
         ]
-        candidates = exhausted or list(headers.windows)
-        return max(candidates, key=lambda window: window.reset_seconds, default=None)
+        if exhausted:
+            return max(exhausted, key=lambda window: window.reset_seconds)
+        return headers.tokens or headers.requests
 
 
-__all__ = ["DEFAULT_MAX_INLINE_WAIT_SECONDS", "ProviderRefusalClassifier", "RefusalVerdict"]
+__all__ = [
+    "DEFAULT_MAX_INLINE_WAIT_SECONDS",
+    "MIN_WAIT_SECONDS",
+    "ProviderRefusalClassifier",
+    "RefusalVerdict",
+]

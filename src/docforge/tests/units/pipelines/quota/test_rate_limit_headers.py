@@ -107,3 +107,14 @@ def test_the_window_follows_the_reset_delay(reset: float, window: QuotaWindow) -
 def test_exhausted_when_nothing_is_left() -> None:
     assert RateLimitWindow(QuotaDimension.REQUESTS, 10, 0, 5).exhausted
     assert not RateLimitWindow(QuotaDimension.REQUESTS, 10, 1, 5).exhausted
+
+
+def test_more_left_than_the_limit_is_incoherent() -> None:
+    parsed = RateLimitHeaders.parse({**DOCUMENTED, "x-ratelimit-remaining-requests": "999"}, NOW)
+    assert parsed.requests is None
+    assert parsed.tokens is not None
+
+
+def test_a_zero_limit_denies_access() -> None:
+    assert RateLimitWindow(QuotaDimension.TOKENS, 0, 0, 30).denies_access
+    assert not RateLimitWindow(QuotaDimension.TOKENS, 1, 0, 30).denies_access

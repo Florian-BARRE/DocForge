@@ -1,7 +1,8 @@
 # ====== Code Summary ======
 # The QuotaGate seam: the no-op default admits every call and records nothing (today's behaviour), the
 # registry installs and resets the process-wide gate, a custom gate plugs in through the contract, and
-# QuotaAdmission refuses incoherent states (a deferral without a timezone-aware resume instant).
+# QuotaAdmission has three closed outcomes (granted, deferred, too large: never admissible) and
+# refuses the field combinations that do not fit its outcome.
 
 # ====== Standard Library Imports ======
 from datetime import UTC, datetime
@@ -11,6 +12,7 @@ import pytest
 
 # ====== Internal Project Imports ======
 from shared_libs.pipelines.base.quota import (
+    AdmissionOutcome,
     NoOpQuotaGate,
     QuotaAdmission,
     QuotaDimension,
@@ -87,13 +89,52 @@ def test_a_granted_admission_keeps_its_reservation() -> None:
     assert QuotaAdmission.granted(KEY, 5, "r-1").reservation_id == "r-1"
 
 
+def test_a_too_large_call_is_never_admitted_and_names_its_limit() -> None:
+    admission = QuotaAdmission.too_large(KEY, 130_000, 128_000)
+    assert admission.outcome is AdmissionOutcome.TOO_LARGE
+    assert not admission.admitted
+    assert admission.resume_at is None
+    assert admission.reservation_id is None
+    assert admission.limit == 128_000
+    assert admission.dimension is QuotaDimension.TOKENS
+    assert admission.window is QuotaWindow.MINUTE
+
+
+async def test_a_gate_can_answer_too_large() -> None:
+    class _SizeAwareGate(_RecordingGate):
+        async def admit(self, key: QuotaKey, estimate_tokens: int) -> QuotaAdmission:
+            return QuotaAdmission.too_large(key, estimate_tokens, 128_000)
+
+    QuotaGateRegistry.install(_SizeAwareGate())
+    admission = await QuotaGateRegistry.current().admit(KEY, 200_000)
+    assert admission.outcome is AdmissionOutcome.TOO_LARGE
+
+
+def test_granted_and_deferred_have_their_outcome() -> None:
+    assert QuotaAdmission.granted(KEY, 1).outcome is AdmissionOutcome.GRANTED
+    deferred = QuotaAdmission.deferred(KEY, 1, RESUME)
+    assert deferred.outcome is AdmissionOutcome.DEFERRED
+    assert not deferred.admitted
+
+
+_GRANTED = AdmissionOutcome.GRANTED
+_DEFERRED = AdmissionOutcome.DEFERRED
+_TOO_LARGE = AdmissionOutcome.TOO_LARGE
+
+
 @pytest.mark.parametrize(
     "kwargs",
     [
-        {"admitted": False},
-        {"admitted": False, "resume_at": datetime(2026, 12, 3)},
-        {"admitted": True, "resume_at": RESUME},
-        {"admitted": True, "estimate_tokens": -1},
+        {"outcome": _DEFERRED},
+        {"outcome": _DEFERRED, "resume_at": datetime(2026, 12, 3)},
+        {"outcome": _DEFERRED, "resume_at": RESUME, "reservation_id": "r-1"},
+        {"outcome": _GRANTED, "resume_at": RESUME},
+        {"outcome": _GRANTED, "estimate_tokens": -1},
+        {"outcome": _GRANTED, "limit": 10},
+        {"outcome": _TOO_LARGE},
+        {"outcome": _TOO_LARGE, "limit": 1},  # an estimate of 1 does not exceed a limit of 1
+        {"outcome": _TOO_LARGE, "limit": 0, "resume_at": RESUME},
+        {"outcome": _TOO_LARGE, "limit": 0, "reservation_id": "r-1"},
     ],
 )
 def test_incoherent_admissions_are_refused(kwargs: dict[str, object]) -> None:
