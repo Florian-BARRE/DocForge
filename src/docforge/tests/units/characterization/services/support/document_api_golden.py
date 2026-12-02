@@ -47,7 +47,7 @@ set:Document.warning_reason='0 chunks'""",
     "find": """execute:
 SELECT document.collection_id, document.source_hash, document.pdf_blob_hash, document.filename, document.format, document.mime_type, document.file_size, document.page_count, document.language, document.source_kind, document.title, document.simhash, document.status, document.pipeline_version, document.enabled, document.warning_reason, document.chunk_count, document.id, document.created_at, document.updated_at
 FROM document
-WHERE document.collection_id = %(collection_id_1)s::UUID AND document.source_hash = %(source_hash_1)s::VARCHAR AND document.pipeline_version = %(pipeline_version_1)s::VARCHAR""",
+WHERE document.collection_id = %(collection_id_1)s::UUID AND document.source_hash = %(source_hash_1)s AND document.pipeline_version = %(pipeline_version_1)s""",
     "flag_replay_failure[pending-falls-back-to-failed]": """get:Document
 --
 set:Document.status=<DocumentStatus.FAILED: 'failed'>
@@ -103,7 +103,7 @@ WHERE document.collection_id = %(collection_id_1)s::UUID AND document.enabled IS
 SELECT document.id
 FROM document
 WHERE document.collection_id = %(collection_id_1)s::UUID AND document.enabled IS false
-LIMIT %(param_1)s::INTEGER""",
+LIMIT %(param_1)s""",
     "list_enabled_ids": """execute:
 SELECT document.id
 FROM document
@@ -112,12 +112,12 @@ WHERE document.collection_id = %(collection_id_1)s::UUID AND document.enabled IS
 SELECT document.collection_id, document.source_hash, document.pdf_blob_hash, document.filename, document.format, document.mime_type, document.file_size, document.page_count, document.language, document.source_kind, document.title, document.simhash, document.status, document.pipeline_version, document.enabled, document.warning_reason, document.chunk_count, document.id, document.created_at, document.updated_at
 FROM document
 WHERE document.collection_id = %(collection_id_1)s::UUID ORDER BY document.created_at DESC, document.id DESC
-LIMIT ALL OFFSET %(param_1)s::INTEGER""",
+LIMIT ALL OFFSET %(param_1)s""",
     "list_for_collection[status-page]": """execute:
 SELECT document.collection_id, document.source_hash, document.pdf_blob_hash, document.filename, document.format, document.mime_type, document.file_size, document.page_count, document.language, document.source_kind, document.title, document.simhash, document.status, document.pipeline_version, document.enabled, document.warning_reason, document.chunk_count, document.id, document.created_at, document.updated_at
 FROM document
 WHERE document.collection_id = %(collection_id_1)s::UUID AND document.status = %(status_1)s ORDER BY document.created_at DESC, document.id DESC
-LIMIT %(param_1)s::INTEGER OFFSET %(param_2)s::INTEGER""",
+LIMIT %(param_1)s OFFSET %(param_2)s""",
     "mark_processing": """get:Document
 --
 set:Document.status=<DocumentStatus.PROCESSING: 'processing'>""",
@@ -162,6 +162,6 @@ set:Document.pdf_blob_hash='blob1'
 --
 set:Document.simhash='sim1'""",
     "update_metadata": """execute:
-INSERT INTO document_metadata (document_id, field_id, value, origin) VALUES (%(document_id_m0)s::UUID, %(field_id_m0)s::INTEGER, %(value_m0)s::JSONB, %(origin_m0)s) ON CONFLICT (document_id, field_id) DO UPDATE SET value = excluded.value, origin = excluded.origin""",
+INSERT INTO document_metadata (document_id, field_id, value, origin) VALUES (%(document_id_m0)s::UUID, %(field_id_m0)s, %(value_m0)s::JSONB, %(origin_m0)s) ON CONFLICT (document_id, field_id) DO UPDATE SET value = excluded.value, origin = excluded.origin""",
     "update_metadata[empty]": """""",
 }
