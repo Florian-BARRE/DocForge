@@ -57,8 +57,9 @@ src/
     shared/libs/       #   pure graph engine (pipelines/), public IR models, Database façade (services/db)
     app/               #   FastAPI backend (backend.*) + React/Vite frontend (stage-rail studio)
     worker/            #   arq worker: runner (executes the pure pipeline) + IR→DB persistence
-    migrations/        #   Alembic
-    tests/units · tests/live
+    shared/migrations/ #   Alembic
+    tests/             #   units (mocked) · db (real Postgres, -m db) · live · rag_eval
+    PIPELINE.md        #   the living pipeline reference
   docforge_sdk/        # the published, typed Python client (docforge-sdk on PyPI)
   mcp/                 # standalone MCP server — a pure HTTP client of the API (AI bridge)
   bge_server/          # local BGE-M3 embed/rerank host (TEI-compatible)
@@ -332,7 +333,8 @@ The gate covers **every package**:
   smoke tests + Vite build.
 - **Structural ratchets** — mechanical guards that forbid architectural regression; they run in the
   `docforge` pytest suite and the frontend vitest suite. Allowlists record today's accepted exceptions and only shrink
-  (a ceiling, never a floor):
+  (a ceiling, never a floor): lower or drop an entry with the code change that earns it, never add one
+  without a deliberate decision:
   - `src/docforge/tests/units/coherence/test_node_purity_ratchet.py` — pipeline nodes touch no store,
     process env or global config (empty allowlist);
   - `test_layer_ratchet.py` (same folder) and `characterization/pipelines/test_import_graph.py` — the
@@ -349,6 +351,9 @@ The gate covers **every package**:
 - **`sdk-parity`** — an **SDK↔backend OpenAPI coherence gate**: it dumps the backend's current
   OpenAPI (serviceless) and fails red if the `docforge-sdk` models or committed snapshot drift from
   it. SDK/backend drift can never merge — nor publish.
+- **`retrieval-quality.yml`** — manual only (workflow_dispatch, never on a pull request, dispatched by
+  the maintainer): it builds the whole dev-cpu stack on a GitHub runner and runs the retrieval gate,
+  the conversion corpus and an MCP journey against it.
 
 ---
 

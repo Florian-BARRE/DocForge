@@ -32,3 +32,15 @@ Start here. New to DocForge? Read **[Getting started](getting-started.md)** firs
 | [deployment-resources.md](deployment-resources.md) | Per-service CPU/RAM ceilings & resource strategy. |
 | [dependencies.md](dependencies.md) | How dependencies move, and the versions held back on purpose. |
 | [PROD-HARDENING.md](PROD-HARDENING.md) | The exhaustive pre-go-live runbook. |
+
+## Contributing
+
+| Doc | Scope |
+|---|---|
+| [conventions.md](conventions.md) | Code conventions the linters do not enforce, the changes that must travel together, the traps of the local checks. |
+| [decisions.md](decisions.md) | The technical decisions recorded in the repository, newest first. |
+| [../CONTRIBUTING.md](../CONTRIBUTING.md) | Working on a package, the CI gate, the SDK parity steps, the paths only the maintainer merges. |
+| [../AGENTS.md](../AGENTS.md) | The rules for coding agents: the exact checks, what stays the maintainer's, the map of these docs. |
+
+`assets/` holds the logo and wordmark files used by the READMEs. A `docs/archive/` folder, when
+present, is frozen legacy prose: not maintained, and skipped by the path checks.
