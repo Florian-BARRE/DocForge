@@ -1,0 +1,148 @@
+# ============================================================================
+# PREVIEW IMAGES — try an unpublished version on an instance, without releasing it.
+#
+# Manual only (`workflow_dispatch`): the owner picks a branch in Actions → preview-images → "Run
+# workflow". The run checks out the head of that branch, runs the SAME reusable gate as every merge
+# and every release (`gate.yml`), then builds and pushes the CPU and GPU images of app, mcp, worker,
+# bge-server and paddle-server to GHCR under ONE immutable tag family, derived from the commit:
+#
+#   ghcr.io/<owner>/docforge-app:preview-<sha7>
+#   ghcr.io/<owner>/docforge-mcp:preview-<sha7>
+#   ghcr.io/<owner>/docforge-worker:preview-<sha7>-cpu         and  :preview-<sha7>-gpu
+#   ghcr.io/<owner>/docforge-bge-server:preview-<sha7>-cpu     and  :preview-<sha7>-gpu
+#   ghcr.io/<owner>/docforge-paddle-server:preview-<sha7>-cpu  and  :preview-<sha7>-gpu
+#
+# WHAT IT NEVER DOES (and how it is held, see also tests/units/coherence/test_preview_images.py):
+#   - never moves `:latest`, `:latest-cpu` or `:latest-gpu`: there is no retag job, the metadata
+#     action runs with `latest=false`, and the "Assert preview-only tags" step fails the leg before
+#     the push if any computed tag is not exactly `preview-<sha7><suffix>`;
+#   - never publishes the SDK: no PyPI step, no `pypi` environment, no `id-token: write`;
+#   - never creates a git tag nor a GitHub release: the token holds `contents: read` only;
+#   - never runs on its own: no push, pull_request, tag or schedule trigger.
+#
+# The image matrix mirrors the `images` job of release-sdk.yml (same contexts, Dockerfiles and
+# TORCH_VARIANT), restricted to the five images above; the coherence test fails if they drift.
+# Re-running on the same commit rebuilds and overwrites the same preview tags (idempotent).
+# Cleaning old preview tags is manual (GHCR → package → versions).
+# ============================================================================
+
+name: preview-images
+
+on:
+  workflow_dispatch:
+
+# Read-only floor; `packages: write` is granted to the `images` job alone.
+permissions:
+  contents: read
+
+# One preview build per commit at a time; a second dispatch of the same commit waits.
+concurrency:
+  group: preview-images-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  # 1. The exact gate that guards every merge and every release: nothing is built unless it is green.
+  gate:
+    uses: ./.github/workflows/gate.yml
+
+  # 2. Build + push the preview images, each leg independent (a failed leg is re-run alone).
+  images:
+    needs: gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: app,           context: src/docforge, file: src/docforge/app/Dockerfile,    torch: "",  suffix: "" }
+          - { name: mcp,           context: src,          file: src/mcp/Dockerfile,             torch: "",  suffix: "" }
+          - { name: worker,        context: src/docforge, file: src/docforge/worker/Dockerfile, torch: cpu, suffix: "-cpu" }
+          - { name: worker,        context: src/docforge, file: src/docforge/worker/Dockerfile, torch: gpu, suffix: "-gpu" }
+          - { name: bge-server,    context: src,          file: src/bge_server/Dockerfile,      torch: cpu, suffix: "-cpu" }
+          - { name: bge-server,    context: src,          file: src/bge_server/Dockerfile,      torch: gpu, suffix: "-gpu" }
+          - { name: paddle-server, context: src,          file: src/paddle_server/Dockerfile,   torch: cpu, suffix: "-cpu" }
+          - { name: paddle-server, context: src,          file: src/paddle_server/Dockerfile,   torch: gpu, suffix: "-gpu" }
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Derive the preview tag from the commit
+        env:
+          COMMIT_SHA: ${{ github.sha }}
+          SUFFIX: ${{ matrix.suffix }}
+        run: |
+          set -euo pipefail
+          echo "PREVIEW_TAG=preview-${COMMIT_SHA:0:7}${SUFFIX}" >> "$GITHUB_ENV"
+
+      - name: Compute image tags + labels
+        id: meta
+        uses: docker/metadata-action@c299e40c65443455700f0fdfc63efafe5b349051 # v5.10.0
+        with:
+          images: ghcr.io/${{ github.repository_owner }}/docforge-${{ matrix.name }}
+          flavor: |
+            latest=false
+          tags: |
+            type=raw,value=${{ env.PREVIEW_TAG }}
+
+      - name: Assert preview-only tags
+        # Last line of defence before the push: exactly one tag, and it is the preview tag. Any other
+        # tag (a `latest`, a version) fails the leg before anything reaches GHCR.
+        env:
+          TAGS: ${{ steps.meta.outputs.tags }}
+          IMAGE_NAME: ${{ matrix.name }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          set -euo pipefail
+          owner_lc="$(echo "${OWNER}" | tr '[:upper:]' '[:lower:]')"
+          expected="ghcr.io/${owner_lc}/docforge-${IMAGE_NAME}:${PREVIEW_TAG}"
+          mapfile -t tags < <(printf '%s\n' "${TAGS}" | sed '/^$/d')
+          if [ "${#tags[@]}" -ne 1 ] || [ "${tags[0]}" != "${expected}" ]; then
+            echo "::error::Refusing to push: expected exactly ${expected}, got: ${tags[*]}"
+            exit 1
+          fi
+          echo "Will push ${expected}"
+
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Log in to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Free up runner disk (GPU only)
+        # Same reason as release-sdk.yml: the CUDA images overflow a stock runner's free disk.
+        if: matrix.torch == 'gpu'
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android \
+                      /usr/local/share/boost /usr/local/lib/node_modules \
+                      "${AGENT_TOOLSDIRECTORY:-/opt/hostedtoolcache}"
+          sudo docker image prune --all --force || true
+          df -h /
+
+      - name: Build + push
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.file }}
+          push: true
+          platforms: linux/amd64
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: ${{ matrix.torch && format('TORCH_VARIANT={0}', matrix.torch) || '' }}
+          # Same cache policy as release-sdk.yml: GHA layer cache for the CPU legs only (the GPU
+          # layers exceed the repo's cache quota), one scope per image and variant.
+          cache-from: ${{ matrix.torch != 'gpu' && format('type=gha,scope={0}{1}', matrix.name, matrix.suffix) || '' }}
+          cache-to: ${{ matrix.torch != 'gpu' && format('type=gha,mode=max,scope={0}{1}', matrix.name, matrix.suffix) || '' }}
+
+      - name: Report the pushed image
+        env:
+          TAGS: ${{ steps.meta.outputs.tags }}
+        run: echo "- \`${TAGS}\`" >> "$GITHUB_STEP_SUMMARY"

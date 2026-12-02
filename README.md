@@ -167,6 +167,7 @@ src/
                        #   enable_mkldnn=False (handled), needs a generous memory limit
 services/              # per-service .env (gitignored) + .env.example templates
 .github/workflows/     # gated CI (gate.yml) + unified release (release-sdk.yml: PyPI + GHCR images)
+                       #   + manual preview images (preview-images.yml: GHCR `preview-<sha7>` only)
 ```
 
 Ports (dev): API `10040` · postgres `10041` · redis `10042` · qdrant `10043` · seaweedfs `10044` ·

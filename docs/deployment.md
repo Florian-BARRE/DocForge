@@ -86,6 +86,19 @@ prod compose**, so front it with TLS on an untrusted network and set its stdio-o
 `DOCFORGE_API_TOKEN` fallback to a non-root key (or leave it empty) — never a root/admin key. See
 the [MCP guide](mcp.md#access-control) for the full model, transports, ports, and connecting a client.
 
+## Trying an unpublished version (preview images)
+
+To run a commit that is not released yet, the maintainer starts the manual workflow
+`.github/workflows/preview-images.yml` (Actions → **preview-images** → **Run workflow**, pick the
+branch). It runs the same gate as a release, then pushes the app, mcp, worker, bge-server and
+paddle-server images (worker and model servers in `-cpu` and `-gpu`) tagged `preview-<sha7>`, where
+`<sha7>` is the first seven characters of the branch's head commit. It never moves `:latest`, never
+publishes the SDK and never creates a tag or a GitHub release.
+
+Point a separate stack (its own database, bucket and queue, never the production one) at it with
+`DOCFORGE_TAG=preview-<sha7>`. The mineru and dots-ocr sidecars are not part of a preview: leave their
+opt-in profiles (`mineru`, `dots_ocr`) off. Old preview tags are deleted by hand from the GHCR package pages.
+
 ## Upgrades & migrations
 
 Schema changes ship as Alembic migrations. On deploy, run
