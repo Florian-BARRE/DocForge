@@ -20,17 +20,23 @@ from collections.abc import Awaitable, Callable
 from typing import TypeVar
 
 # ====== Third-Party Library Imports ======
-import httpx
+import httpx2
 import openai
 from langchain_openai import ChatOpenAI, OpenAIEmbeddings
 from loggerplusplus import loggerplusplus
 
 _Result = TypeVar("_Result")
 
-# Connect-phase httpx errors: the connection was never established, so NO request byte reached the
-# server. The openai SDK wraps a transport failure as ``APIConnectionError(...) from <httpx error>``;
-# only when that underlying cause is one of these is a replay idempotency-safe (see arun()).
-_CONNECT_ERRORS: tuple[type[Exception], ...] = (httpx.ConnectError, httpx.ConnectTimeout)
+# Connect-phase transport errors: the connection was never established, so NO request byte reached
+# the server. The openai SDK (3.x, on httpx2) wraps a transport failure as
+# ``APIConnectionError(...) from <httpx2 error>``, and LangChain's ChatOpenAI wraps that again as
+# ``OpenAIConnectionError(...) from <the SDK error>``: the transport error sits somewhere down the
+# ``__cause__`` chain, never at a fixed depth. Only when it is one of these is a replay
+# idempotency-safe (see arun()).
+_CONNECT_ERRORS: tuple[type[Exception], ...] = (httpx2.ConnectError, httpx2.ConnectTimeout)
+# How deep the ``__cause__`` chain is walked: the real chain is three links; the bound only guards
+# against a pathological (or cyclic) chain.
+_MAX_CAUSE_DEPTH = 8
 
 # The chat cache key: every bit that shapes a distinct ChatOpenAI client. Two callers differing on any
 # of these must never share a client (different credentials, model, sampling or retry behaviour).
@@ -227,7 +233,7 @@ class LangChainClientPool:
 
         ``factory`` builds/fetches the pooled client (a ForEach item / retry reuses the memoized one);
         ``operation`` invokes it (``ainvoke``, ``async_client.create``…). On a CONNECT-PHASE failure
-        only — an ``openai.APIConnectionError`` whose underlying ``__cause__`` is a connect-phase httpx
+        only — an ``openai.APIConnectionError`` whose ``__cause__`` chain holds a connect-phase httpx2
         error (``ConnectError``/``ConnectTimeout``), i.e. a restarted endpoint leaving the pooled
         client's ``AsyncOpenAI`` holding a dead keep-alive socket — the stale client is evicted and a
         FRESH one built by re-invoking ``factory`` (new httpx pool, DNS re-resolved) and the operation
@@ -255,17 +261,31 @@ class LangChainClientPool:
         except openai.APIConnectionError as error:
             # 2. A read/connect timeout, or a wrapped read/write/protocol error, may have sent bytes —
             #    NOT replay-safe. Only a genuine connect-phase failure (no byte sent) self-heals.
-            if isinstance(error, openai.APITimeoutError) or not isinstance(
-                error.__cause__, _CONNECT_ERRORS
-            ):
+            transport_error = cls.__connect_phase_cause(error)
+            if isinstance(error, openai.APITimeoutError) or transport_error is None:
                 raise
             cls.logger.warning(
-                f"{label} pooled connection is dead ({error.__cause__!r}); evicting and retrying "
+                f"{label} pooled connection is dead ({transport_error!r}); evicting and retrying "
                 f"once on a fresh client"
             )
             await cls.__evict_instance(resource)
             fresh = factory()
             return await operation(fresh)
+
+    @staticmethod
+    def __connect_phase_cause(error: BaseException) -> BaseException | None:
+        """
+        Return the connect-phase transport error down ``error``'s ``__cause__`` chain, or None.
+
+        The chain is walked link by link (bounded by ``_MAX_CAUSE_DEPTH``) because each layer — the
+        openai SDK, then LangChain — re-raises the failure ``from`` the layer below it.
+        """
+        cause = error.__cause__
+        for _ in range(_MAX_CAUSE_DEPTH):
+            if cause is None or isinstance(cause, _CONNECT_ERRORS):
+                return cause
+            cause = cause.__cause__
+        return None
 
     @classmethod
     async def shutdown(cls) -> None:

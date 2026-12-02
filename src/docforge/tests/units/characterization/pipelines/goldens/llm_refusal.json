@@ -3,10 +3,12 @@
   "message": "Connection error.",
   "pauses": [
    0.5,
+   1.0,
+   0.5,
    1.0
   ],
   "raised": "langchain_openai.chat_models.base.OpenAIConnectionError",
-  "sends": 3
+  "sends": 6
  },
  "default.read_timeout": {
   "message": "Request timed out.",
@@ -123,7 +125,7 @@
   "message": "Connection error.",
   "pauses": [],
   "raised": "langchain_openai.chat_models.base.OpenAIConnectionError",
-  "sends": 1
+  "sends": 2
  },
  "max_retries=0.read_timeout": {
   "message": "Request timed out.",
