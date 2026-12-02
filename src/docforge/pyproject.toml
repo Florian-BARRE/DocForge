@@ -151,7 +151,7 @@ source = ["app", "worker", "shared"]
 
 [tool.coverage.report]
 show_missing = true
-# CI floor for `tests/units --cov` (gate.yml "docforge" job). Measured 85.2% on 2026-09-01 (1085
-# tests); set a few points below as a ratchet, not a red gate on day one. Raise this once new
-# coverage lands — never lower it to make a red run green.
-fail_under = 80
+# CI floor for `tests/units --cov` (gate.yml "docforge" job). Measured 89.8% on the CI on 2026-12-02
+# (29789 statements, 3030 missed); set one point below the measure. Raise this once new coverage
+# lands — never lower it to make a red run green.
+fail_under = 88

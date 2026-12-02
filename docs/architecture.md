@@ -150,8 +150,8 @@ A fifth model host is a subclass of `ServerConfig` and `ModelServer`, a `ModelSe
 
 Build and run notes: `bge_server` and `paddle_server` must be synced with `--extra cpu` and run with
 `uv run --no-sync`, otherwise uv re-resolves torch/paddle to the multi-GB CUDA build. The core's own
-checks run from `src/model_server_core` (`uv run --frozen pytest`, `mypy --strict model_server_core`,
-`ruff check .`).
+checks run from `src/model_server_core` (`uv run --frozen pytest`, `mypy`, `ruff check .`), in the
+gate's `sidecar-servers` job.
 
 ---
 

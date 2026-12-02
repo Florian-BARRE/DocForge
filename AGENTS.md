@@ -20,13 +20,14 @@ each project you touched, from that project's directory:
 | `src/mcp` | `uv sync --frozen`; `uv run ruff format --check .`; `uv run ruff check .`; `uv run mypy .`; `uv run pytest -q` |
 | `src/bge_server`, `src/paddle_server` | `uv sync --frozen --extra cpu`; then `uv run --no-sync` with `ruff format --check .`, `ruff check .`, `mypy .`, `pytest -q` |
 | `src/mineru_server`, `src/dots_ocr_server` | `uv sync --frozen`; then `uv run --frozen` with `ruff format --check .`, `ruff check .`, `mypy .`, `pytest -q` |
+| `src/model_server_core` | `uv sync --frozen`; then `uv run --frozen` with `ruff format --check .`, `ruff check .`, `mypy` (its config: package and tests, strict), `pytest -q` |
 | `src/docforge/app/frontend` | `npm ci`; `npm run lint`; `npx tsc --noEmit`; `npm run test`; `npm run build` |
 | SDK parity (`sdk-parity` job) | from `src/docforge`: `uv run python app/scripts/dump_openapi.py > /tmp/current_openapi.json`; then from `src/docforge_sdk`: `uv run python tests/check_schema_drift.py /tmp/current_openapi.json` |
 
 - The `src/docforge` suite reads `services/docforge/.env` at import: without a local one, copy
   `services/docforge/.env.example` there first, as the CI does (placeholder config, nothing is dialed).
-- Not in the gate yet, run by hand: `uv lock --check` in each project whose `pyproject.toml` or
-  `uv.lock` moved, and the same commands as `src/mineru_server` in `src/model_server_core` when you touch it.
+- Every Python project's job also runs `uv lock --check` first: run it too when its `pyproject.toml` or
+  `uv.lock` moved. The `src/docforge` coverage floor is `fail_under` in its `pyproject.toml`.
 - Left to the CI: `db-tests` (`tests/db`, `-m db`, a real Postgres) and `docker-build` (the seven CPU
   images, no push). Manual, never on a pull request: `retrieval-quality.yml` (workflow_dispatch, the
   whole dev-cpu stack on a GitHub runner); only florian dispatches it.

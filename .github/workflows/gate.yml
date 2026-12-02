@@ -46,6 +46,9 @@ jobs:
           # setup-uv v9 turned prune-cache off by default: keep v5's pruned (smaller) cache, which
           # shares the repo's GHA cache quota with the docker-build layer caches.
           prune-cache: true
+      - name: Lock is current (uv lock --check)
+        # Fails when pyproject.toml moved without a relock: --frozen below would install a stale lock.
+        run: uv lock --check
       - name: Sync dependencies (locked)
         run: uv sync --frozen
       - name: Format check (ruff format --check)
@@ -153,6 +156,9 @@ jobs:
         with:
           enable-cache: true
           prune-cache: true
+      - name: Lock is current (uv lock --check)
+        # Fails when pyproject.toml moved without a relock: --frozen below would install a stale lock.
+        run: uv lock --check
       - name: Sync dependencies (locked)
         run: uv sync --frozen
       - name: Format check (ruff format --check)
@@ -182,6 +188,9 @@ jobs:
         with:
           enable-cache: true
           prune-cache: true
+      - name: Lock is current (uv lock --check)
+        # Fails when pyproject.toml moved without a relock: --frozen below would install a stale lock.
+        run: uv lock --check
       - name: Sync dependencies (locked, CPU torch)
         run: uv sync --frozen --extra cpu
       - name: Format check (ruff format --check)
@@ -212,6 +221,9 @@ jobs:
         with:
           enable-cache: true
           prune-cache: true
+      - name: Lock is current (uv lock --check)
+        # Fails when pyproject.toml moved without a relock: --frozen below would install a stale lock.
+        run: uv lock --check
       - name: Sync dependencies (locked, CPU paddlepaddle)
         run: uv sync --frozen --extra cpu
       - name: Format check (ruff format --check)
@@ -224,9 +236,10 @@ jobs:
         run: uv run --no-sync pytest -q
 
   sidecar-servers:
-    # The GPU-only model hosts. Unlike bge/paddle, their engines (mineru, torch, transformers) sit
-    # in GPU extras the pure code never imports, so the BASE sync (no --extra) is enough for format,
-    # lint, mypy and the mocked units. `--frozen` on every `uv run` keeps it from re-resolving the lock.
+    # The GPU-only model hosts and model_server_core, the torch-free library all four model hosts
+    # build on. Unlike bge/paddle, their engines (mineru, torch, transformers) sit in GPU extras the
+    # pure code never imports, so the BASE sync (no --extra) is enough for format, lint, mypy and the
+    # mocked units. `--frozen` on every `uv run` keeps it from re-resolving the lock.
     name: ${{ matrix.name }} — format + lint + mypy + tests
     runs-on: ubuntu-latest
     strategy:
@@ -235,8 +248,14 @@ jobs:
         include:
           - name: mineru_server
             working-directory: src/mineru_server
+            mypy-target: "."
           - name: dots_ocr_server
             working-directory: src/dots_ocr_server
+            mypy-target: "."
+          - name: model_server_core
+            working-directory: src/model_server_core
+            # Empty: its [tool.mypy] names the files (package and tests, strict).
+            mypy-target: ""
     defaults:
       run:
         working-directory: ${{ matrix.working-directory }}
@@ -247,6 +266,9 @@ jobs:
         with:
           enable-cache: true
           prune-cache: true
+      - name: Lock is current (uv lock --check)
+        # Fails when pyproject.toml moved without a relock: --frozen below would install a stale lock.
+        run: uv lock --check
       - name: Sync dependencies (locked, base deps — no GPU extras)
         run: uv sync --frozen
       - name: Format check (ruff format --check)
@@ -254,7 +276,7 @@ jobs:
       - name: Lint (ruff check)
         run: uv run --frozen ruff check .
       - name: Type check (mypy)
-        run: uv run --frozen mypy .
+        run: uv run --frozen mypy ${{ matrix.mypy-target }}
       - name: Unit suite
         run: uv run --frozen pytest -q
 
