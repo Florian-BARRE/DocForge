@@ -33,7 +33,7 @@ def _principal(permissions, alias_targets=None):
     )
 
 
-SCOPED_ADMIN = {"capabilities": ["admin", "read_text"], "collections": [A, "alias:chatmop"]}
+SCOPED_ADMIN = {"capabilities": ["admin", "read_text"], "collections": [A, "alias:handbook"]}
 
 
 def _perm(capabilities, collections):
@@ -93,15 +93,15 @@ def test_scoped_admin_cannot_exceed_its_grant(fastapi_app, requested) -> None:
 
     scope = None if requested is None else _perm(*requested)
     with pytest.raises(HTTPException) as refused:
-        KeyGrantGuard.assert_can_grant(_principal(SCOPED_ADMIN, {"chatmop": A}), scope)
+        KeyGrantGuard.assert_can_grant(_principal(SCOPED_ADMIN, {"handbook": A}), scope)
     assert refused.value.status_code == 403
 
 
 def test_scoped_admin_may_grant_a_subset(fastapi_app) -> None:
     from backend.libs.auth import KeyGrantGuard  # noqa: PLC0415
 
-    caller = _principal(SCOPED_ADMIN, {"chatmop": A})
-    KeyGrantGuard.assert_can_grant(caller, _perm(["read_text"], [A, "alias:chatmop"]))
+    caller = _principal(SCOPED_ADMIN, {"handbook": A})
+    KeyGrantGuard.assert_can_grant(caller, _perm(["read_text"], [A, "alias:handbook"]))
     # A wildcard admin may grant '*' but never a capability it lacks.
     wildcard = _principal({"capabilities": ["admin", "search"], "collections": ["*"]})
     KeyGrantGuard.assert_can_grant(wildcard, _perm(["search"], ["*"]))
@@ -123,7 +123,7 @@ async def test_create_refuses_null_and_star_for_a_scoped_admin(auth_store) -> No
     from backend.routers.auth.models import CreateKeyRequest  # noqa: PLC0415
     from backend.routers.auth.router import create_key  # noqa: PLC0415
 
-    caller = _principal(SCOPED_ADMIN, {"chatmop": A})
+    caller = _principal(SCOPED_ADMIN, {"handbook": A})
     for permissions in (None, {"capabilities": ["read_text"], "collections": ["*"]}):
         with pytest.raises(HTTPException) as refused:
             await create_key(CreateKeyRequest(name="x", permissions=permissions), principal=caller)
@@ -145,7 +145,7 @@ async def test_list_hides_out_of_scope_keys(auth_store, monkeypatch) -> None:
     ]
     monkeypatch.setattr(auth_store, "list_keys", AsyncMock(return_value=keys))
 
-    scoped = await list_keys(principal=_principal(SCOPED_ADMIN, {"chatmop": A}))
+    scoped = await list_keys(principal=_principal(SCOPED_ADMIN, {"handbook": A}))
     assert [k.id for k in scoped] == [str(keys[2].id)]
     assert len(await list_keys(principal=_principal(None))) == 3
 
@@ -156,7 +156,7 @@ async def test_rotate_and_revoke_refuse_out_of_scope_keys(auth_store, monkeypatc
 
     foreign = _stored_key({"capabilities": ["read_text"], "collections": [B]})
     monkeypatch.setattr(auth_store, "get_key", AsyncMock(return_value=foreign))
-    caller = _principal(SCOPED_ADMIN, {"chatmop": A})
+    caller = _principal(SCOPED_ADMIN, {"handbook": A})
 
     with pytest.raises(HTTPException) as rotated:
         await rotate_key(foreign.id, RotateKeyRequest(), principal=caller)

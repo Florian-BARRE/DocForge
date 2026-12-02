@@ -77,7 +77,7 @@ class MetadataValueApi:
             per_value_limit (int): Cap on the number of variants returned for each requested value.
 
         Returns:
-            list[str]: The exact stored variants (e.g. ``AFD-P0153`` and ``afd-P0153``), sorted.
+            list[str]: The exact stored variants (e.g. ``PRJ-0153`` and ``prj-0153``), sorted.
         """
         # 1. One batched query for every requested value, capped per lowercase form by a window.
         sql = text(

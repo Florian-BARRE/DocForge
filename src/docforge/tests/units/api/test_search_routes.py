@@ -903,7 +903,7 @@ def _hydrate_with_title(title_field, value) -> str | None:
 
 def test_read_port_display_title_uses_title_field_when_set(fastapi_app) -> None:
     field = SimpleNamespace(field_name="ref", id=1, scope="document")
-    assert _hydrate_with_title(field, "AFD-P0153") == "AFD-P0153"
+    assert _hydrate_with_title(field, "PRJ-0153") == "PRJ-0153"
     # Configured but unset on the document → the parser title.
     assert _hydrate_with_title(field, None) == "1 GENERALITES"
     # Not configured → the parser title, and no metadata read happens.

@@ -1,7 +1,7 @@
 # ====== Code Summary ======
-# The `collection_alias` table — a stable, human slug ("chatmop") pointing at ONE collection. API keys
+# The `collection_alias` table — a stable, human slug ("handbook") pointing at ONE collection. API keys
 # and app configs name the alias instead of the collection UUID, so a collection can be rebuilt
-# alongside ("chatmop-v2") and switched by re-pointing the alias, with no key or app edit. Distinct
+# alongside ("handbook-v2") and switched by re-pointing the alias, with no key or app edit. Distinct
 # from the Qdrant-layer store aliases (`col_<hex>`) the rebuild_index job swaps — this is a
 # deployment-level NAME for a collection, never a vector-store concept.
 

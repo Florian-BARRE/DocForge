@@ -84,7 +84,7 @@ async def _seed(session: AsyncSession) -> tuple[dict[str, SimpleNamespace], list
     ]
     session.add_all(docs)
     await session.flush()
-    idents = ["AFD-P0153", "afd-P0153", "AFD-P0154", "AFD-P0154"]
+    idents = ["PRJ-0153", "prj-0153", "PRJ-0154", "PRJ-0154"]
     tags = [["Audit", "Law"], ["audit"], ["Finance"], ["Law"]]
     for doc, ident, tag in zip(docs[:4], idents, tags, strict=True):
         session.add(
@@ -114,7 +114,7 @@ async def _seed(session: AsyncSession) -> tuple[dict[str, SimpleNamespace], list
         DocumentMetadata(
             document_id=docs[4].id,
             field_id=fields["other_ident"].id,
-            value="AFD-p0153",
+            value="Prj-0153",
             origin=FieldOrigin.USER,
         )
     )
@@ -142,8 +142,8 @@ async def _seed(session: AsyncSession) -> tuple[dict[str, SimpleNamespace], list
 
 async def test_canonicalize_returns_every_case_variant_scoped_to_the_field(seeded) -> None:
     resolver, data = seeded
-    result = await resolver.canonicalize(data["fields"]["ident"], ["afd-p0153", "nope"])
-    assert result == {"afd-p0153": ["AFD-P0153", "afd-P0153"], "nope": []}
+    result = await resolver.canonicalize(data["fields"]["ident"], ["pRJ-0153", "nope"])
+    assert result == {"pRJ-0153": ["PRJ-0153", "prj-0153"], "nope": []}
 
 
 async def test_canonicalize_caps_variants_per_value_not_per_batch(seeded) -> None:
@@ -173,12 +173,12 @@ async def test_suggest_orders_prefix_then_contains_then_similarity(seeded) -> No
     resolver, data = seeded
     # Containment: both idents contain "p015"; the more frequent / shorter ranks first.
     assert await resolver.suggest(data["fields"]["ident"], "P015", k=2) == [
-        "AFD-P0154",
-        "AFD-P0153",
+        "PRJ-0154",
+        "PRJ-0153",
     ]
     # No containment → difflib similarity over the bounded pool.
-    assert (await resolver.suggest(data["fields"]["ident"], "afd-p0153x", k=5))[0].lower() == (
-        "afd-p0153"
+    assert (await resolver.suggest(data["fields"]["ident"], "prj-0153x", k=5))[0].lower() == (
+        "prj-0153"
     )
     # Prefix beats a mid-string match.
     assert (await resolver.suggest(data["fields"]["tags"], "a", k=1)) == ["Audit"]
@@ -195,4 +195,4 @@ async def test_document_values_batch_read(seeded) -> None:
     resolver, data = seeded
     docs = data["docs"]
     values = await resolver.document_values(data["fields"]["ident"], docs[:2])
-    assert values == {docs[0]: "AFD-P0153", docs[1]: "afd-P0153"}
+    assert values == {docs[0]: "PRJ-0153", docs[1]: "prj-0153"}

@@ -3,7 +3,7 @@
 # the filter map reaches the (pure) search graph. Postgres is the value oracle: each STRING-ish filter
 # value (string / enum / keyword_list — bare, or the operand of eq/in/not/not_in) is resolved to the
 # exact stored variants matching it ignoring case (one batched query per field), so Qdrant's exact
-# `MatchAny` hits "AFD-P0153" for "afd-p0153" and a `not` excludes EVERY case variant. A keyword
+# `MatchAny` hits "PRJ-0153" for "prj-0153" and a `not` excludes EVERY case variant. A keyword
 # `contains`/`prefix` is expanded to the stored values it covers (→ `{"in": [...]}`); more than
 # `MAX_PATTERN_VALUES` is a 422 (never a silent narrowing), none keeps the literal (an honestly empty
 # result) plus a hint. A value matching nothing keeps its literal and yields a "did you mean" hint.
