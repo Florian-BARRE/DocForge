@@ -1,8 +1,15 @@
+# ====== Code Summary ======
+# Import-path bootstrap of the app: `RuntimePathHelpers` puts backend/libs on sys.path and
+# registers shared/libs as the package alias `shared_libs`. Called once by the runtime config
+# (app/config/runtime_config.py) before any internal import resolves.
+
+# ====== Standard Library Imports ======
 import importlib.machinery
 import pathlib
 import sys
 import types
 
+# ====== Third-Party Library Imports ======
 from loggerplusplus import loggerplusplus
 
 

@@ -2,9 +2,11 @@
 # NetworkRetry — the ONE bounded, transient-only retry loop shared by every network-calling node that
 # does NOT own a bespoke resilience skeleton. Modelled on the VLM base's loop (1 initial call +
 # max_retries retries, transient = timeout/transport/429/5xx, backoff = base * (attempt + 1),
-# non-transient re-raised at once), lifted out so llm/ocr/structgen/gotenberg/pp_structure share it
-# instead of each hand-rolling a loop. VLM and embed keep their OWN loops (embed additionally splits
-# the batch), so they are deliberately NOT routed through here. It runs INSIDE a node's run(), reading
+# non-transient re-raised at once), lifted out so the gotenberg converter, the model-sidecar parsers
+# (dots_ocr, mineru, paddleocr_vl, pp_structure) and the mistral/paddle OCR engines share it instead
+# of each hand-rolling a loop. VLM and embed keep their OWN loops (embed additionally splits the
+# batch), and the llm and structgen nodes retry through their LangChain/openai client
+# (``max_retries``), so none of them is routed through here. It runs INSIDE a node's run(), reading
 # the node's config fields — no DB/S3, the pure invariant holds.
 
 # ====== Standard Library Imports ======

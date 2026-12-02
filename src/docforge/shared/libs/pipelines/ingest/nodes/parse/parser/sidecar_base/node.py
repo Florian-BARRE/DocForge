@@ -8,7 +8,9 @@
 # engine subclass declares ONLY its registry KIND/NAME/docs, Config, ENDPOINT, MAPPER and
 # ``_query_params`` (its sub-pipeline toggles, or None). Wire a sidecar parser as an OFF-by-default
 # ScoreBelow escalation head after standard docling, never in the default/light blob: the sidecars
-# are heavy, slow and optional (their model is built lazily sidecar-side).
+# are heavy, slow and optional. dots_ocr, mineru and paddleocr_vl build their model lazily on the
+# first request; pp_structure is built in paddle_server's startup lifespan, and the port stays
+# closed until that load ends.
 
 # ====== Standard Library Imports ======
 from abc import abstractmethod
@@ -53,8 +55,10 @@ class SidecarParserNode(BaseParserNode):
         """Verify the sidecar is reachable and its token accepted, before any spend.
 
         Probes the sidecar's ``/health`` route — any answer (even non-200) proves the host is up; a
-        401/403 surfaces a rejected bearer token. The sidecar's model is built lazily on the first
-        parse request, so /health is up well before the model loads.
+        401/403 surfaces a rejected bearer token. For dots_ocr, mineru and paddleocr_vl the model is
+        built lazily on the first parse request, so /health answers before the model loads. The
+        pp_structure host (paddle_server) builds its pipeline in its startup lifespan and opens its
+        port only after that load: while it runs, this probe fails with a connection error.
         """
         config: SidecarParserConfig = self.config
         await EndpointReachability.check(
