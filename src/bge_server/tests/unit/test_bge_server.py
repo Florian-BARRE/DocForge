@@ -101,6 +101,8 @@ def test_failed_runtime_start_is_reported_and_still_stops_the_runtime_and_unload
         events.append("runtime.stop")
 
     server.runtime.start, server.runtime.stop = failing_start, stop  # type: ignore[method-assign]
+    # A failed build exits the process in production (restart policy); recorded here instead.
+    server.loader.on_failed = lambda: events.append("build_failed")
 
     with TestClient(server.create_app()) as client:
         assert server.loader.wait(5)
@@ -111,7 +113,7 @@ def test_failed_runtime_start_is_reported_and_still_stops_the_runtime_and_unload
     assert health["components"][-1] == {"name": "batching engine and warmup", "state": "failed"}
     assert embed.status_code == 503
     assert "engine could not start" not in embed.text
-    assert events == ["models.load", "runtime.stop", "models.unload"]
+    assert events == ["models.load", "build_failed", "runtime.stop", "models.unload"]
 
 
 def test_invalid_config_aborts_startup_before_any_model_load() -> None:

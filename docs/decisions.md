@@ -9,9 +9,15 @@ decision for the maintainer.
 - **A model server opens its port before its model is built**: the model loads in the background,
   `GET /health` answers at once and details the build (`load`: phase and duration; `components`:
   each part pending, loading, ready, failed or lazy), and the work routes answer 503 + `Retry-After`
-  until it succeeded; a failed build keeps the server up, reported unhealthy, its cause in the logs
-  only. A caller used to see a refused connection for the minutes of a cold start
-  ([architecture.md](architecture.md), `src/model_server_core/README.md`).
+  until it succeeded. A failed build is logged with its cause, then the process exits with code 1,
+  because Docker restarts a container that exits, never one that is only unhealthy. A caller used to
+  see a refused connection for the minutes of a cold start ([architecture.md](architecture.md),
+  `src/model_server_core/README.md`).
+- **The preflight of a node that calls a model server requires a 200 on `/health`**
+  (`EndpointReachability.check_ready`: the pp_structure, dots_ocr, mineru and paddleocr_vl parsers,
+  ocr.paddle, the bge_server embedder and the cross-encoder reranker): their port is open while the
+  model builds, so a 503 ("loading", "unhealthy") fails the job before any spend, as the refused
+  connection did; gotenberg and the hosted providers keep "any answer is reachable".
 - **Retrieval quality is checked on demand, against the whole stack on a GitHub runner**:
   `retrieval-quality.yml` (manual only) stands the dev-cpu stack up with a pinned, checksum-verified
   Compose v5.6.1 and authentication on, then runs the retrieval gate, the conversion corpus and an MCP

@@ -1,7 +1,7 @@
 # ====== Code Summary ======
 # LoadingGate: the ASGI middleware that keeps a server's work routes closed while its model builds in
 # the background. A request to a work route gets a 503 with Retry-After during the build, and a 503
-# without it once the build failed (retrying will not help until the server restarts). GET /health and
+# without it once the build failed (until the process exits, see ProcessExit). GET /health and
 # the OpenAPI pages stay open, so the build can be watched. The body has the shape of the servers'
 # other 503s and never carries the cause of a failure.
 

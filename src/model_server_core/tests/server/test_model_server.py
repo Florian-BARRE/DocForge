@@ -4,6 +4,10 @@
 # build in the background with the port open, shutdown always), the guards wired from the config, the
 # typed 500, gzip and the injectable parts. The loading gate itself: tests/loading.
 
+# ====== Standard Library Imports ======
+import threading
+import time
+
 # ====== Third-Party Library Imports ======
 import pytest
 from fastapi import FastAPI
@@ -13,7 +17,9 @@ from loggerplusplus.testing import capture
 # ====== Internal Project Imports ======
 from model_server_core import (
     DeviceProbe,
+    LoadState,
     ModelServer,
+    ProcessExit,
     ServerErrorHandler,
 )
 from support.fakes.fake_cuda_detector import FakeCudaDetector
@@ -104,18 +110,75 @@ def test_an_invalid_config_aborts_startup_before_the_model_is_built() -> None:
     assert server.events == ["shutdown"]  # shutdown still runs, and unload is a safe no-op
 
 
-def test_a_failing_model_load_keeps_the_server_up_logs_the_cause_and_still_runs_shutdown() -> None:
+def test_a_failing_model_load_logs_the_cause_then_calls_the_failure_handler() -> None:
+    # In production the handler is a ProcessExit (non-zero exit, the restart policy retries); the
+    # trivial server records it instead, so the state it leaves can be checked.
     server = TrivialModelServer(FakeModelService(fail_on_load=True))
 
     with capture(level="ERROR") as logs:
         with TestClient(server.create_app()) as client:
             assert server.loader.wait(5)
+            assert server.events == ["startup", "build_failed"]
             assert client.get("/health").json()["status"] == "unhealthy"
 
     assert "END model build of Trivial model server: FAILED" in logs
     assert "weights.bin" in logs
-    assert server.events == ["startup", "shutdown"]
+    assert server.events == ["startup", "build_failed", "shutdown"]
     assert server.service.calls == ["load", "unload"]
+
+
+def test_the_default_failure_handler_is_a_process_exit() -> None:
+    class Plain(ModelServer[TrivialServerConfig]):
+        title = "plain"
+
+        def model_service(self) -> FakeModelService:
+            return FakeModelService()
+
+        def build_routes(self, app: FastAPI) -> None:
+            pass
+
+    assert isinstance(Plain(TrivialServerConfig).loader.on_failed, ProcessExit)
+
+
+def test_leaving_during_the_build_stops_promptly_and_still_shuts_down() -> None:
+    class Hooked(TrivialModelServer):
+        async def before_shutdown(self) -> None:
+            self.events.append("before_shutdown")
+
+    gate = threading.Event()
+    server = Hooked(FakeModelService(gate=gate))
+    try:
+        started = time.monotonic()
+        with TestClient(server.create_app()) as client:
+            assert client.get("/health").json()["load"]["state"] == "loading"
+        elapsed = time.monotonic() - started
+
+        assert elapsed < 2  # the build blocks for up to 10 s: shutdown did not wait for it
+        assert server.loader.state is LoadState.LOADING
+        assert server.events[-2:] == ["before_shutdown", "shutdown"]
+        assert "unload" in server.service.calls
+    finally:
+        gate.set()  # let the daemon build thread end
+
+
+def test_the_device_is_resolved_before_serving_never_on_a_health_request() -> None:
+    class SlowDetector(FakeCudaDetector):
+        """A detector that takes the time of a torch import."""
+
+        def is_cuda_available(self) -> bool:
+            time.sleep(0.5)
+            return super().is_cuda_available()
+
+    detector = SlowDetector()
+    server = TrivialModelServer(device_probe=DeviceProbe([detector]))
+
+    with TestClient(server.create_app()) as client:
+        assert detector.calls == 1  # probed by the lifespan, before the first request
+        started = time.monotonic()
+        assert client.get("/health").json()["device"] == "cpu"
+        assert time.monotonic() - started < 0.4
+
+    assert detector.calls == 1
 
 
 def test_the_async_hooks_run_after_the_build_and_before_the_unload() -> None:

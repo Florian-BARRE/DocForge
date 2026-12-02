@@ -1,7 +1,8 @@
 # ====== Code Summary ======
 # Behaviour of ModelLoader on its own: the phases (not started, loading, loaded, failed), the build run
 # off the event loop then the async completion on it, a failure logged with its cause and never
-# raised, the duration, a second start refused, and a shutdown that abandons a build still running.
+# raised then handed to `on_failed` (a process exit by default), the duration, a second start
+# refused, and a shutdown that abandons a build still running.
 
 # ====== Standard Library Imports ======
 import asyncio
@@ -13,11 +14,21 @@ import pytest
 from loggerplusplus.testing import capture
 
 # ====== Internal Project Imports ======
-from model_server_core import LoadState, ModelLoader
+from model_server_core import LoadState, ModelLoader, ProcessExit
+
+
+def _loader(failures: list[str] | None = None) -> ModelLoader:
+    """A loader whose failure is recorded in `failures`, never a real process exit."""
+    record = failures if failures is not None else []
+    return ModelLoader("demo", on_failed=lambda: record.append("failed"))
 
 
 async def _nothing() -> None:
     """An async completion that does nothing."""
+
+
+def test_the_default_failure_handler_is_a_process_exit() -> None:
+    assert isinstance(ModelLoader("demo").on_failed, ProcessExit)
 
 
 def _blocked_on(gate: threading.Event) -> Callable[[], None]:
@@ -30,7 +41,7 @@ def _blocked_on(gate: threading.Event) -> Callable[[], None]:
 
 
 def test_a_new_loader_has_not_started() -> None:
-    loader = ModelLoader("demo")
+    loader = _loader()
 
     assert loader.state is LoadState.NOT_STARTED
     assert loader.elapsed_seconds is None
@@ -39,7 +50,7 @@ def test_a_new_loader_has_not_started() -> None:
 
 def test_the_build_runs_off_the_loop_then_the_completion_on_it() -> None:
     events: list[str] = []
-    loader = ModelLoader("demo")
+    loader = _loader()
 
     def build() -> None:
         events.append(f"build on {threading.current_thread().name}")
@@ -61,7 +72,7 @@ def test_the_build_runs_off_the_loop_then_the_completion_on_it() -> None:
 
 def test_the_loop_keeps_serving_while_the_build_blocks() -> None:
     gate = threading.Event()
-    loader = ModelLoader("demo")
+    loader = _loader()
 
     async def scenario() -> LoadState:
         loader.start(_blocked_on(gate), _nothing)
@@ -76,8 +87,9 @@ def test_the_loop_keeps_serving_while_the_build_blocks() -> None:
 
 
 @pytest.mark.parametrize("failing_step", ["build", "completion"])
-def test_a_failure_is_logged_with_its_cause_and_never_raised(failing_step: str) -> None:
-    loader = ModelLoader("demo")
+def test_a_failure_is_logged_with_its_cause_then_handed_to_on_failed(failing_step: str) -> None:
+    failures: list[str] = []
+    loader = _loader(failures)
 
     def build() -> None:
         if failing_step == "build":
@@ -95,12 +107,26 @@ def test_a_failure_is_logged_with_its_cause_and_never_raised(failing_step: str) 
         asyncio.run(scenario())
 
     assert loader.state is LoadState.FAILED
+    assert failures == ["failed"]
     assert "END model build of demo: FAILED" in logs
     assert "internal-mirror" in logs
 
 
+def test_a_successful_build_never_calls_on_failed() -> None:
+    failures: list[str] = []
+    loader = _loader(failures)
+
+    async def scenario() -> None:
+        loader.start(lambda: None, _nothing)
+        await asyncio.to_thread(loader.wait, 5)
+
+    asyncio.run(scenario())
+
+    assert (loader.state, failures) == (LoadState.LOADED, [])
+
+
 def test_a_second_start_is_refused() -> None:
-    loader = ModelLoader("demo")
+    loader = _loader()
 
     async def scenario() -> None:
         loader.start(lambda: None, _nothing)
@@ -113,7 +139,7 @@ def test_a_second_start_is_refused() -> None:
 
 def test_stop_abandons_a_build_still_running_without_waiting_for_it() -> None:
     gate = threading.Event()
-    loader = ModelLoader("demo")
+    loader = _loader()
 
     async def scenario() -> None:
         loader.start(_blocked_on(gate), _nothing)
@@ -128,7 +154,7 @@ def test_stop_abandons_a_build_still_running_without_waiting_for_it() -> None:
 
 
 def test_stop_is_a_no_op_before_the_start_and_after_the_build() -> None:
-    loader = ModelLoader("demo")
+    loader = _loader()
 
     async def scenario() -> None:
         await loader.stop()

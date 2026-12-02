@@ -48,7 +48,15 @@ from .health import (
 )
 
 # ------------------- Loading ------------------- #
-from .loading import LOAD_FAILED_MESSAGE, LOADING_MESSAGE, LoadingGate, LoadState, ModelLoader
+from .loading import (
+    BUILD_FAILED_EXIT_CODE,
+    LOAD_FAILED_MESSAGE,
+    LOADING_MESSAGE,
+    LoadingGate,
+    LoadState,
+    ModelLoader,
+    ProcessExit,
+)
 
 # ------------------- Server ------------------- #
 from .server import ConfigT, ModelServer, ServerEntrypoint
@@ -58,6 +66,7 @@ from .service import ModelComponent, ModelService
 
 # ------------------- Public API ------------------- #
 __all__ = [
+    "BUILD_FAILED_EXIT_CODE",
     "CORRELATION_ID_HEADER",
     "HEALTH_PATH",
     "INTERNAL_ERROR_MESSAGE",
@@ -95,6 +104,7 @@ __all__ = [
     "ModelServer",
     "ModelService",
     "NvidiaDriverDetector",
+    "ProcessExit",
     "PdfDecoder",
     "RequestBodyGuard",
     "ResolvedCpuBudget",

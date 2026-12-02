@@ -49,10 +49,13 @@ class TrivialModelServer(ModelServer[TrivialServerConfig]):
         blocker: str | None = None,
         **kwargs: Any,
     ) -> None:
+        # A failed build is RECORDED, never a real process exit (it would end the test run).
+        events: list[str] = []
+        kwargs.setdefault("on_build_failed", lambda: events.append("build_failed"))
         super().__init__(TrivialServerConfig, **kwargs)
         self.service = service or FakeModelService()
         self.blocker = blocker
-        self.events: list[str] = []
+        self.events = events
 
     @property
     def title(self) -> str:

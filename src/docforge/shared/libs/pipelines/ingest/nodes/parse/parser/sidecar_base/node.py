@@ -9,8 +9,8 @@
 # ``_query_params`` (its sub-pipeline toggles, or None). Wire a sidecar parser as an OFF-by-default
 # ScoreBelow escalation head after standard docling, never in the default/light blob: the sidecars
 # are heavy, slow and optional. dots_ocr, mineru and paddleocr_vl build their model lazily on the
-# first request; pp_structure is built in paddle_server's startup lifespan, and the port stays
-# closed until that load ends.
+# first request; pp_structure is built by paddle_server at startup, in the background: its port is
+# open meanwhile and /health answers 503 "loading" until the pipeline can serve.
 
 # ====== Standard Library Imports ======
 from abc import abstractmethod
@@ -52,21 +52,20 @@ class SidecarParserNode(BaseParserNode):
         ...
 
     async def preflight(self) -> None:
-        """Verify the sidecar is reachable and its token accepted, before any spend.
+        """Verify the sidecar can serve and its token is accepted, before any spend.
 
-        Probes the sidecar's ``/health`` route — any answer (even non-200) proves the host is up; a
-        401/403 surfaces a rejected bearer token. For dots_ocr, mineru and paddleocr_vl the model is
-        built lazily on the first parse request, so /health answers before the model loads. The
-        pp_structure host (paddle_server) builds its pipeline in its startup lifespan and opens its
-        port only after that load: while it runs, this probe fails with a connection error.
+        Probes the sidecar's ``/health`` route and requires a 200; a 401/403 surfaces a rejected bearer
+        token. The model servers open their port before their model is built: while paddle_server
+        builds pp_structure (or after a failed build) /health answers 503, which fails here as "not
+        ready" instead of letting the job spend its earlier stages. dots_ocr, mineru and paddleocr_vl
+        build their model lazily on the first parse request, so their /health is 200 before it.
         """
         config: SidecarParserConfig = self.config
-        await EndpointReachability.check(
+        await EndpointReachability.check_ready(
             node_kind=self.KIND,
             base_url=config.base_url,
             api_key=config.api_key,
             timeout_seconds=config.preflight_timeout_seconds,
-            path="/health",
         )
 
     async def _parse(self, source: IntakeResult) -> DocumentIR:

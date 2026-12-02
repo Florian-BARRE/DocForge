@@ -11,7 +11,7 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from typing import ClassVar, Generic, TypeVar
 
@@ -49,8 +49,9 @@ class ModelServer(ABC, LoggerClass, Generic[ConfigT]):
 
     Startup validates the config (an invalid one aborts at once), then hands `startup()` (the model
     build) to a `ModelLoader` and lets uvicorn open the port: GET /health reports the build as it goes
-    and the work routes answer 503 + Retry-After until it succeeded. A failed build keeps the server
-    up, reported "unhealthy" on GET /health with its cause in the logs.
+    and the work routes answer 503 + Retry-After until it succeeded. A failed build is logged with
+    its cause, then the process exits with a non-zero code (`on_build_failed`) so the container's
+    restart policy retries it.
 
     Args:
         config (type[ConfigT]): The injected configuration (read once, never re-read here).
@@ -59,6 +60,8 @@ class ModelServer(ABC, LoggerClass, Generic[ConfigT]):
         error_handler (ServerErrorHandler | None): Exception-to-answer mapping; the default typed
             500 + correlation id handler by default.
         input_validator (InputValidator | None): Body decoders; image + PDF by default.
+        on_build_failed (Callable[[], None] | None): What follows a failed model build; a
+            `ProcessExit` (non-zero exit) by default. Tests inject a recorder.
 
     Raises:
         ValueError: If `config.MAX_BODY_BYTES` is not positive.
@@ -82,6 +85,7 @@ class ModelServer(ABC, LoggerClass, Generic[ConfigT]):
         device_probe: DeviceProbe | None = None,
         error_handler: ServerErrorHandler | None = None,
         input_validator: InputValidator | None = None,
+        on_build_failed: Callable[[], None] | None = None,
     ) -> None:
         LoggerClass.__init__(self)
         self.config = config
@@ -89,7 +93,7 @@ class ModelServer(ABC, LoggerClass, Generic[ConfigT]):
         self.error_handler = error_handler or ServerErrorHandler()
         self.body_guard = RequestBodyGuard(max_bytes=config.MAX_BODY_BYTES)
         self.input_validator = input_validator or InputValidator.from_config(config)
-        self.loader = ModelLoader(self.title)
+        self.loader = ModelLoader(self.title, on_failed=on_build_failed)
 
     # =======================
     #   Abstract contract
@@ -205,17 +209,22 @@ class ModelServer(ABC, LoggerClass, Generic[ConfigT]):
         try:
             # 1. Log the configuration (secrets are masked by configplusplus), then validate it
             #    fail-fast BEFORE the slow model build: invalid config must abort startup at once.
-            self.logger.info(f"START {self.title} (step 1/2: configuration)\n{self.config}")
+            self.logger.info(f"START {self.title} (step 1/3: configuration)\n{self.config}")
             self.config.validate()
 
-            # 2. The model build, in the background: the port opens now, GET /health reports the
+            # 2. Resolve the device now, before the port opens: a detector may import torch or
+            #    paddle (seconds), which on the first GET /health would block the event loop, and so
+            #    every request, while the build thread imports the same stack.
+            self.logger.info(f"{self.title} (step 2/3: device {self.current_device()})")
+
+            # 3. The model build, in the background: the port opens now, GET /health reports the
             #    build and the loading gate keeps the work routes closed until it succeeded.
-            self.logger.info(f"{self.title} (step 2/2: model build in the background)")
+            self.logger.info(f"{self.title} (step 3/3: model build in the background)")
             self.loader.start(self.startup, self.after_load)
             self.logger.info(f"END startup of {self.title}: serving, model loading")
             yield
         finally:
-            # 3. Abandon a build still running, stop the async machinery, then unload.
+            # 4. Abandon a build still running, stop the async machinery, then unload.
             self.logger.info(f"Shutting down {self.title}...")
             try:
                 await self.loader.stop()

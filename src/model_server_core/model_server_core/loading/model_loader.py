@@ -2,8 +2,9 @@
 # ModelLoader: runs a server's blocking model build on a daemon thread, then its async completion hook
 # on the event loop, so uvicorn opens its port at once and GET /health answers during the whole build
 # (a model that takes minutes to download no longer makes callers see a refused connection). It keeps
-# the phase (loading, loaded, failed) and the build's duration for GET /health and the loading gate;
-# the cause of a failure goes to the logs only.
+# the phase (loading, loaded, failed) and the build's duration for GET /health and the loading gate.
+# A failed build is logged with its cause (the logs only), then handed to `on_failed`, by default a
+# process exit with a non-zero code so the container's restart policy retries the build.
 
 # ====== Standard Library Imports ======
 from __future__ import annotations
@@ -20,6 +21,7 @@ from loggerplusplus import LoggerClass
 
 # ====== Local Project Imports ======
 from .load_state import LoadState
+from .process_exit import ProcessExit
 
 
 class ModelLoader(LoggerClass):
@@ -31,7 +33,12 @@ class ModelLoader(LoggerClass):
 
     Args:
         name (str): Name used in the logs (the server's title).
+        on_failed (Callable[[], None] | None): Called once a build failed and was logged; a
+            `ProcessExit` by default. Public so a test can replace it before the lifespan runs.
     """
+
+    # Public attributes
+    on_failed: Callable[[], None]
 
     # Private attributes
     _name: str
@@ -41,8 +48,9 @@ class ModelLoader(LoggerClass):
     _task: asyncio.Task[None] | None
     _settled: threading.Event
 
-    def __init__(self, name: str) -> None:
+    def __init__(self, name: str, on_failed: Callable[[], None] | None = None) -> None:
         LoggerClass.__init__(self)
+        self.on_failed = on_failed or ProcessExit()
         self._name = name
         self._state = LoadState.NOT_STARTED
         self._started_at = None
@@ -99,7 +107,7 @@ class ModelLoader(LoggerClass):
     async def _run(
         self, build: Callable[[], None], on_built: Callable[[], Awaitable[None]]
     ) -> None:
-        """Build, then complete; record the outcome. A failure is logged, never raised."""
+        """Build, then complete; record the outcome. A failure is logged, then `on_failed`."""
         try:
             # 1. The blocking build (download + weights), off the event loop.
             await self._build_off_the_loop(build)
@@ -110,23 +118,26 @@ class ModelLoader(LoggerClass):
             self.logger.info(f"Model build of {self._name} abandoned (the server is stopping)")
             raise
         except Exception as exc:
-            self._settle(LoadState.FAILED)
+            self._record(LoadState.FAILED)
             trace = "".join(traceback.format_exception(exc))
             self.logger.error(
-                f"END model build of {self._name}: FAILED after {self.elapsed_seconds}s "
-                f"(the server stays up and reports it on GET /health)\n{trace}"
+                f"END model build of {self._name}: FAILED after {self.elapsed_seconds}s\n{trace}"
             )
+            # The waiters are released only once `on_failed` ran (a process exit, or a test's
+            # recorder that must be visible by the time `wait` returns).
+            self.on_failed()
+            self._settled.set()
         else:
-            self._settle(LoadState.LOADED)
+            self._record(LoadState.LOADED)
             self.logger.info(
                 f"END model build of {self._name}: loaded in {self.elapsed_seconds}s, ready"
             )
+            self._settled.set()
 
-    def _settle(self, state: LoadState) -> None:
-        """Record a final phase and its time, and release the waiters."""
+    def _record(self, state: LoadState) -> None:
+        """Record a final phase and its time."""
         self._finished_at = time.monotonic()
         self._state = state
-        self._settled.set()
 
     # =======================
     #   Public Methods

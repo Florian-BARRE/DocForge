@@ -121,6 +121,9 @@ def test_a_failed_pipeline_build_is_reported_and_still_unloads_every_pipeline() 
 
     ppstructure, paddleocr, paddleocr_vl = FakePipeline(False), _Boom(False), FakePipeline(False)
     server = build_server(ppstructure, paddleocr, paddleocr_vl)
+    failures: list[str] = []
+    # A failed build exits the process in production (restart policy); recorded here instead.
+    server.loader.on_failed = lambda: failures.append("build_failed")
 
     with TestClient(server.create_app()) as client:
         assert server.loader.wait(5)
@@ -136,6 +139,7 @@ def test_a_failed_pipeline_build_is_reported_and_still_unloads_every_pipeline() 
     ]
     assert parse.status_code == 503
     assert "model download failed" not in health.text + parse.text
+    assert failures == ["build_failed"]
 
     assert ppstructure.calls == ["load", "unload"]
     assert paddleocr.calls == ["unload"]
