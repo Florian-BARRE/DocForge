@@ -17,8 +17,15 @@ REGENERATE_ENV = "CHARACTERIZATION_REGENERATE"
 class GoldenFile:
     """A named-snapshot JSON file next to the tests (``goldens/<name>.json``)."""
 
-    def __init__(self, name: str) -> None:
-        self._path = pathlib.Path(__file__).resolve().parent.parent / "goldens" / name
+    def __init__(self, name: str, directory: pathlib.Path | None = None) -> None:
+        """
+        Args:
+            name (str): The golden's file name.
+            directory (pathlib.Path | None): The folder holding it; None = this package's
+                ``goldens/`` (the pipelines characterization suite).
+        """
+        folder = directory or pathlib.Path(__file__).resolve().parent.parent / "goldens"
+        self._path = folder / name
 
     @staticmethod
     def normalise(value: Any) -> Any:
@@ -29,14 +36,17 @@ class GoldenFile:
         """Assert ``actual`` equals the snapshot stored under ``key`` (or rewrite it when regenerating)."""
         actual = self.normalise(actual)
         if os.environ.get(REGENERATE_ENV) == "1":
-            snapshots = json.loads(self._path.read_text()) if self._path.exists() else {}
+            snapshots = (
+                json.loads(self._path.read_text(encoding="utf-8")) if self._path.exists() else {}
+            )
             snapshots[key] = actual
             self._path.parent.mkdir(parents=True, exist_ok=True)
             self._path.write_text(
-                json.dumps(snapshots, indent=1, sort_keys=True, ensure_ascii=False) + "\n"
+                json.dumps(snapshots, indent=1, sort_keys=True, ensure_ascii=False) + "\n",
+                encoding="utf-8",
             )
             return
-        snapshots = json.loads(self._path.read_text())
+        snapshots = json.loads(self._path.read_text(encoding="utf-8"))
         assert key in snapshots, f"no snapshot '{key}' in {self._path.name}"
         assert actual == snapshots[key], (
             f"'{key}' drifted from its golden ({self._path.name}). This is a characterization "
