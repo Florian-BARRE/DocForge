@@ -21,6 +21,7 @@ from sqlalchemy.dialects import postgresql
 
 from shared_libs.services.db.facades import JobsFacade
 from shared_libs.services.db.postgresql import apis as facade_module
+from shared_libs.services.db.postgresql.apis import JobApi
 
 
 def _postgres_yielding(session: MagicMock) -> MagicMock:
@@ -137,8 +138,6 @@ async def test_prune_stale_heartbeats_deletes_on_the_db_clock_and_returns_ids() 
             result.scalars.return_value.all.return_value = ["w-dead"]
             return result
 
-    from shared_libs.services.db.postgresql.apis import JobApi  # noqa: PLC0415
-
     removed = await JobApi.prune_stale_heartbeats(_CapturingSession(), older_than_seconds=180)
 
     assert removed == ["w-dead"]
@@ -162,8 +161,6 @@ async def test_delete_heartbeat_targets_the_worker_row() -> None:
         async def execute(self, statement):
             captured["statement"] = statement
             return MagicMock()
-
-    from shared_libs.services.db.postgresql.apis import JobApi  # noqa: PLC0415
 
     await JobApi.delete_heartbeat(_CapturingSession(), worker_id="w1")
 

@@ -17,8 +17,10 @@ from contextlib import asynccontextmanager
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
+import pytest
 from sqlalchemy.exc import IntegrityError
 
+from shared_libs.services.db.facades import ConfigVersionConflictError
 from shared_libs.services.db.facades import collections_facade as cf_module
 from shared_libs.services.db.facades.collections_facade import CollectionsFacade
 
@@ -133,9 +135,6 @@ async def test_without_the_row_lock_the_race_would_collide(monkeypatch) -> None:
 
 async def test_stale_expected_version_conflicts_and_writes_nothing(monkeypatch) -> None:
     """The stage-apply CAS: a write based on an old head version raises instead of overwriting."""
-    import pytest  # noqa: PLC0415
-
-    from shared_libs.services.db.facades import ConfigVersionConflictError  # noqa: PLC0415
 
     store = _FakeConfigStore(initial_max=3)
     _wire(monkeypatch, store, lock=True)

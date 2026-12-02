@@ -10,6 +10,7 @@ import asyncio
 
 from shared_libs.pipelines.build import PipelineBuilder
 from shared_libs.pipelines.search import SearchPipeline
+from shared_libs.pipelines.search.nodes.query.base import QUERY_DEGRADED_FLAG
 from shared_libs.pipelines.search.nodes.query.rewrite.core import QueryRewriteNode
 from shared_libs.pipelines.validation import GraphValidator
 from shared_libs.public_models.search import QuerySpec, SearchTarget
@@ -119,7 +120,6 @@ def test_provider_failure_stamps_a_visible_degrade_flag(monkeypatch) -> None:
     The notice rides downstream (encode folds it into SearchResult.debug) so the fallback is VISIBLE
     to the caller instead of a silent swap to the un-transformed query.
     """
-    from shared_libs.pipelines.search.nodes.query.base import QUERY_DEGRADED_FLAG  # noqa: PLC0415
 
     _install_model(monkeypatch, _FakeModel(exc=TimeoutError()))
     node = QueryRewriteNode(id="rewrite", config=QueryRewriteNode.Config())
@@ -134,7 +134,6 @@ def test_provider_failure_stamps_a_visible_degrade_flag(monkeypatch) -> None:
 
 def test_successful_rewrite_stamps_no_degrade_flag(monkeypatch) -> None:
     """A healthy rewrite leaves flags untouched — the degrade notice appears ONLY on degrade."""
-    from shared_libs.pipelines.search.nodes.query.base import QUERY_DEGRADED_FLAG  # noqa: PLC0415
 
     _install_model(monkeypatch, _FakeModel(_FakeAnswer("better query")))
     node = QueryRewriteNode(id="rewrite", config=QueryRewriteNode.Config())

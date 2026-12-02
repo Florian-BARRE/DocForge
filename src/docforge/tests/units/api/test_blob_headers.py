@@ -9,10 +9,12 @@ from unittest.mock import AsyncMock
 
 import pytest
 
+from backend.context import CONTEXT
+from backend.libs.auth.principal import AuthPrincipal
+from backend.routers.blobs.router import get_blob
+
 
 def _full_principal():
-    from backend.libs.auth.principal import AuthPrincipal  # noqa: PLC0415
-
     return AuthPrincipal(user=SimpleNamespace(is_active=True), key=None, is_full_access=True)
 
 
@@ -22,9 +24,6 @@ async def _one_chunk_stream():
 
 
 async def _get_blob(monkeypatch, *, mime: str):
-    from backend.context import CONTEXT  # noqa: PLC0415
-    from backend.routers.blobs.router import get_blob  # noqa: PLC0415
-
     documents = SimpleNamespace(stream_blob=AsyncMock(return_value=(_one_chunk_stream(), mime)))
     monkeypatch.setattr(CONTEXT, "database", SimpleNamespace(documents=documents))
     return await get_blob(content_hash="deadbeef", principal=_full_principal())

@@ -18,7 +18,7 @@ from collection_transfer.restore import (
     RowDeserializer,
 )
 
-from shared_libs.pipelines.ingest import IngestPipeline
+from shared_libs.pipelines.ingest import BlobNormalizer, IngestPipeline
 from shared_libs.pipelines.search import SearchPipeline
 
 from .conftest import (
@@ -107,7 +107,6 @@ def test_import_validation_accepts_a_stamped_stored_pipeline() -> None:
     """Regression: an export carries the STORED pipeline, which is version-stamped
     (``_engine_version``). Validation must heal it like every other read — the pure builder forbids
     the stamp, so a fresh export used to fail to import."""
-    from shared_libs.pipelines.ingest import BlobNormalizer  # noqa: PLC0415
 
     stamped = BlobNormalizer.stamp(IngestPipeline.default_blob().model_dump(mode="json"))
     assert BlobNormalizer.STAMP_KEY in stamped

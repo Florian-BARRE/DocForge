@@ -3,10 +3,18 @@ EITHER hook must NOT fail an already-persisted ingestion (mark_done, never mark_
 re-raise), and neither hook runs when the translated run produced no points. Database/S3/runner
 are fully mocked through the module's own `CONTEXT` name (see conftest.py for why)."""
 
+import asyncio
+import sys
 import uuid
 from contextlib import asynccontextmanager
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
+
+import pytest
+
+from shared_libs.pipelines.base import ErrorInfo, NodeExecutionRecord, NodeStatus
+from shared_libs.pipelines.engine import ProgressEvent, ProgressPhase, TraceLevel
+from shared_libs.services.db.postgresql.tables import JobStatus
 
 
 def _fake_database() -> SimpleNamespace:
@@ -195,7 +203,6 @@ async def test_run_with_chunks_saves_without_a_warning(jobs_core, monkeypatch) -
 async def test_upstream_run_failure_stays_failed_never_a_warning(jobs_core, monkeypatch) -> None:
     """A real upstream node failure (the runner raises) keeps the FAILED path: both truths marked
     FAILED, the job re-raised for arq, and NO document was ever saved (no DONE-with-warning)."""
-    import pytest  # noqa: PLC0415
 
     database = _fake_database()
     document_id, context = _wire(jobs_core, monkeypatch, database, points=[MagicMock()])
@@ -217,14 +224,7 @@ async def test_run_failure_persists_the_partial_execution_tree_then_marks_failed
     worker persists that tree (the failed node's row present with status=error, plus its group
     ancestor) BEFORE marking both truths FAILED — so a FAILED job's trace shows the same nested tree a
     success gets, not just the live root rows. Mirrors the success path's persist_execution_tree call."""
-    import pytest  # noqa: PLC0415
     from runner import PipelineRunError  # noqa: PLC0415
-
-    from shared_libs.pipelines.base import (  # noqa: PLC0415
-        ErrorInfo,
-        NodeExecutionRecord,
-        NodeStatus,
-    )
 
     database = _fake_database()
     document_id, context = _wire(jobs_core, monkeypatch, database, points=[MagicMock()])
@@ -264,10 +264,7 @@ async def test_run_failure_persist_error_never_masks_the_real_job_failure(
 ) -> None:
     """The partial-tree persist is best-effort: a persist hiccup is logged and swallowed, and the
     ORIGINAL run failure still re-raises (so arq accounts the attempt) with both truths marked FAILED."""
-    import pytest  # noqa: PLC0415
     from runner import PipelineRunError  # noqa: PLC0415
-
-    from shared_libs.pipelines.base import NodeExecutionRecord, NodeStatus  # noqa: PLC0415
 
     database = _fake_database()
     database.jobs.persist_execution_tree = AsyncMock(side_effect=RuntimeError("persist boom"))
@@ -294,7 +291,6 @@ async def test_run_failure_without_a_partial_record_skips_the_tree_persist(
     """Legacy / None-safe: a failure carrying NO partial record (a pre-run error like an invalid
     graph/preflight, or a non-runner exception) skips the tree persist cleanly — the live root rows
     stand exactly as today, and both truths are still marked FAILED."""
-    import pytest  # noqa: PLC0415
 
     database = _fake_database()
     document_id, context = _wire(jobs_core, monkeypatch, database, points=[MagicMock()])
@@ -356,7 +352,6 @@ async def test_run_job_timeout_above_the_hard_ceiling_fails_fast_before_any_spen
     """A per-collection job timeout above WORKER_JOB_TIMEOUT_MAX_SECONDS is a config error surfaced by
     name — the job fails BEFORE the pipeline runs (never silently truncated by arq's outer cap).
     It re-raises through the generic handler (arq accounts the attempt) after marking both truths."""
-    import pytest  # noqa: PLC0415
 
     database = _fake_database()
     document_id, context = _wire(
@@ -379,7 +374,6 @@ def test_resolve_run_job_timeout_prefers_collection_then_default_then_rejects_ov
 ) -> None:
     """The pure job timeout resolver: collection override wins, else the default; above the hard
     ceiling it raises a named ValueError (never returns a truncated value)."""
-    import pytest  # noqa: PLC0415
     from jobs.ingest import RunLimits  # noqa: PLC0415
 
     resolve = RunLimits.resolve_job_timeout
@@ -397,8 +391,6 @@ def test_resolve_trace_level_clamps_the_collection_request_to_the_operator_ceili
     ordering — a full request under a shape ceiling is clamped down, never let through."""
     from jobs.ingest import RunLimits  # noqa: PLC0415
 
-    from shared_libs.pipelines.engine import TraceLevel  # noqa: PLC0415
-
     resolve = RunLimits.resolve_trace_level
     assert resolve("full", "shape") == TraceLevel.SHAPE  # collection wants full, ceiling forbids
     assert resolve("shape", "full") == TraceLevel.SHAPE  # collection asks for less than the ceiling
@@ -411,8 +403,6 @@ def test_resolve_trace_level_defaults_unrecognised_values_to_shape(jobs_core) ->
     silently unlocking FULL)."""
     from jobs.ingest import RunLimits  # noqa: PLC0415
 
-    from shared_libs.pipelines.engine import TraceLevel  # noqa: PLC0415
-
     resolve = RunLimits.resolve_trace_level
     assert resolve(None, "full") == TraceLevel.SHAPE
     assert resolve("bogus", "full") == TraceLevel.SHAPE
@@ -422,7 +412,6 @@ def test_resolve_trace_level_defaults_unrecognised_values_to_shape(jobs_core) ->
 async def test_dequeue_skip_guard_bails_on_a_cancelled_job(jobs_core, monkeypatch) -> None:
     """A job cancelled while queued is already CANCELLED in the DB: the worker bails at dequeue —
     it never claims the job (mark_running) nor runs the pipeline, so the terminal state stands."""
-    from shared_libs.services.db.postgresql.tables import JobStatus  # noqa: PLC0415
 
     database = _fake_database()
     document_id, context = _wire(jobs_core, monkeypatch, database, points=[MagicMock()])
@@ -441,7 +430,6 @@ async def test_dequeue_skip_guard_bails_on_a_reaped_failed_job(jobs_core, monkey
     the dequeue guard now skips EVERY terminal status, not just CANCELLED. Without this the fresh
     attempt would claim the job, the reaper's leftover cancel_requested=True would spuriously cancel
     it, and its document write could clobber a newer job's terminal state."""
-    from shared_libs.services.db.postgresql.tables import JobStatus  # noqa: PLC0415
 
     database = _fake_database()
     document_id, context = _wire(jobs_core, monkeypatch, database, points=[MagicMock()])
@@ -461,9 +449,6 @@ async def test_hard_cancel_writes_both_terminal_rows(jobs_core, monkeypatch) -> 
     """A hard cancel (asyncio.CancelledError from arq job_timeout / SIGTERM / hot-reload) marks BOTH
     truths FAILED (job terminal, document re-ingestable) and re-raises so asyncio finishes the
     teardown — the baseline the second-cancel test below hardens."""
-    import asyncio  # noqa: PLC0415
-
-    import pytest  # noqa: PLC0415
 
     database = _fake_database()
     document_id, context = _wire(jobs_core, monkeypatch, database, points=[MagicMock()])
@@ -486,9 +471,6 @@ async def test_second_cancel_racing_the_terminal_write_still_reaches_terminal(
     write is blocked so a second cancel lands mid-shield; the shielded write is driven to completion
     (both truths committed) and the cancellation is only then propagated. Without the fix the second
     cancel abandoned the shield await, leaving the JOB row non-terminal (a stalled orphan)."""
-    import asyncio  # noqa: PLC0415
-
-    import pytest  # noqa: PLC0415
 
     database = _fake_database()
     document_id, context = _wire(jobs_core, monkeypatch, database, points=[MagicMock()])
@@ -527,9 +509,6 @@ async def test_cooperative_cancel_at_boundary_terminates_without_failing(
     """A cancellation requested mid-run is honoured at the next stage boundary: the guard raises
     JobCancelledError, and the task marks the job CANCELLED (force_terminate) WITHOUT failing it,
     completing normally (no re-raise → arq does not retry)."""
-    import sys  # noqa: PLC0415
-
-    from shared_libs.pipelines.engine import ProgressEvent, ProgressPhase  # noqa: PLC0415
 
     database = _fake_database()
     database.jobs.is_cancel_requested = AsyncMock(return_value=True)
@@ -563,8 +542,6 @@ async def test_cooperative_cancel_at_boundary_terminates_without_failing(
 
 
 def _replay_job(stage: str = "chunk") -> SimpleNamespace:
-    from shared_libs.services.db.postgresql.tables import JobStatus  # noqa: PLC0415
-
     return SimpleNamespace(status=JobStatus.PENDING, replay_from=stage)
 
 
@@ -573,7 +550,6 @@ async def test_replay_failure_fails_the_job_but_keeps_the_document_status(
 ) -> None:
     """M-1: a failed replay commits nothing, so the document's previous chunks/points are still
     served — the JOB goes FAILED, the DOCUMENT keeps its status and only gets a warning."""
-    import pytest  # noqa: PLC0415
 
     database = _fake_database()
     database.ingestion.mark_replay_failed = AsyncMock()
@@ -614,7 +590,6 @@ async def test_replay_never_downloads_the_original_bytes(jobs_core, monkeypatch)
 
 async def test_full_run_failure_still_marks_the_document_failed(jobs_core, monkeypatch) -> None:
     """The replay carve-out never leaks into a full run: its failure still flags the document."""
-    import pytest  # noqa: PLC0415
 
     database = _fake_database()
     database.ingestion.mark_replay_failed = AsyncMock()

@@ -3,9 +3,6 @@
 Serviceless: CONTEXT.database (documents + metadata_edit) and CONTEXT.queue are stubbed (pattern
 from test_document_views.py). The tests prove the request/response contract and the ONE behavioural
 decision the router owns: the re-embed job is enqueued IFF a changed field is semantic/lexical.
-
-`from backend...` / `from shared_libs...` imports are deferred behind the fastapi_app fixture so
-module import never runs before the app puts app/ on sys.path and the shared_libs alias is live.
 """
 
 import uuid
@@ -14,12 +11,18 @@ from unittest.mock import AsyncMock
 
 import pytest
 
+from backend.context import CONTEXT
+from shared_libs.services.db.facades import (
+    MetadataEditNotFoundError,
+    MetadataEditResult,
+    MetadataValidationError,
+)
+
 
 # -------------------- fixtures --------------------
 @pytest.fixture
 def edit_result(fastapi_app):
     """The facade result dataclass, imported after the shared_libs alias is live."""
-    from shared_libs.services.db.facades import MetadataEditResult  # noqa: PLC0415
 
     return MetadataEditResult
 
@@ -36,7 +39,6 @@ def _wire(monkeypatch, *, document, result=None, error=None, tracked_job_id=None
     hands its id to the queue, which echoes it back as the returned job id — this mirrors that seam so
     the returned ``job_id`` is the DB row id, never arq's. Returns a namespace of the three handles.
     """
-    from backend.context import CONTEXT  # noqa: PLC0415
 
     update = AsyncMock(side_effect=error) if error is not None else AsyncMock(return_value=result)
     documents = SimpleNamespace(get=AsyncMock(return_value=document))
@@ -215,7 +217,6 @@ def test_clear_only_edit_is_synchronous_no_job(
         "reembed_fields": [],
         "job_id": None,
     }
-    from backend.context import CONTEXT  # noqa: PLC0415
 
     CONTEXT.database.metadata_edit.update_document_metadata.assert_awaited_once_with(
         document.id, {"topic": None}
@@ -297,7 +298,6 @@ def test_unknown_document_is_404(client, fastapi_app, monkeypatch) -> None:
 
 def test_validation_error_is_422(client, fastapi_app, monkeypatch) -> None:
     """A facade MetadataValidationError surfaces as a 422 carrying the per-field messages."""
-    from shared_libs.services.db.facades import MetadataValidationError  # noqa: PLC0415
 
     document = _document()
     _wire(
@@ -316,7 +316,6 @@ def test_validation_error_is_422(client, fastapi_app, monkeypatch) -> None:
 
 def test_not_found_from_facade_is_404(client, fastapi_app, monkeypatch) -> None:
     """A document that vanished in the race window (facade not-found) maps to 404, not 500."""
-    from shared_libs.services.db.facades import MetadataEditNotFoundError  # noqa: PLC0415
 
     document = _document()
     _wire(monkeypatch, document=document, error=MetadataEditNotFoundError(document.id))

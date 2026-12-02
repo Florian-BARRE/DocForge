@@ -10,6 +10,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
+from backend.context import CONTEXT
 from shared_libs.pipelines.blob_secrets import MASK
 from shared_libs.pipelines.ingest import IngestPipeline
 from shared_libs.pipelines.ingest.stages import SetStageConfig, StageCompiler
@@ -30,8 +31,6 @@ def _keyed_pipeline() -> dict:
 
 @pytest.fixture
 def wired(fastapi_app, monkeypatch):
-    from backend.context import CONTEXT  # noqa: PLC0415 — deferred until app/ is on sys.path
-
     row = SimpleNamespace(
         id=uuid.UUID(COLLECTION_ID), pipeline=_keyed_pipeline(), search={}, needs_reindex=False
     )
@@ -219,8 +218,6 @@ def test_merge_null_clears_the_secret(client, wired) -> None:
 
 
 def test_unknown_collection_is_404(client, fastapi_app, monkeypatch) -> None:
-    from backend.context import CONTEXT  # noqa: PLC0415
-
     monkeypatch.setattr(
         CONTEXT.database.collections, "config_head", AsyncMock(return_value=(None, 0))
     )

@@ -7,14 +7,15 @@
 # ====== Standard Library Imports ======
 import re
 
+# ====== Internal Project Imports ======
+from shared_libs.observability import CorrelationContext
+
 _HEX32 = re.compile(r"^[0-9a-f]{32}$")
 
 
 async def test_binds_enqueued_id_for_the_task_duration() -> None:
     """The id passed as a task kwarg is readable off the ContextVar inside the task body."""
     from jobs.correlation import with_correlation  # noqa: PLC0415
-
-    from shared_libs.observability import CorrelationContext  # noqa: PLC0415
 
     seen: dict[str, str | None] = {}
 
@@ -34,8 +35,6 @@ async def test_mints_an_id_when_none_passed() -> None:
     """A cron-triggered job (no correlation_id kwarg) gets a freshly minted id — always correlatable."""
     from jobs.correlation import with_correlation  # noqa: PLC0415
 
-    from shared_libs.observability import CorrelationContext  # noqa: PLC0415
-
     seen: dict[str, str | None] = {}
 
     async def _task(ctx: dict) -> None:
@@ -50,8 +49,6 @@ async def test_binding_is_released_after_the_task() -> None:
     """The ContextVar is restored to unbound after the task returns (no bleed to the next job)."""
     from jobs.correlation import with_correlation  # noqa: PLC0415
 
-    from shared_libs.observability import CorrelationContext  # noqa: PLC0415
-
     async def _task(ctx: dict) -> None:
         return None
 
@@ -63,8 +60,6 @@ async def test_binding_is_released_after_the_task() -> None:
 async def test_binding_is_released_even_on_task_error() -> None:
     """A failing task still releases the binding (finally), so the next job is not polluted."""
     from jobs.correlation import with_correlation  # noqa: PLC0415
-
-    from shared_libs.observability import CorrelationContext  # noqa: PLC0415
 
     async def _task(ctx: dict) -> None:
         raise RuntimeError("boom")

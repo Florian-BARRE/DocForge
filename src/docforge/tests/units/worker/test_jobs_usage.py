@@ -22,6 +22,7 @@ from sqlalchemy.dialects import postgresql
 from shared_libs.pipelines.base import NodeExecutionRecord, NodeStatus, NodeUsage
 from shared_libs.pipelines.engine import ProgressEvent, ProgressPhase
 from shared_libs.pipelines.ingest.estimate import RateTable
+from shared_libs.services.db.postgresql.apis import JobApi
 
 # The canonical default rate table — what the meter prices against absent per-collection overrides.
 _RATES = RateTable.default()
@@ -269,8 +270,6 @@ def _sql(session: _CapturingSession) -> str:
 
 
 async def test_avg_stage_durations_query_shape() -> None:
-    from shared_libs.services.db.postgresql.apis import JobApi  # noqa: PLC0415
-
     session = _CapturingSession()
     await JobApi.avg_stage_durations(session, uuid.uuid4())
 
@@ -284,8 +283,6 @@ async def test_avg_stage_durations_query_shape() -> None:
 
 
 async def test_collection_cost_query_shape_and_unpack() -> None:
-    from shared_libs.services.db.postgresql.apis import JobApi  # noqa: PLC0415
-
     session = _CapturingSession(one_row=(120, 30, Decimal("1.5"), 4))
     result = await JobApi.collection_cost(session, uuid.uuid4())
 

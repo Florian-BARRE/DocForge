@@ -12,6 +12,7 @@ import uuid
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
+from backend.context import CONTEXT
 from shared_libs.services.db.facades import CollectionUpdateResult
 
 FAKE_ID = "22222222-2222-2222-2222-222222222222"
@@ -34,7 +35,6 @@ def _fake_collection() -> SimpleNamespace:
 
 def _mock_ctx(monkeypatch, *, reconcile_return=None, **collections_methods):
     """Wire CONTEXT.database.collections + CONTEXT.queue with the given async mocks."""
-    from backend.context import CONTEXT  # noqa: PLC0415
 
     facade = SimpleNamespace(
         reconcile_store=AsyncMock(return_value=reconcile_return or set()),

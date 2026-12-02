@@ -2,6 +2,7 @@
 parse-memory fallback, endpoint normalisation."""
 
 import asyncio
+import json
 import time
 
 import fakeredis
@@ -260,8 +261,6 @@ async def test_embed_node_goes_through_the_limiter(monkeypatch: pytest.MonkeyPat
     ProviderLimiterRegistry.install(recorder)
 
     def handler(request: httpx.Request) -> httpx.Response:
-        import json  # noqa: PLC0415
-
         inputs = json.loads(request.content)["inputs"]
         if request.url.path == "/embed":
             return httpx.Response(200, json=[[0.1] * 4 for _ in inputs])

@@ -3,18 +3,10 @@ already ran) is trusted and counted as probed; a not-yet-ingested binary documen
 byte size; a text-native format derives tokens straight from byte size. The provenance count that
 drives the accuracy caveat is asserted too. No DB — the sampler folds plain row objects."""
 
-import pathlib
-import sys
 from types import SimpleNamespace
 
-# The ``backend`` package lives under app/ — put it on the path exactly as the api conftest's
-# fastapi_app fixture does, so this pure test module imports it at collection time without booting.
-_APP_DIR = str(pathlib.Path(__file__).resolve().parents[3] / "app")
-if _APP_DIR not in sys.path:
-    sys.path.insert(0, _APP_DIR)
-
-from backend.libs.estimate import DocumentSampler  # noqa: E402
-from shared_libs.pipelines.ingest.estimate import EstimateAssumptions  # noqa: E402
+from backend.libs.estimate import DocumentSampler
+from shared_libs.pipelines.ingest.estimate import EstimateAssumptions
 
 
 def _doc(fmt: str, file_size: int, page_count: int | None) -> SimpleNamespace:

@@ -14,6 +14,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+from sqlalchemy.exc import IntegrityError
 
 from shared_libs.services.db.facades import CollectionUpdateSpec
 from shared_libs.services.db.facades import collections_facade as cf_module
@@ -149,7 +150,6 @@ async def test_rename_unique_race_maps_to_duplicate_name_error(monkeypatch) -> N
     """A rename that loses the uq_collection_name race at commit surfaces as the domain
     DuplicateCollectionNameError (the router turns it into a 409), not a raw IntegrityError → 500 —
     parity with create's own race handling. The transaction still rolls back."""
-    from sqlalchemy.exc import IntegrityError  # noqa: PLC0415
 
     monkeypatch.setattr(cf_module.DatabaseHelpers, "validate_vector_slugs", lambda _fields: None)
     # The contract rename write trips the UNIQUE constraint; is_duplicate_name confirms it's the name.

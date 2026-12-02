@@ -6,20 +6,13 @@ yields the PreviewResponse dict; a not-yet-terminal job yields pending/running w
 unknown/expired id yields not_found; a hard-crashed job (success=False) yields failed with the reason.
 """
 
-import pathlib
-import sys
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
+from arq.jobs import JobStatus
 
-_APP_DIR = str(pathlib.Path(__file__).resolve().parents[3] / "app")
-if _APP_DIR not in sys.path:
-    sys.path.insert(0, _APP_DIR)
-
-from arq.jobs import JobStatus  # noqa: E402
-
-from backend.utils import queue as queue_mod  # noqa: E402
+from backend.utils import queue as queue_mod
 
 
 def _client_with_fake_job(monkeypatch, status, info):

@@ -9,13 +9,13 @@ them on the wire. These tests pin:
   3. the end-to-end HTTP surface: neither the list nor the detail response leaks a raw key, and a
      read→PATCH round-trip of the masked blob keeps the real stored key.
 
-`fastapi_app` puts app/ on sys.path so the `backend` imports resolve; CONTEXT.database is mocked, so
-no store is touched.
+CONTEXT.database is mocked, so no store is touched.
 """
 
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
+from backend.context import CONTEXT
 from shared_libs.services.db.facades import CollectionUpdateResult
 
 VLM_KEY = "sk-proj-VLMSECRETLEAK1234"
@@ -105,8 +105,6 @@ def _fake_collection(pipeline: dict, search: dict) -> SimpleNamespace:
 
 
 def _mock_db(monkeypatch, **collections_methods) -> SimpleNamespace:
-    from backend.context import CONTEXT  # noqa: PLC0415
-
     facade = SimpleNamespace(**collections_methods)
     # The list route batches EVERY collection's schema in one query; synthesize it from the provided
     # per-collection get_schema so the masking-under-test path resolves without a store (same fields

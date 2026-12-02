@@ -17,14 +17,19 @@ import pytest
 from fastapi import HTTPException
 from test_collection_aliases import HEADERS, A, B, _alias_store, _live_targets
 
+from backend.context import CONTEXT
+from backend.libs.auth import AuthPrincipal
+from backend.libs.auth.dependency import _KEY_CACHE
+from backend.libs.auth.grant_guard import KeyGrantGuard
+from backend.libs.auth.permissions import KeyPermissions
+from config import RUNTIME_CONFIG
+from shared_libs.services.db.facades import CollectionAliasInUseError
+
 ALIAS_URL = "/api/v1/collection-aliases/handbook"
 
 
 def _scoped(monkeypatch, capabilities: list[str], collections: list[str]) -> None:
     """Auth ON with ONE scoped key (cache bypassed so every request re-authenticates)."""
-    from backend.context import CONTEXT  # noqa: PLC0415
-    from backend.libs.auth.dependency import _KEY_CACHE  # noqa: PLC0415
-    from config import RUNTIME_CONFIG  # noqa: PLC0415
 
     monkeypatch.setattr(RUNTIME_CONFIG, "AUTH_ENABLED", True)
     key = SimpleNamespace(
@@ -57,8 +62,6 @@ def test_scoped_admin_cannot_write_an_alias(client, monkeypatch) -> None:
 
 
 def test_delete_of_an_alias_named_by_live_keys_is_a_409(client, monkeypatch) -> None:
-    from shared_libs.services.db.facades import CollectionAliasInUseError  # noqa: PLC0415
-
     _alias_store(
         monkeypatch, delete=AsyncMock(side_effect=CollectionAliasInUseError("handbook", 2))
     )
@@ -92,10 +95,6 @@ def test_a_key_lacking_the_capability_cannot_probe_alias_existence(client, monke
 
 
 def test_alias_only_caller_cannot_pin_the_alias_target_as_a_uuid(fastapi_app) -> None:
-    from backend.libs.auth import AuthPrincipal  # noqa: PLC0415
-    from backend.libs.auth.grant_guard import KeyGrantGuard  # noqa: PLC0415
-    from backend.libs.auth.permissions import KeyPermissions  # noqa: PLC0415
-
     key = SimpleNamespace(permissions={"capabilities": ["admin"], "collections": ["alias:prod"]})
     caller = AuthPrincipal(user=None, key=key, is_full_access=False, alias_targets={"prod": str(A)})
 

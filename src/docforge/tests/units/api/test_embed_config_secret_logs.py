@@ -11,7 +11,9 @@ import pytest
 from loggerplusplus import loggerplusplus
 
 # ====== Internal Project Imports ======
+from backend.libs.search import QueryEmbedderProbe
 from shared_libs.pipelines.nodes.embed.blob import EmbedBlobResolver, EmbedLayoutError
+from shared_libs.pipelines.reachability import ProbeStatus
 from shared_libs.public_models import VectorLayout
 from shared_libs.services.db.facades.meta_vector_sync_helpers import MetaVectorSyncHelpers
 
@@ -73,9 +75,6 @@ def test_meta_vector_embedder_rebuild_error_carries_no_secret() -> None:
 
 
 async def test_query_embedder_probe_logs_no_secret(fastapi_app, logs: list[str]) -> None:
-    from backend.libs.search import QueryEmbedderProbe  # noqa: PLC0415
-    from shared_libs.pipelines.reachability import ProbeStatus  # noqa: PLC0415
-
     status = await QueryEmbedderProbe().classify(_broken_pipeline())
 
     assert status is ProbeStatus.UNREACHABLE

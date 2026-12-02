@@ -10,6 +10,7 @@ validate work; the read port stays bound PER RUN (the mutable seam the pool must
 import asyncio
 from unittest.mock import patch
 
+from backend.libs.search.runner import SearchRunner
 from shared_libs.pipelines.ingest.estimate import RateTable
 from shared_libs.pipelines.nodes.embed.base import BaseEmbedConfig, BaseEmbedderNode
 from shared_libs.pipelines.registry import NodeRegistry
@@ -80,8 +81,7 @@ def _run_input() -> dict:
 
 
 def _runner():
-    """A fresh SearchRunner (its own empty pool) — deferred import after sys.path wiring."""
-    from backend.libs.search.runner import SearchRunner  # noqa: PLC0415
+    """A fresh SearchRunner (its own empty pool)."""
 
     return SearchRunner()
 

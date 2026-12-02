@@ -9,6 +9,8 @@ from contextlib import asynccontextmanager
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
+from shared_libs.public_models import FieldScope
+from shared_libs.public_models.embed import SparseVector
 from shared_libs.services.db.facades import MetaVectorSyncFacade
 from shared_libs.services.db.facades import meta_vector_sync_facade as mvf_module
 from shared_libs.services.db.qdrant import DeclaredVectors, VectorNames
@@ -258,8 +260,6 @@ async def test_sync_drops_vectors_of_asked_fields_the_document_has_no_value_for(
 
 
 async def test_backfill_passes_the_schema_searchable_document_fields(monkeypatch) -> None:
-    from shared_libs.public_models import FieldScope  # noqa: PLC0415
-
     schema = [
         SimpleNamespace(field_name="a", scope=FieldScope.DOCUMENT, semantic=True, lexical=False),
         SimpleNamespace(field_name="b", scope=FieldScope.DOCUMENT, semantic=False, lexical=False),
@@ -286,7 +286,6 @@ async def test_sync_document_lexical_values_use_the_sparse_provider_and_skip_ter
 ) -> None:
     """Every lexical meta value is encoded by the collection's sparse provider (one batched FIELD
     call); a value the provider maps to no term (stopwords only) gets no vector."""
-    from shared_libs.public_models.embed import SparseVector  # noqa: PLC0415
 
     nom, empty = VectorNames.field_sparse("nom"), VectorNames.field_sparse("vide")
     embedder = MagicMock()
@@ -314,7 +313,6 @@ async def test_sync_document_lexical_values_use_the_sparse_provider_and_skip_ter
 async def test_sync_document_lexical_only_leaves_dense_meta_untouched(monkeypatch) -> None:
     """The import re-encode pass (lexical_only) writes only the sparse meta vectors, through the
     sparse provider; the dense meta vectors (shipped by the bundle) are never re-embedded."""
-    from shared_libs.public_models.embed import SparseVector  # noqa: PLC0415
 
     sparse_name = VectorNames.field_sparse("nom")
     dense_name = VectorNames.field_dense("nom")

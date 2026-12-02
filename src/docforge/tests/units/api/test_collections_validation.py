@@ -163,7 +163,6 @@ def test_patch_collection_unknown_field_type_in_fields_is_422(client) -> None:
 
 
 # ── _validate_fields guards (store-free: called directly, so no name-clash / DB dependency) ──
-# `fastapi_app` registers app/ on sys.path; the `backend` imports are deferred until then.
 
 
 def test_validate_fields_reserved_payload_key_name_is_422(fastapi_app) -> None:

@@ -9,8 +9,7 @@ These tests prove:
     and is SIDE-EFFECT-FREE: pruning stale heartbeats moved to the worker reaper cron, so a poll
     never triggers a fleet-wide DELETE.
 
-Store access is mocked via CONTEXT.database; ``from backend...`` imports are deferred until the
-``fastapi_app`` fixture has registered app/ on sys.path (see tests/units/api/conftest.py).
+Store access is mocked via CONTEXT.database.
 """
 
 import uuid
@@ -21,6 +20,11 @@ from unittest.mock import AsyncMock
 import pytest
 from fastapi import HTTPException
 
+from backend.context import CONTEXT
+from backend.libs.auth.principal import AuthPrincipal
+from backend.routers.jobs.helpers import WorkersLiveHelpers
+from backend.routers.jobs.router import live_workers
+
 # Two stable collection ids — the "owned" (A) and the "foreign" (B) tenant.
 COLL_A = "11111111-1111-1111-1111-111111111111"
 COLL_B = "22222222-2222-2222-2222-222222222222"
@@ -28,7 +32,6 @@ COLL_B = "22222222-2222-2222-2222-222222222222"
 
 def _principal(*, permissions):
     """Build an AuthPrincipal directly (full access iff permissions is None)."""
-    from backend.libs.auth.principal import AuthPrincipal  # noqa: PLC0415
 
     key = SimpleNamespace(permissions=permissions, revoked_at=None, user_id="user-1")
     return AuthPrincipal(
@@ -106,8 +109,6 @@ def _heartbeat(
 
 
 def test_assemble_scoped_strips_foreign_jobs(fastapi_app) -> None:
-    from backend.routers.jobs.helpers import WorkersLiveHelpers  # noqa: PLC0415
-
     heartbeats = [_heartbeat("w1")]
     running = [_running_job(COLL_A, "w1"), _running_job(COLL_B, "w1")]
 
@@ -120,8 +121,6 @@ def test_assemble_scoped_strips_foreign_jobs(fastapi_app) -> None:
 
 
 def test_assemble_unrestricted_shows_every_job(fastapi_app) -> None:
-    from backend.routers.jobs.helpers import WorkersLiveHelpers  # noqa: PLC0415
-
     heartbeats = [_heartbeat("w1")]
     running = [_running_job(COLL_A, "w1"), _running_job(COLL_B, "w1")]
 
@@ -132,7 +131,6 @@ def test_assemble_unrestricted_shows_every_job(fastapi_app) -> None:
 
 def test_assemble_scoped_keeps_worker_liveness_with_no_visible_jobs(fastapi_app) -> None:
     """A worker running only foreign jobs still shows (infra liveness) — but with no job details."""
-    from backend.routers.jobs.helpers import WorkersLiveHelpers  # noqa: PLC0415
 
     heartbeats = [_heartbeat("w1")]
     running = [_running_job(COLL_B, "w1")]
@@ -150,7 +148,6 @@ def test_assemble_scoped_keeps_worker_liveness_with_no_visible_jobs(fastapi_app)
 
 def _wire_jobs(monkeypatch, *, running):
     """Point CONTEXT.database.jobs at prune/list mocks; return the prune mock for assertions."""
-    from backend.context import CONTEXT  # noqa: PLC0415
 
     prune = AsyncMock(return_value=[])
     jobs = SimpleNamespace(
@@ -163,8 +160,6 @@ def _wire_jobs(monkeypatch, *, running):
 
 
 async def test_live_workers_scoped_key_cannot_see_foreign_jobs(fastapi_app, monkeypatch) -> None:
-    from backend.routers.jobs.router import live_workers  # noqa: PLC0415
-
     running = [_running_job(COLL_A, "w1"), _running_job(COLL_B, "w1")]
     _wire_jobs(monkeypatch, running=running)
 
@@ -176,8 +171,6 @@ async def test_live_workers_scoped_key_cannot_see_foreign_jobs(fastapi_app, monk
 
 
 async def test_live_workers_full_access_sees_every_job(fastapi_app, monkeypatch) -> None:
-    from backend.routers.jobs.router import live_workers  # noqa: PLC0415
-
     running = [_running_job(COLL_A, "w1"), _running_job(COLL_B, "w1")]
     _wire_jobs(monkeypatch, running=running)
 
@@ -189,7 +182,6 @@ async def test_live_workers_full_access_sees_every_job(fastapi_app, monkeypatch)
 
 async def test_live_workers_wildcard_key_sees_every_job(fastapi_app, monkeypatch) -> None:
     """A wildcard-scoped key ('*') is treated like full access for the fleet view."""
-    from backend.routers.jobs.router import live_workers  # noqa: PLC0415
 
     running = [_running_job(COLL_A, "w1"), _running_job(COLL_B, "w1")]
     _wire_jobs(monkeypatch, running=running)
@@ -202,7 +194,6 @@ async def test_live_workers_wildcard_key_sees_every_job(fastapi_app, monkeypatch
 
 async def test_live_workers_never_prunes_on_the_read_path(fastapi_app, monkeypatch) -> None:
     """A GET must not fleet-wide DELETE: pruning stale heartbeats now belongs to the reaper cron."""
-    from backend.routers.jobs.router import live_workers  # noqa: PLC0415
 
     prune = _wire_jobs(monkeypatch, running=[])
 
@@ -219,7 +210,6 @@ async def test_live_workers_malformed_scope_is_403_before_any_db_read(
     fastapi_app, monkeypatch
 ) -> None:
     """A corrupt permissions blob denies (403) at the in-memory scope step — no prune/read fires."""
-    from backend.routers.jobs.router import live_workers  # noqa: PLC0415
 
     prune = _wire_jobs(monkeypatch, running=[])
     # A non-full-access key whose blob fails KeyPermissions validation (extra='forbid' + missing keys).
@@ -237,7 +227,6 @@ async def test_live_workers_drops_a_job_with_no_collection_for_a_scoped_key(
     fastapi_app, monkeypatch
 ) -> None:
     """A running job whose collection_id is None is never leaked to a scoped key (str(None) ∉ scope)."""
-    from backend.routers.jobs.router import live_workers  # noqa: PLC0415
 
     orphan = _running_job(COLL_A, "w1")
     orphan.job.collection_id = None

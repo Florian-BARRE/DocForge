@@ -4,8 +4,7 @@ pipeline's palette + default blob, and the ingest surface stays byte-identical (
 The stage rail is ingest-only today: `/pipelines/search/stages/view` 404s and the search index entry
 carries no stage URLs.
 
-Uses the real FastAPI app via the `client` fixture (see conftest.py) — the deferred-import rule does
-not apply to HTTP calls, only to `from backend...` imports.
+Uses the real FastAPI app via the `client` fixture (see conftest.py).
 """
 
 

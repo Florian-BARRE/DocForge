@@ -7,11 +7,12 @@ not Postgres. ``CollectionStoreSync.grant_creator_scope`` is stubbed (auth-off r
 import uuid
 from unittest.mock import AsyncMock
 
+from backend.context import CONTEXT
+from backend.routers.collections.store_sync import CollectionStoreSync
+
 
 def _mock_create_db(monkeypatch, echoed_tags_holder: dict) -> None:
     """Wire CONTEXT.database.collections so a create echoes the built row (id assigned) + empty schema."""
-    from backend.context import CONTEXT  # noqa: PLC0415
-    from backend.routers.collections.store_sync import CollectionStoreSync  # noqa: PLC0415
 
     async def _create(collection, _rows, author=None):
         # Mirror the real façade: the DB assigns the id and applies the column defaults on flush

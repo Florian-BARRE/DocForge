@@ -1,9 +1,11 @@
 """TargetVectorResolver.resolve — pure static mapping from SearchTarget selections to the named
 query-vector dicts a store search consumes. No store, no mocks: only EncodedQuery/SearchTarget in,
-a (dense, sparse) tuple out. ``from backend...`` deferred until fastapi_app registered app/ on
-sys.path (target_resolver.py lives under app/backend/libs/search)."""
+a (dense, sparse) tuple out (target_resolver.py lives under app/backend/libs/search)."""
 
 import pytest
+
+from backend.libs.search.target_resolver import TargetVectorResolver
+from shared_libs.services.db.qdrant import VectorNames
 
 
 def _encoded(dense=None, sparse=None):
@@ -24,9 +26,6 @@ def _target(field="content", semantic=False, lexical=False):
 
 
 def test_content_semantic_resolves_to_content_dense(fastapi_app) -> None:
-    from backend.libs.search.target_resolver import TargetVectorResolver  # noqa: PLC0415
-    from shared_libs.services.db.qdrant import VectorNames  # noqa: PLC0415
-
     encoded = _encoded()
     dense, sparse = TargetVectorResolver.resolve(encoded, [_target(semantic=True)])
 
@@ -35,9 +34,6 @@ def test_content_semantic_resolves_to_content_dense(fastapi_app) -> None:
 
 
 def test_metadata_semantic_resolves_to_field_dense(fastapi_app) -> None:
-    from backend.libs.search.target_resolver import TargetVectorResolver  # noqa: PLC0415
-    from shared_libs.services.db.qdrant import VectorNames  # noqa: PLC0415
-
     encoded = _encoded()
     dense, sparse = TargetVectorResolver.resolve(encoded, [_target(field="author", semantic=True)])
 
@@ -46,9 +42,6 @@ def test_metadata_semantic_resolves_to_field_dense(fastapi_app) -> None:
 
 
 def test_content_lexical_resolves_to_content_sparse(fastapi_app) -> None:
-    from backend.libs.search.target_resolver import TargetVectorResolver  # noqa: PLC0415
-    from shared_libs.services.db.qdrant import VectorNames  # noqa: PLC0415
-
     encoded = _encoded(sparse=True)
     dense, sparse = TargetVectorResolver.resolve(encoded, [_target(lexical=True)])
 
@@ -59,9 +52,6 @@ def test_content_lexical_resolves_to_content_sparse(fastapi_app) -> None:
 
 
 def test_metadata_lexical_resolves_to_field_sparse(fastapi_app) -> None:
-    from backend.libs.search.target_resolver import TargetVectorResolver  # noqa: PLC0415
-    from shared_libs.services.db.qdrant import VectorNames  # noqa: PLC0415
-
     encoded = _encoded(sparse=True)
     dense, sparse = TargetVectorResolver.resolve(encoded, [_target(field="tags", lexical=True)])
 
@@ -74,7 +64,6 @@ def test_metadata_lexical_resolves_to_field_sparse(fastapi_app) -> None:
 
 def test_lexical_only_with_no_sparse_vector_resolves_to_no_vector_raises(fastapi_app) -> None:
     """A lexical-only target set with encoded.sparse is None resolves to no queryable vector."""
-    from backend.libs.search.target_resolver import TargetVectorResolver  # noqa: PLC0415
 
     encoded = _encoded(sparse=False)
     with pytest.raises(ValueError):

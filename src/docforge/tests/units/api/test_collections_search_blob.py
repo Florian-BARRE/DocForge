@@ -5,14 +5,15 @@ A PATCH carrying a structurally broken search blob (a node kind the registry doe
 rejected 422 BEFORE storage — apply_update is never reached, so the stored value cannot change. A
 valid search blob is stored verbatim. The empty ``{}`` sentinel ("use the stock default") is always
 allowed through, unvalidated. CONTEXT is patched with recording fakes so the endpoint runs without a
-store; ``from backend...`` imports are deferred until after the ``fastapi_app`` fixture put app/ on
-sys.path.
+store.
 """
 
 import uuid
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
+from backend.context import CONTEXT
+from shared_libs.pipelines.search import SearchPipeline
 from shared_libs.services.db.facades import CollectionUpdateResult
 
 # A search blob naming a query node kind the registry does not know — BuildError at build time.
@@ -26,7 +27,6 @@ BROKEN_SEARCH_BLOB = {
 
 def _valid_search_blob() -> dict:
     """The stock search topology, serialised — a known-good graph blob."""
-    from shared_libs.pipelines.search import SearchPipeline  # noqa: PLC0415
 
     return SearchPipeline.default_blob().model_dump(mode="json")
 
@@ -44,8 +44,6 @@ def _non_search_topology() -> dict:
 
 def _install_recording_context(monkeypatch, fastapi_app, stored_search: dict) -> SimpleNamespace:
     """Patch CONTEXT.database.collections with a collection + a recording apply_update spy."""
-    # 1. Deferred import — app/ is on sys.path only after fastapi_app booted.
-    from backend.context import CONTEXT  # noqa: PLC0415
 
     # 2. An existing collection carrying the current stored search blob.
     collection = SimpleNamespace(

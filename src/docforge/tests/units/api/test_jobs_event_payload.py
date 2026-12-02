@@ -5,8 +5,6 @@ routes), then delegates to ``database.trace_payloads.read_payload`` and maps its
 to 200 / typed 404. Covered: the happy path (a stored ref → the payload), the two typed 404s (unknown
 row, shape-summary-only), the truncated-over-cap case, and the collection-scope gate (403 cross-tenant,
 404 unknown job) firing before any read.
-
-``from backend...`` imports are deferred until the ``fastapi_app`` fixture registers app/ on sys.path.
 """
 
 import uuid
@@ -16,6 +14,9 @@ from unittest.mock import AsyncMock
 import pytest
 from fastapi import HTTPException
 
+from backend.context import CONTEXT
+from backend.libs.auth.principal import AuthPrincipal
+from backend.routers.jobs.router import get_event_payload
 from shared_libs.services.db.facades import TracePayloadRead
 
 COLL_A = "11111111-1111-1111-1111-111111111111"
@@ -23,8 +24,6 @@ COLL_B = "22222222-2222-2222-2222-222222222222"
 
 
 def _principal(*, permissions):
-    from backend.libs.auth.principal import AuthPrincipal  # noqa: PLC0415
-
     key = SimpleNamespace(permissions=permissions, revoked_at=None, user_id="user-1")
     return AuthPrincipal(
         user=SimpleNamespace(is_active=True), key=key, is_full_access=permissions is None
@@ -45,7 +44,6 @@ def _job(collection_id: str):
 
 def _wire(monkeypatch, *, job, read_result):
     """Point CONTEXT.database at jobs.get + trace_payloads.read_payload; return the read mock."""
-    from backend.context import CONTEXT  # noqa: PLC0415
 
     read_payload = AsyncMock(return_value=read_result)
     database = SimpleNamespace(
@@ -57,8 +55,6 @@ def _wire(monkeypatch, *, job, read_result):
 
 
 async def test_payload_returns_the_stored_payload(fastapi_app, monkeypatch) -> None:
-    from backend.routers.jobs.router import get_event_payload  # noqa: PLC0415
-
     job = _job(COLL_A)
     event_id = uuid.uuid4()
     result = TracePayloadRead(
@@ -84,8 +80,6 @@ async def test_payload_returns_the_stored_payload(fastapi_app, monkeypatch) -> N
 
 
 async def test_shape_only_row_is_typed_404(fastapi_app, monkeypatch) -> None:
-    from backend.routers.jobs.router import get_event_payload  # noqa: PLC0415
-
     job = _job(COLL_A)
     _wire(monkeypatch, job=job, read_result=TracePayloadRead(found=True, has_full=False))
 
@@ -98,8 +92,6 @@ async def test_shape_only_row_is_typed_404(fastapi_app, monkeypatch) -> None:
 
 
 async def test_unknown_event_row_is_404(fastapi_app, monkeypatch) -> None:
-    from backend.routers.jobs.router import get_event_payload  # noqa: PLC0415
-
     job = _job(COLL_A)
     _wire(monkeypatch, job=job, read_result=TracePayloadRead(found=False))
 
@@ -112,8 +104,6 @@ async def test_unknown_event_row_is_404(fastapi_app, monkeypatch) -> None:
 
 
 async def test_over_cap_payload_is_truncated_no_body(fastapi_app, monkeypatch) -> None:
-    from backend.routers.jobs.router import get_event_payload  # noqa: PLC0415
-
     job = _job(COLL_A)
     result = TracePayloadRead(
         found=True,
@@ -132,8 +122,6 @@ async def test_over_cap_payload_is_truncated_no_body(fastapi_app, monkeypatch) -
 
 
 async def test_unknown_job_is_404_before_any_read(fastapi_app, monkeypatch) -> None:
-    from backend.routers.jobs.router import get_event_payload  # noqa: PLC0415
-
     read = _wire(monkeypatch, job=None, read_result=TracePayloadRead(found=False))
 
     with pytest.raises(HTTPException) as exc:
@@ -145,8 +133,6 @@ async def test_unknown_job_is_404_before_any_read(fastapi_app, monkeypatch) -> N
 
 
 async def test_cross_tenant_is_403_before_any_read(fastapi_app, monkeypatch) -> None:
-    from backend.routers.jobs.router import get_event_payload  # noqa: PLC0415
-
     job = _job(COLL_B)
     read = _wire(monkeypatch, job=job, read_result=TracePayloadRead(found=True, has_full=True))
 

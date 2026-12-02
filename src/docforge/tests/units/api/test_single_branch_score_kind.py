@@ -1,6 +1,7 @@
 """The single-branch rule — QdrantSearchApi.fuses is the one place deciding whether the hit scores are
 a fusion or one vector's raw score — and the probe's raw_axis that the response score_kind reads."""
 
+from backend.libs.search import ScoreKindClassifier, SearchRetrievalProbe
 from shared_libs.services.db.qdrant import QdrantSearchApi, SparseVec
 
 
@@ -13,7 +14,6 @@ def test_fuses_only_with_more_than_one_branch() -> None:
 
 
 def test_probe_raw_axis(fastapi_app) -> None:
-    from backend.libs.search import ScoreKindClassifier, SearchRetrievalProbe  # noqa: PLC0415
 
     # 1. No call → nothing to claim.
     assert SearchRetrievalProbe().raw_axis() is None

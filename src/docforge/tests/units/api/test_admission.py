@@ -1,15 +1,16 @@
 """Bulk-enqueue backpressure (429 + Retry-After) and the estimate-required gate (409)."""
 
 import uuid
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from fastapi import HTTPException
 
+from backend.libs.admission import QueueAdmission, ReingestEstimateGate
+
 
 def _admission(depth, max_depth=100):
-    from backend.libs.admission import QueueAdmission  # noqa: PLC0415
-
     queue = MagicMock()
     queue.queue_depth = AsyncMock(
         side_effect=depth if isinstance(depth, Exception) else None,
@@ -36,8 +37,6 @@ async def test_disabled_and_unreadable_queue_fail_open() -> None:
 
 
 def _gate(threshold=200):
-    from backend.libs.admission import ReingestEstimateGate  # noqa: PLC0415
-
     estimate = MagicMock(
         document_count=500,
         total_cost_usd=1.5,
@@ -70,10 +69,6 @@ async def test_estimate_gate_passes_when_small_or_confirmed_or_disabled() -> Non
 
 
 def test_replay_summary_prices_only_the_replayed_stages() -> None:
-    from types import SimpleNamespace  # noqa: PLC0415
-
-    from backend.libs.admission import ReingestEstimateGate  # noqa: PLC0415
-
     def stage(name, cost, prompt):
         return SimpleNamespace(stage=name, cost_usd=cost, prompt_tokens=prompt, completion_tokens=1)
 

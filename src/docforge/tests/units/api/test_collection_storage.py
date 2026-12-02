@@ -10,6 +10,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
+from backend.context import CONTEXT
 from shared_libs.services.db import (
     CollectionFootprint,
     DocumentFootprint,
@@ -62,7 +63,6 @@ def _fixed_footprint() -> CollectionFootprint:
 @pytest.fixture
 def wired(fastapi_app, monkeypatch):
     """Patch the collection existence read + the storage facade; return the footprint mock."""
-    from backend.context import CONTEXT  # noqa: PLC0415 — deferred until app/ is on sys.path
 
     monkeypatch.setattr(
         CONTEXT.database.collections, "get", AsyncMock(return_value=SimpleNamespace())
@@ -117,7 +117,6 @@ def test_storage_returns_full_shape(client, wired) -> None:
 
 def test_storage_unknown_collection_is_404(client, monkeypatch) -> None:
     """An unknown collection is a clean 404 — the footprint facade is never called."""
-    from backend.context import CONTEXT  # noqa: PLC0415 — deferred until app/ is on sys.path
 
     monkeypatch.setattr(CONTEXT.database.collections, "get", AsyncMock(return_value=None))
     footprint = AsyncMock()

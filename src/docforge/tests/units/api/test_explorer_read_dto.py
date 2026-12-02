@@ -9,11 +9,12 @@ from types import SimpleNamespace
 
 import pytest
 
+from backend.routers.explorer.helpers import ExplorerHelpers
+
 
 @pytest.fixture
 def helpers(fastapi_app):
-    """ExplorerHelpers, imported only after the app fixture put app/ on sys.path."""
-    from backend.routers.explorer.helpers import ExplorerHelpers  # noqa: PLC0415
+    """The ExplorerHelpers class under test."""
 
     return ExplorerHelpers
 

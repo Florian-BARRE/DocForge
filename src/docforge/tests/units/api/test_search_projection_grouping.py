@@ -4,7 +4,7 @@ Covers the wire contract (the default response is unchanged; a projected hit car
 keys, absent — not null — through FastAPI's response_model serialization; identity keys always kept;
 unknown names → 422), the hydration saving (the read port skips the geometry / metadata / document reads
 of unrequested fields), and the per-document cap (order kept, filled from other documents, fewer when
-impossible, request bounds). ``from backend...`` imports are deferred until after ``fastapi_app``.
+impossible, request bounds).
 """
 
 import asyncio
@@ -14,6 +14,11 @@ from unittest.mock import AsyncMock
 
 import pytest
 
+from backend.context import CONTEXT
+from backend.libs.search import CollectionReadPortImpl, DocumentHitGrouper, HitProjection
+from backend.libs.search import runner as runner_module
+from backend.libs.search import service as service_module
+from backend.libs.search.document_grouping import MAX_FETCH_DEPTH
 from shared_libs.public_models import FieldType
 from shared_libs.public_models.search import Hit, SearchResult
 
@@ -83,7 +88,6 @@ def _hit(chunk: int, document: str, score: float) -> Hit:
 @pytest.fixture
 def wired(fastapi_app, monkeypatch):
     """Patch the collection reads + the search service; return the captured search() mock."""
-    from backend.context import CONTEXT  # noqa: PLC0415
 
     collection = SimpleNamespace(pipeline=_pipeline_with_embed(), search={})
     monkeypatch.setattr(CONTEXT.database.collections, "get", AsyncMock(return_value=collection))
@@ -210,7 +214,6 @@ def _port_database(doc_uuid: uuid.UUID, chunk_uuid: uuid.UUID) -> SimpleNamespac
 
 def test_read_port_skips_unrequested_hydration_reads(fastapi_app) -> None:
     """A text/score-only projection never runs the geometry, metadata or document reads."""
-    from backend.libs.search import CollectionReadPortImpl, HitProjection  # noqa: PLC0415
 
     doc_uuid, chunk_uuid = uuid.uuid4(), uuid.uuid4()
     database = _port_database(doc_uuid, chunk_uuid)
@@ -227,7 +230,6 @@ def test_read_port_skips_unrequested_hydration_reads(fastapi_app) -> None:
 
 def test_read_port_reads_geometry_only_when_a_geometry_field_is_requested(fastapi_app) -> None:
     """page_number is geometry-derived: requesting it runs the block-location read (only that)."""
-    from backend.libs.search import CollectionReadPortImpl, HitProjection  # noqa: PLC0415
 
     doc_uuid, chunk_uuid = uuid.uuid4(), uuid.uuid4()
     database = _port_database(doc_uuid, chunk_uuid)
@@ -243,7 +245,6 @@ def test_read_port_reads_geometry_only_when_a_geometry_field_is_requested(fastap
 
 def test_read_port_without_projection_reads_everything(fastapi_app) -> None:
     """No projection (the default) keeps every hydration read — the full hit, unchanged."""
-    from backend.libs.search import CollectionReadPortImpl  # noqa: PLC0415
 
     doc_uuid, chunk_uuid = uuid.uuid4(), uuid.uuid4()
     database = _port_database(doc_uuid, chunk_uuid)
@@ -293,7 +294,6 @@ def _ranked(*documents: str) -> list[Hit]:
 
 def test_cap_keeps_order_and_fills_from_other_documents(fastapi_app) -> None:
     """At most N per document, ranking order kept, the page filled with other documents' hits."""
-    from backend.libs.search import DocumentHitGrouper  # noqa: PLC0415
 
     hits = _ranked("a", "a", "b", "a", "c", "b", "d")
 
@@ -307,7 +307,6 @@ def test_cap_keeps_order_and_fills_from_other_documents(fastapi_app) -> None:
 
 def test_cap_returns_fewer_when_too_few_documents(fastapi_app) -> None:
     """Never duplicates beyond the cap — returns fewer hits than the limit instead."""
-    from backend.libs.search import DocumentHitGrouper  # noqa: PLC0415
 
     capped = DocumentHitGrouper.cap(_ranked("a", "a", "b", "b"), limit=10, max_per_document=1)
     assert [hit.document_id for hit in capped] == ["a", "b"]
@@ -315,8 +314,6 @@ def test_cap_returns_fewer_when_too_few_documents(fastapi_app) -> None:
 
 def test_fetch_depth_over_fetches_within_bounds(fastapi_app) -> None:
     """The graph page grows with the cap's pruning power, bounded by MAX_FETCH_DEPTH."""
-    from backend.libs.search import DocumentHitGrouper  # noqa: PLC0415
-    from backend.libs.search.document_grouping import MAX_FETCH_DEPTH  # noqa: PLC0415
 
     assert DocumentHitGrouper.fetch_depth(10, 1) == 30
     assert DocumentHitGrouper.fetch_depth(10, 5) == 100
@@ -326,7 +323,6 @@ def test_fetch_depth_over_fetches_within_bounds(fastapi_app) -> None:
 
 def test_service_over_fetches_then_caps_the_final_ranking(fastapi_app, monkeypatch) -> None:
     """SearchService asks the graph for the deeper page, then caps its output per document."""
-    from backend.libs.search import service as service_module  # noqa: PLC0415
 
     monkeypatch.setattr(
         service_module.SearchContractBuilder, "build", staticmethod(lambda _c: SimpleNamespace())
@@ -367,7 +363,6 @@ def test_service_over_fetches_then_caps_the_final_ranking(fastapi_app, monkeypat
 
 def test_runner_applies_finalize_before_metrics(fastapi_app, monkeypatch) -> None:
     """The per-search metrics see the FINALIZED (capped) answer, not the over-fetched page."""
-    from backend.libs.search import runner as runner_module  # noqa: PLC0415
 
     seen: list[int] = []
     monkeypatch.setattr(

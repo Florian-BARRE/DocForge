@@ -14,6 +14,7 @@ import uuid
 
 import pytest
 
+from backend.context import CONTEXT
 from shared_libs.pipelines.blob_secrets import (
     MASK,
     SecretReentryRequired,
@@ -270,8 +271,6 @@ def test_collection_get_and_list_mask_nested_keys(client, monkeypatch) -> None:
 def test_snippet_export_masks_nested_keys(client, fastapi_app, monkeypatch) -> None:
     from types import SimpleNamespace
     from unittest.mock import AsyncMock
-
-    from backend.context import CONTEXT  # noqa: PLC0415
 
     row = SimpleNamespace(id=uuid.uuid4(), pipeline=_keyed_targets_blob(), search={})
     monkeypatch.setattr(CONTEXT.database.collections, "get", AsyncMock(return_value=row))

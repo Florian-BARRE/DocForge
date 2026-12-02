@@ -9,6 +9,9 @@ from unittest.mock import AsyncMock
 
 import pytest
 
+from backend.libs.search import QueryEmbedderProbe
+from config import RUNTIME_CONFIG
+from shared_libs.pipelines.reachability import ProbeStatus
 from shared_libs.public_models import FieldType
 from shared_libs.public_models.search import Hit, SearchResult
 
@@ -745,10 +748,6 @@ async def test_query_embedder_probe_blocks_a_disallowed_host(fastapi_app, monkey
     NOT the embed node's, classify reports BLOCKED and never touches the network — a raising httpx
     client proves no probe happened (a probe would classify UNREACHABLE, not BLOCKED)."""
     import httpx
-
-    from backend.libs.search import QueryEmbedderProbe  # noqa: PLC0415
-    from config import RUNTIME_CONFIG  # noqa: PLC0415
-    from shared_libs.pipelines.reachability import ProbeStatus  # noqa: PLC0415
 
     monkeypatch.setattr(RUNTIME_CONFIG, "PROVIDER_EGRESS_ALLOWLIST", "only-other-host")
 

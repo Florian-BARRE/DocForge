@@ -10,6 +10,7 @@ Three surfaces:
 Postgres is fully mocked (same session-yielding stub as test_ingestion_facade.py).
 """
 
+import datetime as _dt
 import sys
 import uuid
 from contextlib import asynccontextmanager
@@ -20,6 +21,7 @@ from sqlalchemy.dialects import postgresql
 
 from shared_libs.services.db.facades import JobsFacade
 from shared_libs.services.db.postgresql import apis as facade_module
+from shared_libs.services.db.postgresql.apis import JobApi
 from shared_libs.services.db.postgresql.tables import DocumentStatus, JobKind, JobStatus
 
 
@@ -50,8 +52,6 @@ async def test_list_stale_filters_running_and_uses_the_db_clock() -> None:
             result = MagicMock()
             result.scalars.return_value.all.return_value = []
             return result
-
-    from shared_libs.services.db.postgresql.apis import JobApi  # noqa: PLC0415
 
     await JobApi.list_stale(
         _CapturingSession(), older_than_seconds=1200, heartbeat_stale_seconds=180
@@ -88,8 +88,6 @@ async def test_list_stale_joins_heartbeats_so_a_live_worker_vetoes_the_reap() ->
             result.scalars.return_value.all.return_value = []
             return result
 
-    from shared_libs.services.db.postgresql.apis import JobApi  # noqa: PLC0415
-
     await JobApi.list_stale(
         _CapturingSession(), older_than_seconds=1200, heartbeat_stale_seconds=180
     )
@@ -125,8 +123,6 @@ async def test_list_over_job_timeout_reaps_a_live_worker_job_past_its_own_job_ti
             result = MagicMock()
             result.all.return_value = []
             return result
-
-    from shared_libs.services.db.postgresql.apis import JobApi  # noqa: PLC0415
 
     await JobApi.list_over_job_timeout(
         _CapturingSession(),
@@ -473,9 +469,6 @@ def _compiled(statement) -> str:  # noqa: ANN001
 async def test_mark_done_is_a_conditional_update_guarded_on_running() -> None:
     """mark_done is an ``UPDATE job ... WHERE id = :id AND status = 'running'`` — never a blind write,
     so a late completion can never overwrite a job the reaper already made terminal."""
-    import datetime as _dt  # noqa: PLC0415
-
-    from shared_libs.services.db.postgresql.apis import JobApi  # noqa: PLC0415
 
     session = _RecordingSession([MagicMock()])
     await JobApi.mark_done(session, uuid.uuid4(), finished_at=_dt.datetime.now(_dt.UTC))
@@ -488,9 +481,6 @@ async def test_mark_done_is_a_conditional_update_guarded_on_running() -> None:
 async def test_mark_failed_guards_the_update_and_skips_stage_events_on_noop() -> None:
     """mark_failed's job UPDATE is guarded on status = 'running'; when it transitions NOTHING (rowcount
     0, a concurrent reap won), it must not touch the stage-event timeline — so only ONE statement runs."""
-    import datetime as _dt  # noqa: PLC0415
-
-    from shared_libs.services.db.postgresql.apis import JobApi  # noqa: PLC0415
 
     # rowcount 0 → the job was already terminal → the stage-event close must be skipped.
     session = _RecordingSession([SimpleNamespace(rowcount=0)])
@@ -509,9 +499,6 @@ async def test_mark_terminal_is_a_conditional_returning_update_admitting_pending
     serializes on the row lock (RETURNING no-op when the job already went terminal) yet still admits a
     QUEUED (pending) job so a queued job can be force-cancelled before it ran. A None RETURNING row
     short-circuits before the stage-event close (only ONE statement runs)."""
-    import datetime as _dt  # noqa: PLC0415
-
-    from shared_libs.services.db.postgresql.apis import JobApi  # noqa: PLC0415
 
     # RETURNING yields no row → the transition was a no-op → the stage-event close is skipped.
     no_row = MagicMock()
@@ -560,8 +547,6 @@ async def test_list_running_for_worker_matches_only_that_exact_worker_id() -> No
             result = MagicMock()
             result.scalars.return_value.all.return_value = []
             return result
-
-    from shared_libs.services.db.postgresql.apis import JobApi  # noqa: PLC0415
 
     await JobApi.list_running_for_worker(_CapturingSession(), "docforge-worker-abc123")
 

@@ -8,6 +8,8 @@ Redis is touched.
 
 from unittest.mock import AsyncMock
 
+from backend.utils.queue import QueueClient
+
 
 def _queue_with_fake_pool(fastapi_app) -> tuple:
     """A QueueClient whose lazy pool is pre-seeded with an AsyncMock, so enqueue_job is captured.
@@ -15,9 +17,6 @@ def _queue_with_fake_pool(fastapi_app) -> tuple:
     Depends on ``fastapi_app`` only to guarantee the APP's ``backend`` package is the one on
     sys.path (the worker suite can otherwise register a competing ``backend`` — see worker conftest).
     """
-    from backend.utils.queue import (
-        QueueClient,  # noqa: PLC0415 — deferred until app/ is on sys.path
-    )
 
     client = QueueClient("redis://localhost:6379")
     pool = AsyncMock()

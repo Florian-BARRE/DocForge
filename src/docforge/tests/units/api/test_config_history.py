@@ -10,10 +10,13 @@ from unittest.mock import AsyncMock
 
 import pytest
 
+from backend.context import CONTEXT
+from backend.libs.config_history import ConfigAuthorResolver
 from shared_libs.pipelines.blob_secrets import MASK
 from shared_libs.pipelines.ingest import IngestPipeline
 from shared_libs.pipelines.ingest.stages import SetStageConfig, StageCompiler
 from shared_libs.services.db.facades import (
+    CollectionUpdateResult,
     ConfigVersionConflictError,
     ConfigVersionPage,
 )
@@ -48,8 +51,6 @@ def _version(n: int, pipeline: dict, search: dict | None = None) -> SimpleNamesp
 
 @pytest.fixture
 def wired(fastapi_app, monkeypatch):
-    from backend.context import CONTEXT  # noqa: PLC0415 — deferred until app/ is on sys.path
-
     v1 = _version(1, _pipeline(api_key="sk-old", timeout_seconds=10.0))
     v2 = _version(2, _pipeline(api_key="sk-new", timeout_seconds=20.0))
     rows = {1: v1, 2: v2}
@@ -183,8 +184,6 @@ def test_snippet_apply_records_the_author(client, wired, monkeypatch) -> None:
 
 
 def test_patch_records_the_author(client, wired, monkeypatch) -> None:
-    from shared_libs.services.db.facades import CollectionUpdateResult  # noqa: PLC0415
-
     apply_update = AsyncMock(
         return_value=CollectionUpdateResult(schema_applied=False, schema_reindex_required=False)
     )
@@ -198,8 +197,6 @@ def test_patch_records_the_author(client, wired, monkeypatch) -> None:
 
 
 def test_author_resolver_names_the_key_the_user_or_anonymous(fastapi_app) -> None:
-    from backend.libs.config_history import ConfigAuthorResolver  # noqa: PLC0415
-
     key_id = uuid.uuid4()
     keyed = SimpleNamespace(
         key=SimpleNamespace(id=key_id, name="ci-bot", prefix="df_ab12"), user=None

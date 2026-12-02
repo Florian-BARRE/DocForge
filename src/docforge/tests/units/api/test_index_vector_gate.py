@@ -2,7 +2,7 @@
 never declared (Qdrant cannot add a vector to a live collection) must be reported honestly: the search
 target gate 422s with the rebuild hint (instead of Qdrant's misleading "invalid search graph"), the
 collection detail exposes ``missing_vectors`` and the PATCH response folds the store gap into
-``schema_diff.reindex_required_fields``. ``from backend...`` deferred until fastapi_app registered app/."""
+``schema_diff.reindex_required_fields``."""
 
 import uuid
 from types import SimpleNamespace
@@ -11,6 +11,11 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from qdrant_client.http.exceptions import UnexpectedResponse
 
+from backend.context import CONTEXT
+from backend.libs.schema_ops import SchemaDiff
+from backend.libs.search import SearchTargetValidator
+from backend.routers.collections.helpers import CollectionHelpers
+from backend.routers.search.models import SearchTargetModel
 from shared_libs.public_models import FieldType
 from shared_libs.public_models.search import SearchResult
 from shared_libs.services.db.facades import IndexStateFacade
@@ -89,14 +94,10 @@ async def test_declared_vectors_is_none_without_a_qdrant_space() -> None:
 # SearchTargetValidator — flags alone are not enough
 # --------------------------------------------------------------------------- #
 def _target(**kwargs):
-    from backend.routers.search.models import SearchTargetModel  # noqa: PLC0415
-
     return SearchTargetModel(**kwargs)
 
 
 def test_flagged_but_undeclared_vector_is_an_error_with_the_rebuild_hint(fastapi_app) -> None:
-    from backend.libs.search import SearchTargetValidator  # noqa: PLC0415
-
     declared = ({"content_dense"}, {"content_bm25"})
     errors = SearchTargetValidator.validate_search_targets(
         [_target(field="title", semantic=True, lexical=True)], _schema(), declared
@@ -108,8 +109,6 @@ def test_flagged_but_undeclared_vector_is_an_error_with_the_rebuild_hint(fastapi
 
 
 def test_declared_vector_passes_and_no_space_is_not_checked(fastapi_app) -> None:
-    from backend.libs.search import SearchTargetValidator  # noqa: PLC0415
-
     targets = [_target(field="title", semantic=True)]
     declared = ({"content_dense", "meta_title_dense"}, set())
     assert SearchTargetValidator.validate_search_targets(targets, _schema(), declared) == []
@@ -117,8 +116,6 @@ def test_declared_vector_passes_and_no_space_is_not_checked(fastapi_app) -> None
 
 
 def test_store_check_is_only_needed_for_metadata_targets(fastapi_app) -> None:
-    from backend.libs.search import SearchTargetValidator  # noqa: PLC0415
-
     assert not SearchTargetValidator.needs_store_check(None)
     assert not SearchTargetValidator.needs_store_check([_target(field="content", semantic=True)])
     assert SearchTargetValidator.needs_store_check([_target(field="title", semantic=True)])
@@ -129,8 +126,6 @@ def test_store_check_is_only_needed_for_metadata_targets(fastapi_app) -> None:
 # --------------------------------------------------------------------------- #
 @pytest.fixture
 def search_wired(fastapi_app, monkeypatch):
-    from backend.context import CONTEXT  # noqa: PLC0415
-
     collection = SimpleNamespace(pipeline=_EMBED_PIPELINE, search={})
     monkeypatch.setattr(CONTEXT.database.collections, "get", AsyncMock(return_value=collection))
     monkeypatch.setattr(
@@ -177,7 +172,6 @@ def test_explicit_content_target_never_reads_the_store(client, search_wired) -> 
 def test_mismatched_content_sparse_drops_the_lexical_axis_with_a_hint(
     client, search_wired, monkeypatch
 ) -> None:
-    from backend.context import CONTEXT  # noqa: PLC0415
 
     # A bge (non-IDF) config over a store whose content sparse carries the IDF modifier.
     monkeypatch.setattr(
@@ -202,8 +196,6 @@ def test_mismatched_content_sparse_drops_the_lexical_axis_with_a_hint(
 def test_sparse_only_collection_with_mismatched_sparse_answers_empty_not_422(
     client, search_wired, monkeypatch
 ) -> None:
-    from backend.context import CONTEXT  # noqa: PLC0415
-
     sparse_only = {
         **_EMBED_PIPELINE,
         "nodes": [
@@ -231,9 +223,6 @@ def test_sparse_only_collection_with_mismatched_sparse_answers_empty_not_422(
 # Collection detail + PATCH response — the store gap is surfaced
 # --------------------------------------------------------------------------- #
 def test_update_response_folds_the_store_gap_into_reindex_required_fields(fastapi_app) -> None:
-    from backend.libs.schema_ops import SchemaDiff  # noqa: PLC0415
-    from backend.routers.collections.helpers import CollectionHelpers  # noqa: PLC0415
-
     collection = SimpleNamespace(
         id=uuid.uuid4(),
         name="c",

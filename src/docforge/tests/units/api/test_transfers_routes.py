@@ -7,8 +7,7 @@ collection + is cross-tenant 403; import stages the upload to a staging key + en
 the poll route shapes a row's status; download streams a done export and is 404 otherwise. The enqueue
 seam is asserted to carry IDS/SCALARS ONLY — an arq control kwarg would crash the worker task.
 
-All ``from backend...`` imports are deferred until the ``fastapi_app`` fixture has registered app/ on
-sys.path (the autouse conftest fixture forces auth OFF; the scope tests pass explicit principals).
+The autouse conftest fixture forces auth OFF; the scope tests pass explicit principals.
 """
 
 import uuid
@@ -17,7 +16,20 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
-from fastapi import HTTPException
+from fastapi import HTTPException, Request
+
+from backend.context import CONTEXT
+from backend.libs.auth import AuthzGuard, Capability, require
+from backend.libs.auth.principal import AuthPrincipal
+from backend.routers.transfers.helpers import TransferHelpers
+from backend.routers.transfers.router import (
+    download_transfer,
+    export_collection,
+    get_transfer,
+    import_collection,
+)
+from backend.utils.queue import QueueClient
+from shared_libs.services.db.postgresql.tables import TransferKind, TransferStatus
 
 COLL_A = "11111111-1111-1111-1111-111111111111"
 COLL_B = "22222222-2222-2222-2222-222222222222"
@@ -28,7 +40,6 @@ COLL_B = "22222222-2222-2222-2222-222222222222"
 
 def _principal(*, permissions):
     """Build an AuthPrincipal directly (full access iff permissions is None)."""
-    from backend.libs.auth.principal import AuthPrincipal  # noqa: PLC0415
 
     key = SimpleNamespace(permissions=permissions, revoked_at=None, user_id="user-1")
     return AuthPrincipal(
@@ -50,10 +61,6 @@ def _full():
 
 def _transfer_row(**overrides):
     """A stand-in CollectionTransfer row carrying every field the status/download paths read."""
-    from shared_libs.services.db.postgresql.tables import (  # noqa: PLC0415
-        TransferKind,
-        TransferStatus,
-    )
 
     now = datetime(2026, 8, 31, 12, 0, tzinfo=UTC)
     base = dict(
@@ -84,9 +91,6 @@ def _transfer_row(**overrides):
 
 
 async def test_export_creates_row_and_enqueues_ids_only(fastapi_app, monkeypatch) -> None:
-    from backend.context import CONTEXT  # noqa: PLC0415
-    from backend.routers.transfers.router import export_collection  # noqa: PLC0415
-
     cid = uuid.UUID(COLL_A)
     row = _transfer_row(collection_id=cid, status="pending")
     collections = SimpleNamespace(get=AsyncMock(return_value=SimpleNamespace(id=cid, name="Démo")))
@@ -113,9 +117,6 @@ async def test_export_creates_row_and_enqueues_ids_only(fastapi_app, monkeypatch
 async def test_export_unknown_collection_is_404_and_enqueues_nothing(
     fastapi_app, monkeypatch
 ) -> None:
-    from backend.context import CONTEXT  # noqa: PLC0415
-    from backend.routers.transfers.router import export_collection  # noqa: PLC0415
-
     collections = SimpleNamespace(get=AsyncMock(return_value=None))
     tracker = SimpleNamespace(create=AsyncMock())
     enqueue = AsyncMock()
@@ -135,9 +136,6 @@ async def test_export_unknown_collection_is_404_and_enqueues_nothing(
 
 async def test_export_scoped_key_foreign_is_403(fastapi_app) -> None:
     """The READ gate path-scopes collection_id; a key scoped to A cannot export B."""
-    from fastapi import Request  # noqa: PLC0415
-
-    from backend.libs.auth import AuthzGuard, Capability  # noqa: PLC0415
 
     # The `require` gate reads the collection_id PATH param — simulate it directly.
     scope = Request({"type": "http", "path_params": {"collection_id": COLL_B}, "headers": []})
@@ -156,9 +154,6 @@ async def test_import_is_gated_on_create_capability_not_write(fastapi_app) -> No
     WRITE — a WRITE-only scoped key can no longer escalate to collection creation by importing a
     bundle. Exercises the exact gate the route declares: ``require(Capability.CREATE)``.
     """
-    from fastapi import HTTPException  # noqa: PLC0415
-
-    from backend.libs.auth import Capability, require  # noqa: PLC0415
 
     def _req(principal):
         return SimpleNamespace(
@@ -178,10 +173,6 @@ async def test_import_is_gated_on_create_capability_not_write(fastapi_app) -> No
 
 
 async def test_import_stages_upload_and_enqueues(fastapi_app, monkeypatch) -> None:
-    from backend.context import CONTEXT  # noqa: PLC0415
-    from backend.routers.transfers.helpers import TransferHelpers  # noqa: PLC0415
-    from backend.routers.transfers.router import import_collection  # noqa: PLC0415
-
     row = _transfer_row(kind="import", collection_id=None, status="pending", s3_key=None)
     tracker = SimpleNamespace(create=AsyncMock(return_value=row))
     transfer = SimpleNamespace(stage_bundle=AsyncMock(return_value=1234))
@@ -214,9 +205,6 @@ async def test_import_stages_upload_and_enqueues(fastapi_app, monkeypatch) -> No
 async def test_import_threads_scoped_key_id_for_ownership_grant(fastapi_app, monkeypatch) -> None:
     """A list-scoped CREATE key's id is threaded to the worker so it can be granted ownership of the
     imported collection once it exists (otherwise it could create-by-import but never reach it)."""
-    from backend.context import CONTEXT  # noqa: PLC0415
-    from backend.routers.transfers.helpers import TransferHelpers  # noqa: PLC0415
-    from backend.routers.transfers.router import import_collection  # noqa: PLC0415
 
     row = _transfer_row(kind="import", collection_id=None, status="pending", s3_key=None)
     tracker = SimpleNamespace(create=AsyncMock(return_value=row))
@@ -237,10 +225,6 @@ async def test_import_threads_scoped_key_id_for_ownership_grant(fastapi_app, mon
 
 
 async def test_import_blank_target_name_normalizes_to_none(fastapi_app, monkeypatch) -> None:
-    from backend.context import CONTEXT  # noqa: PLC0415
-    from backend.routers.transfers.helpers import TransferHelpers  # noqa: PLC0415
-    from backend.routers.transfers.router import import_collection  # noqa: PLC0415
-
     row = _transfer_row(kind="import", collection_id=None, status="pending", s3_key=None)
     monkeypatch.setattr(
         CONTEXT,
@@ -265,9 +249,6 @@ async def test_import_blank_target_name_normalizes_to_none(fastapi_app, monkeypa
 
 def test_import_requires_write_capability(fastapi_app) -> None:
     """A SEARCH/READ-only key cannot import (create) a collection — WRITE is demanded."""
-    from fastapi import Request  # noqa: PLC0415
-
-    from backend.libs.auth import AuthzGuard, Capability  # noqa: PLC0415
 
     read_only = _principal(permissions={"capabilities": ["read"], "collections": ["*"]})
     scope = Request({"type": "http", "path_params": {}, "headers": []})
@@ -281,9 +262,6 @@ def test_import_requires_write_capability(fastapi_app) -> None:
 
 
 async def test_get_transfer_shapes_status(fastapi_app, monkeypatch) -> None:
-    from backend.context import CONTEXT  # noqa: PLC0415
-    from backend.routers.transfers.router import get_transfer  # noqa: PLC0415
-
     row = _transfer_row()
     monkeypatch.setattr(
         CONTEXT,
@@ -302,9 +280,6 @@ async def test_get_transfer_shapes_status(fastapi_app, monkeypatch) -> None:
 
 
 async def test_get_transfer_unknown_is_404(fastapi_app, monkeypatch) -> None:
-    from backend.context import CONTEXT  # noqa: PLC0415
-    from backend.routers.transfers.router import get_transfer  # noqa: PLC0415
-
     monkeypatch.setattr(
         CONTEXT,
         "database",
@@ -318,9 +293,6 @@ async def test_get_transfer_unknown_is_404(fastapi_app, monkeypatch) -> None:
 
 
 async def test_get_transfer_scoped_key_foreign_is_403(fastapi_app, monkeypatch) -> None:
-    from backend.context import CONTEXT  # noqa: PLC0415
-    from backend.routers.transfers.router import get_transfer  # noqa: PLC0415
-
     row = _transfer_row(collection_id=uuid.UUID(COLL_B))
     monkeypatch.setattr(
         CONTEXT,
@@ -338,9 +310,6 @@ async def test_get_transfer_scoped_key_foreign_is_403(fastapi_app, monkeypatch) 
 
 
 async def test_download_streams_a_done_export(fastapi_app, monkeypatch) -> None:
-    from backend.context import CONTEXT  # noqa: PLC0415
-    from backend.routers.transfers.router import download_transfer  # noqa: PLC0415
-
     row = _transfer_row()
 
     async def _fake_stream(_key):
@@ -367,9 +336,6 @@ async def test_download_streams_a_done_export(fastapi_app, monkeypatch) -> None:
 
 
 async def test_download_import_row_is_404(fastapi_app, monkeypatch) -> None:
-    from backend.context import CONTEXT  # noqa: PLC0415
-    from backend.routers.transfers.router import download_transfer  # noqa: PLC0415
-
     row = _transfer_row(kind="import", collection_id=None)
     monkeypatch.setattr(
         CONTEXT,
@@ -384,9 +350,6 @@ async def test_download_import_row_is_404(fastapi_app, monkeypatch) -> None:
 
 
 async def test_download_unfinished_export_is_404(fastapi_app, monkeypatch) -> None:
-    from backend.context import CONTEXT  # noqa: PLC0415
-    from backend.routers.transfers.router import download_transfer  # noqa: PLC0415
-
     row = _transfer_row(status="running", s3_key=None)
     monkeypatch.setattr(
         CONTEXT,
@@ -401,9 +364,6 @@ async def test_download_unfinished_export_is_404(fastapi_app, monkeypatch) -> No
 
 
 async def test_download_expired_bundle_is_404(fastapi_app, monkeypatch) -> None:
-    from backend.context import CONTEXT  # noqa: PLC0415
-    from backend.routers.transfers.router import download_transfer  # noqa: PLC0415
-
     row = _transfer_row(expires_at=datetime.now(UTC) - timedelta(hours=1))
     monkeypatch.setattr(
         CONTEXT,
@@ -422,7 +382,6 @@ async def test_download_expired_bundle_is_404(fastapi_app, monkeypatch) -> None:
 
 async def test_stage_upload_rejects_oversized_bundle(fastapi_app) -> None:
     """The spool aborts with a 413 past the ceiling and stages NOTHING (no partial S3 object)."""
-    from backend.routers.transfers.helpers import TransferHelpers  # noqa: PLC0415
 
     # Three 4-byte windows = 12 bytes streamed; the 8-byte ceiling trips on the second window.
     file = SimpleNamespace(read=AsyncMock(side_effect=[b"aaaa", b"bbbb", b"cccc", b""]))
@@ -438,8 +397,6 @@ async def test_stage_upload_rejects_oversized_bundle(fastapi_app) -> None:
 
 
 async def test_stage_upload_accepts_within_limit(fastapi_app) -> None:
-    from backend.routers.transfers.helpers import TransferHelpers  # noqa: PLC0415
-
     file = SimpleNamespace(read=AsyncMock(side_effect=[b"aaaa", b""]))
     stage_bundle = AsyncMock(return_value=4)
     transfer = SimpleNamespace(stage_bundle=stage_bundle)
@@ -455,7 +412,6 @@ async def test_stage_upload_accepts_within_limit(fastapi_app) -> None:
 
 def _queue_with_fake_pool(fastapi_app):
     """A QueueClient whose lazy pool is pre-seeded with an AsyncMock (no Redis touched)."""
-    from backend.utils.queue import QueueClient  # noqa: PLC0415
 
     client = QueueClient("redis://localhost:6379")
     pool = AsyncMock()

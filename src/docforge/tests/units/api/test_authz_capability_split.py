@@ -4,17 +4,25 @@ a read_text-only key and admits a read_technical one, every text route admits re
 `read` key keeps the whole read surface, and no route still demands the legacy alias. The HTTP-level
 checks run the real app with auth ON and an `agent_reader` key; `get_collection` withholds the blobs
 and the chunks route drops geometry for a non-technical reader.
-
-``from backend...`` imports are deferred until the ``fastapi_app`` fixture registered app/ on sys.path.
 """
 
+import importlib
 import uuid
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
-from fastapi import HTTPException
+from fastapi import HTTPException, Response
+from fastapi.routing import APIRoute
 from starlette.requests import Request
+
+from backend.context import CONTEXT
+from backend.libs.auth import AuthzGuard, Capability
+from backend.libs.auth.dependency import _KEY_CACHE
+from backend.libs.auth.principal import AuthPrincipal
+from backend.routers.collections.models import CollectionModel
+from backend.routers.explorer.router import get_document_chunks
+from config import RUNTIME_CONFIG
 
 COLL = "11111111-1111-1111-1111-111111111111"
 _G3_PENDING = "/config-versions"
@@ -97,7 +105,6 @@ def _capabilities(dependant) -> list:
 
 def _route_capabilities(app) -> dict:
     """Map (method, router-local path) → the set of capability values its guards demand."""
-    from fastapi.routing import APIRoute  # noqa: PLC0415
 
     table: dict = {}
 
@@ -116,8 +123,6 @@ def _route_capabilities(app) -> dict:
 
 
 def _principal(capabilities):
-    from backend.libs.auth.principal import AuthPrincipal  # noqa: PLC0415
-
     key = SimpleNamespace(
         permissions={"capabilities": capabilities, "collections": ["*"]},
         revoked_at=None,
@@ -155,8 +160,6 @@ def test_technical_write_routes_demand_both(fastapi_app) -> None:
 
 @pytest.mark.parametrize("route", sorted(TECHNICAL_ROUTES))
 def test_technical_route_denies_read_text_and_admits_read_technical(fastapi_app, route) -> None:
-    from backend.libs.auth import AuthzGuard, Capability  # noqa: PLC0415
-
     [capability] = _route_capabilities(fastapi_app)[route]
     with pytest.raises(HTTPException) as exc:
         AuthzGuard.enforce(Capability(capability), _principal(["read_text", "search"]), _request())
@@ -167,8 +170,6 @@ def test_technical_route_denies_read_text_and_admits_read_technical(fastapi_app,
 
 @pytest.mark.parametrize("route", sorted(TEXT_ROUTES))
 def test_text_route_admits_read_text_and_legacy_read(fastapi_app, route) -> None:
-    from backend.libs.auth import AuthzGuard, Capability  # noqa: PLC0415
-
     [capability] = _route_capabilities(fastapi_app)[route]
     AuthzGuard.enforce(Capability(capability), _principal(["read_text"]), _request())
     AuthzGuard.enforce(Capability(capability), _principal(["read"]), _request())
@@ -178,9 +179,6 @@ def test_text_route_admits_read_text_and_legacy_read(fastapi_app, route) -> None
 
 
 def _agent_reader_resolves(monkeypatch) -> None:
-    from backend.context import CONTEXT  # noqa: PLC0415
-    from config import RUNTIME_CONFIG  # noqa: PLC0415
-
     monkeypatch.setattr(RUNTIME_CONFIG, "AUTH_ENABLED", True)
     key = SimpleNamespace(
         id=uuid.uuid4(),
@@ -195,7 +193,6 @@ def _agent_reader_resolves(monkeypatch) -> None:
         auth, "get_key_with_user", AsyncMock(return_value=(key, SimpleNamespace(is_active=True)))
     )
     monkeypatch.setattr(auth, "touch_key_last_used", AsyncMock())
-    from backend.libs.auth.dependency import _KEY_CACHE  # noqa: PLC0415
 
     monkeypatch.setattr(_KEY_CACHE, "get", lambda _hash: (False, None))
 
@@ -203,8 +200,6 @@ def _agent_reader_resolves(monkeypatch) -> None:
 def test_agent_reader_gets_403_on_provenance_and_passes_authz_on_markdown(
     client, monkeypatch
 ) -> None:
-    from backend.context import CONTEXT  # noqa: PLC0415
-
     _agent_reader_resolves(monkeypatch)
     monkeypatch.setattr(CONTEXT.database.documents, "get", AsyncMock(return_value=None))
     headers = {"Authorization": "Bearer df_agent"}
@@ -219,12 +214,7 @@ def test_agent_reader_gets_403_on_provenance_and_passes_authz_on_markdown(
 
 
 async def test_get_collection_withholds_blobs_from_read_text(fastapi_app, monkeypatch) -> None:
-    import importlib  # noqa: PLC0415
-
-    from backend.context import CONTEXT  # noqa: PLC0415
-
     module = importlib.import_module("backend.routers.collections.read_routes")
-    from backend.routers.collections.models import CollectionModel  # noqa: PLC0415
 
     model = CollectionModel.model_construct(name="c", pipeline={"nodes": []}, search={"x": 1})
     database = SimpleNamespace(
@@ -245,11 +235,6 @@ async def test_get_collection_withholds_blobs_from_read_text(fastapi_app, monkey
 
 
 async def test_chunks_force_lean_shape_for_read_text(fastapi_app, monkeypatch) -> None:
-    from fastapi import Response  # noqa: PLC0415
-
-    from backend.context import CONTEXT  # noqa: PLC0415
-    from backend.routers.explorer.router import get_document_chunks  # noqa: PLC0415
-
     document = SimpleNamespace(id=uuid.uuid4(), collection_id=uuid.UUID(COLL))
     documents = SimpleNamespace(
         get=AsyncMock(return_value=document),

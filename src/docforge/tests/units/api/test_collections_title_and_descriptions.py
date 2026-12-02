@@ -19,6 +19,9 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from pydantic import ValidationError
 
+from backend.context import CONTEXT
+from backend.routers.collections.helpers import CollectionHelpers
+from backend.routers.collections.models import FieldSpecModel
 from shared_libs.pipelines.blob_secrets import (
     MASK,
     MASK_PREFIX,
@@ -26,7 +29,7 @@ from shared_libs.pipelines.blob_secrets import (
     restore_blob_secrets,
 )
 from shared_libs.public_models import FieldOrigin, FieldScope, FieldType
-from shared_libs.services.db.facades import CollectionUpdateResult
+from shared_libs.services.db.facades import CollectionUpdateResult, CollectionUpdateSpec
 from shared_libs.services.db.facades import collections_facade as cf_module
 from shared_libs.services.db.facades.collection_schema_diff import CollectionSchemaDiff
 from shared_libs.services.db.facades.collections_facade import CollectionsFacade
@@ -71,8 +74,6 @@ def _fake_collection(**overrides) -> SimpleNamespace:
 
 
 def _mock_db(monkeypatch, **methods) -> SimpleNamespace:
-    from backend.context import CONTEXT  # noqa: PLC0415
-
     facade = SimpleNamespace(**methods)
     schema_changes = SimpleNamespace(
         count_field_values=AsyncMock(return_value={}), purge_departed_fields=AsyncMock()
@@ -98,17 +99,12 @@ def _mock_db(monkeypatch, **methods) -> SimpleNamespace:
 
 
 def test_field_spec_description_is_bounded(fastapi_app) -> None:
-    from backend.routers.collections.models import FieldSpecModel  # noqa: PLC0415
-
     FieldSpecModel(field_name="a", field_type="string", description="x" * 1000)
     with pytest.raises(ValidationError):
         FieldSpecModel(field_name="a", field_type="string", description="x" * 1001)
 
 
 def test_description_write_is_nul_stripped_and_blank_is_none(fastapi_app) -> None:
-    from backend.routers.collections.helpers import CollectionHelpers  # noqa: PLC0415
-    from backend.routers.collections.models import FieldSpecModel  # noqa: PLC0415
-
     rows = CollectionHelpers.to_field_rows(
         [
             FieldSpecModel(field_name="a", field_type="string", description=" Au\x00thor "),
@@ -213,7 +209,6 @@ def test_patch_title_field_validates_against_the_new_fields(client, monkeypatch)
         apply_update=apply_update,
         reconcile_store=AsyncMock(return_value=set()),
     )
-    from backend.context import CONTEXT  # noqa: PLC0415
 
     monkeypatch.setattr(
         CONTEXT, "queue", SimpleNamespace(enqueue_backfill=AsyncMock()), raising=False
@@ -276,8 +271,6 @@ async def test_orphaned_title_field_is_cleared(monkeypatch, schema, expected_cle
 
 
 async def test_schema_patch_runs_the_orphan_clear(monkeypatch) -> None:
-    from shared_libs.services.db.facades import CollectionUpdateSpec  # noqa: PLC0415
-
     monkeypatch.setattr(cf_module.DatabaseHelpers, "validate_vector_slugs", lambda _f: None)
     monkeypatch.setattr(cf_module.CollectionApi, "get_schema", AsyncMock(return_value=[]))
     monkeypatch.setattr(cf_module.CollectionApi, "touch", AsyncMock())
@@ -292,7 +285,6 @@ async def test_schema_patch_runs_the_orphan_clear(monkeypatch) -> None:
 async def test_title_field_write_runs_the_orphan_clear_in_the_same_transaction(monkeypatch) -> None:
     """The router validates title_field OUTSIDE the write transaction; a concurrent schema PATCH can
     drop the field in between — the title write itself must re-check it inside the transaction."""
-    from shared_libs.services.db.facades import CollectionUpdateSpec  # noqa: PLC0415
 
     collection = SimpleNamespace(title_field=None)
 

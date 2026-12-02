@@ -1,9 +1,12 @@
 """HealthVerdictResolver — the pure roll-up of a collection's raw health signals into the five
 honest states (operational / empty / degraded / ingest_unavailable / down) plus a human reason.
 Lightweight stand-ins match the `.family`/`.status`/`.side`/`.kind`/`.detail` reads of a
-ProviderProbeResult. ``from backend...`` deferred until fastapi_app registered app/ on sys.path."""
+ProviderProbeResult."""
 
 from types import SimpleNamespace
+
+from backend.libs.health import HealthVerdict, HealthVerdictResolver
+from shared_libs.pipelines.reachability import ProbeStatus
 
 
 def _probe(family, status, side="ingest", kind="bge_server", detail="boom") -> SimpleNamespace:
@@ -11,20 +14,14 @@ def _probe(family, status, side="ingest", kind="bge_server", detail="boom") -> S
 
 
 def _ok_embedder(side="search") -> SimpleNamespace:
-    from shared_libs.pipelines.reachability import ProbeStatus  # noqa: PLC0415
-
     return _probe("embed", ProbeStatus.OK, side=side)
 
 
 def _down(family, side="ingest") -> SimpleNamespace:
-    from shared_libs.pipelines.reachability import ProbeStatus  # noqa: PLC0415
-
     return _probe(family, ProbeStatus.UNREACHABLE, side=side)
 
 
 def test_empty_collection_is_neutral_not_degraded(fastapi_app) -> None:
-    from backend.libs.health import HealthVerdict, HealthVerdictResolver  # noqa: PLC0415
-
     rollup = HealthVerdictResolver.overall(
         ingest_buildable=True,
         search_buildable=True,
@@ -37,8 +34,6 @@ def test_empty_collection_is_neutral_not_degraded(fastapi_app) -> None:
 
 
 def test_operational_when_index_present_and_all_reachable(fastapi_app) -> None:
-    from backend.libs.health import HealthVerdict, HealthVerdictResolver  # noqa: PLC0415
-
     rollup = HealthVerdictResolver.overall(
         ingest_buildable=True,
         search_buildable=True,
@@ -53,7 +48,6 @@ def test_operational_when_index_present_and_all_reachable(fastapi_app) -> None:
 def test_invalid_ingest_but_working_search_is_ingest_unavailable_not_down(fastapi_app) -> None:
     # The demo case: a structurally invalid ingest blob, but the index exists and search works →
     # ingestion is unavailable, NOT a global outage, and the reason must be human (no raw engine text).
-    from backend.libs.health import HealthVerdict, HealthVerdictResolver  # noqa: PLC0415
 
     rollup = HealthVerdictResolver.overall(
         ingest_buildable=False,
@@ -69,8 +63,6 @@ def test_invalid_ingest_but_working_search_is_ingest_unavailable_not_down(fastap
 
 
 def test_down_when_query_embedder_unreachable(fastapi_app) -> None:
-    from backend.libs.health import HealthVerdict, HealthVerdictResolver  # noqa: PLC0415
-
     rollup = HealthVerdictResolver.overall(
         ingest_buildable=True,
         search_buildable=True,
@@ -83,8 +75,6 @@ def test_down_when_query_embedder_unreachable(fastapi_app) -> None:
 
 
 def test_down_when_search_graph_unbuildable(fastapi_app) -> None:
-    from backend.libs.health import HealthVerdict, HealthVerdictResolver  # noqa: PLC0415
-
     rollup = HealthVerdictResolver.overall(
         ingest_buildable=True,
         search_buildable=False,
@@ -98,7 +88,6 @@ def test_down_when_search_graph_unbuildable(fastapi_app) -> None:
 def test_degraded_when_documents_failed_ingestion(fastapi_app) -> None:
     # Graphs build, every provider is reachable, index populated — but a document FAILED to ingest.
     # That must flip the collection to "needs attention" (degraded), not report Operational.
-    from backend.libs.health import HealthVerdict, HealthVerdictResolver  # noqa: PLC0415
 
     rollup = HealthVerdictResolver.overall(
         ingest_buildable=True,
@@ -115,7 +104,6 @@ def test_degraded_when_documents_failed_ingestion(fastapi_app) -> None:
 
 def test_failed_docs_flip_even_an_empty_index_to_needs_attention(fastapi_app) -> None:
     # A collection whose only documents all FAILED has an empty index — it is a fault, not neutral.
-    from backend.libs.health import HealthVerdict, HealthVerdictResolver  # noqa: PLC0415
 
     rollup = HealthVerdictResolver.overall(
         ingest_buildable=True,
@@ -131,7 +119,6 @@ def test_failed_docs_flip_even_an_empty_index_to_needs_attention(fastapi_app) ->
 
 def test_no_failed_docs_leaves_verdict_unaffected(fastapi_app) -> None:
     # The default (0 failed) preserves the prior operational/empty behaviour exactly.
-    from backend.libs.health import HealthVerdict, HealthVerdictResolver  # noqa: PLC0415
 
     operational = HealthVerdictResolver.overall(
         ingest_buildable=True,
@@ -156,7 +143,6 @@ def test_no_failed_docs_leaves_verdict_unaffected(fastapi_app) -> None:
 def test_degraded_when_an_ingest_provider_is_unreachable(fastapi_app) -> None:
     # Both graphs build and search serves, but a used ingest provider (e.g. a VLM) is unreachable →
     # a real runtime fault worth surfacing, but not down (search still works).
-    from backend.libs.health import HealthVerdict, HealthVerdictResolver  # noqa: PLC0415
 
     rollup = HealthVerdictResolver.overall(
         ingest_buildable=True,
@@ -174,7 +160,6 @@ def test_degraded_when_a_search_reranker_is_unreachable(fastapi_app) -> None:
     # The debugging-hunt case: the query embedder is fine (search still serves) but the configured
     # reranker's base_url was moved, so the SEARCH-side sweep reports it unreachable. That must flip
     # the overall verdict to degraded and name the search side — never read as Operational.
-    from backend.libs.health import HealthVerdict, HealthVerdictResolver  # noqa: PLC0415
 
     rollup = HealthVerdictResolver.overall(
         ingest_buildable=True,

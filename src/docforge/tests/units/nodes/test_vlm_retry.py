@@ -15,6 +15,7 @@ import pytest
 from shared_libs.pipelines.nodes.openai_compat import UsageAccumulator
 from shared_libs.pipelines.nodes.vlm.base import BaseVlmConfig, BaseVlmNode
 from shared_libs.pipelines.nodes.vlm.base import node as node_module
+from shared_libs.pipelines.nodes.vlm.base.io import VlmConsumes
 from shared_libs.public_models import FigureItem
 
 
@@ -41,8 +42,6 @@ def _node(max_retries: int) -> _FakeVlm:
 
 
 def _data() -> object:
-    from shared_libs.pipelines.nodes.vlm.base.io import VlmConsumes  # noqa: PLC0415
-
     return VlmConsumes(figure=FigureItem(block_id="b", image=b"img", read_text=""))
 
 

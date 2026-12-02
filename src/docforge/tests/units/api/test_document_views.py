@@ -5,9 +5,6 @@ Two concerns, all serviceless (the DB façade is mocked):
      figure slot, BlockTable -> TableData, and reading_order preserved verbatim.
   2. The GET /documents/{id}/{markdown,html} endpoints — content-type, body and the ?download
      Content-Disposition contract.
-
-`from backend...` and `from shared_libs...` imports are deferred behind the fastapi_app fixture so
-module import never runs before the app puts app/ on sys.path and the shared_libs alias is live.
 """
 
 import uuid
@@ -16,12 +13,17 @@ from unittest.mock import AsyncMock
 
 import pytest
 
+from backend.context import CONTEXT
+from shared_libs.pipelines.ingest.linearize import IRLinearizer
+from shared_libs.public_models import BlockType
+from shared_libs.services.db.facades import IRBundle, IRBundleAdapter
+from shared_libs.services.db.postgresql.tables import EnrichmentKind, EnrichmentStatus
+
 
 # -------------------- fixtures & row builders --------------------
 @pytest.fixture
 def adapter(fastapi_app):
-    """IRBundleAdapter, imported only after the app fixture put app/ on sys.path."""
-    from shared_libs.services.db.facades import IRBundleAdapter  # noqa: PLC0415
+    """The IRBundleAdapter class under test."""
 
     return IRBundleAdapter
 
@@ -29,7 +31,6 @@ def adapter(fastapi_app):
 @pytest.fixture
 def ir_bundle(fastapi_app):
     """The IRBundle façade dataclass, imported after the shared_libs alias is live."""
-    from shared_libs.services.db.facades import IRBundle  # noqa: PLC0415
 
     return IRBundle
 
@@ -37,10 +38,6 @@ def ir_bundle(fastapi_app):
 @pytest.fixture
 def enrich_enums(fastapi_app):
     """The enrichment kind/status enums used to build stand-in enrichment rows."""
-    from shared_libs.services.db.postgresql.tables import (  # noqa: PLC0415
-        EnrichmentKind,
-        EnrichmentStatus,
-    )
 
     return EnrichmentKind, EnrichmentStatus
 
@@ -186,7 +183,6 @@ def test_adapter_preserves_reading_order(adapter, ir_bundle) -> None:
 
 def test_adapter_caption_folds_by_reading_order_adjacency(adapter, ir_bundle) -> None:
     """End-to-end: a CAPTION immediately after a FIGURE in reading order folds into the figure."""
-    from shared_libs.pipelines.ingest.linearize import IRLinearizer  # noqa: PLC0415
 
     bundle = ir_bundle(
         blocks=[
@@ -206,7 +202,6 @@ def test_adapter_caption_folds_by_reading_order_adjacency(adapter, ir_bundle) ->
 # -------------------- endpoints --------------------
 def _mock_database(monkeypatch, document, bundle) -> None:
     """Point CONTEXT.database at a stub whose documents façade returns the given doc + IR bundle."""
-    from backend.context import CONTEXT  # noqa: PLC0415
 
     documents = SimpleNamespace(
         get=AsyncMock(return_value=document),
@@ -300,7 +295,6 @@ def test_html_download_sets_attachment_filename(
 
 def test_adapter_unknown_block_type_degrades_to_paragraph(adapter, ir_bundle) -> None:
     """An unknown stored block_type (forward-compat/legacy) renders as a paragraph, never crashes."""
-    from shared_libs.public_models import BlockType  # noqa: PLC0415
 
     bundle = ir_bundle(
         blocks=[
@@ -375,7 +369,6 @@ def test_download_non_latin1_filename_uses_rfc5987(
 
 def test_view_endpoints_unknown_document_is_404(client, fastapi_app, monkeypatch) -> None:
     """An unknown document id is a 404 on both view endpoints (guarded before rendering)."""
-    from backend.context import CONTEXT  # noqa: PLC0415
 
     documents = SimpleNamespace(get=AsyncMock(return_value=None), get_ir=AsyncMock())
     monkeypatch.setattr(CONTEXT, "database", SimpleNamespace(documents=documents))

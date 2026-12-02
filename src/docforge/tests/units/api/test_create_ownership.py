@@ -13,12 +13,14 @@ import uuid
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
+from backend.context import CONTEXT
+from backend.libs.auth.principal import AuthPrincipal
+from backend.routers.collections.store_sync import CollectionStoreSync
+
 NEW_ID = "33333333-3333-3333-3333-333333333333"
 
 
 def _principal(*, permissions):
-    from backend.libs.auth.principal import AuthPrincipal  # noqa: PLC0415
-
     key = SimpleNamespace(id=uuid.uuid4(), permissions=permissions)
     return AuthPrincipal(
         user=SimpleNamespace(is_active=True), key=key, is_full_access=permissions is None
@@ -26,8 +28,6 @@ def _principal(*, permissions):
 
 
 def _mock_auth(monkeypatch):
-    from backend.context import CONTEXT  # noqa: PLC0415
-
     grant = AsyncMock(return_value=True)
     monkeypatch.setattr(
         CONTEXT, "database", SimpleNamespace(auth=SimpleNamespace(grant_collection_to_key=grant))
@@ -36,8 +36,6 @@ def _mock_auth(monkeypatch):
 
 
 async def test_scoped_create_delegates_grant_to_facade(fastapi_app, monkeypatch) -> None:
-    from backend.routers.collections.store_sync import CollectionStoreSync  # noqa: PLC0415
-
     grant = _mock_auth(monkeypatch)
     principal = _principal(
         permissions={"capabilities": ["read", "write", "create"], "collections": []}
@@ -50,8 +48,6 @@ async def test_scoped_create_delegates_grant_to_facade(fastapi_app, monkeypatch)
 
 
 async def test_full_access_key_is_not_extended(fastapi_app, monkeypatch) -> None:
-    from backend.routers.collections.store_sync import CollectionStoreSync  # noqa: PLC0415
-
     grant = _mock_auth(monkeypatch)
     await CollectionStoreSync.grant_creator_scope(_principal(permissions=None), NEW_ID)
     # A NULL-permission (full-access) key short-circuits app-side — the façade is never called.
@@ -59,8 +55,6 @@ async def test_full_access_key_is_not_extended(fastapi_app, monkeypatch) -> None
 
 
 async def test_wildcard_key_still_delegates_to_facade(fastapi_app, monkeypatch) -> None:
-    from backend.routers.collections.store_sync import CollectionStoreSync  # noqa: PLC0415
-
     grant = _mock_auth(monkeypatch)
     principal = _principal(permissions={"capabilities": ["create"], "collections": ["*"]})
 

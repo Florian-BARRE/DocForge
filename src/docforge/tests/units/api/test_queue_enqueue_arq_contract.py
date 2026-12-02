@@ -14,13 +14,15 @@ fakeredis, not a real Redis: stays in the serviceless suite (no service, no netw
 """
 
 import fakeredis
+from arq.connections import ArqRedis
 from arq.constants import job_key_prefix
 from arq.jobs import deserialize_job_raw
+
+from backend.utils.queue import QueueClient
 
 
 async def _fake_pool():
     """A real ``ArqRedis`` wired onto an in-memory fakeredis backend."""
-    from arq.connections import ArqRedis  # noqa: PLC0415
 
     fake = fakeredis.FakeAsyncRedis()
     return ArqRedis(connection_pool=fake.connection_pool), fake
@@ -39,7 +41,6 @@ async def test_enqueue_ingest_wire_payload_has_no_stray_kwargs(fastapi_app) -> N
     ``force`` is part of ingest_document's signature (a normal task kwarg, like correlation_id), so it
     is NOT a stray kwarg — the contract this guards is that no UNDECLARED / arq-control kwarg leaks
     onto the wire (which would be stuffed into the task args and crash the worker at dispatch)."""
-    from backend.utils.queue import QueueClient  # noqa: PLC0415
 
     pool, fake = await _fake_pool()
     client = QueueClient("redis://localhost:6379")

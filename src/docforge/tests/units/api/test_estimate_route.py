@@ -11,6 +11,8 @@ from unittest.mock import AsyncMock
 
 import pytest
 
+from backend.context import CONTEXT
+from backend.libs.corpus import DocumentSelectorResolver
 from shared_libs.pipelines.ingest.stages import IngestAssembler, default_state
 from shared_libs.services.db.postgresql.tables import DocumentStatus
 
@@ -32,7 +34,6 @@ def _pending_doc(file_size: int, page_count: int | None) -> SimpleNamespace:
 @pytest.fixture
 def wired(fastapi_app, monkeypatch):
     """Patch the collection read, its schema, and its documents; return the collection mock."""
-    from backend.context import CONTEXT  # noqa: PLC0415 — deferred until app/ is on sys.path
 
     collection = AsyncMock(return_value=SimpleNamespace(pipeline=_default_pipeline_blob()))
     monkeypatch.setattr(CONTEXT.database.collections, "get", collection)
@@ -94,7 +95,6 @@ def test_estimate_scope_is_bounded_and_scaled_to_true_count(
     ``count_for_collection`` reports 10 documents but only 2 rows are ever loaded (the sample); the
     estimate must reflect all 10 via linear scaling (document_count seam), never just the 2 measured.
     """
-    from backend.context import CONTEXT  # noqa: PLC0415
 
     monkeypatch.setattr(
         CONTEXT.database.collections,
@@ -131,8 +131,6 @@ def test_estimate_explicit_ids_subset_is_capped_and_scaled(
     slices the first ``ESTIMATE_MAX_SAMPLE_DOCUMENTS`` before ever calling ``get_by_ids`` — so a
     10-id subset request measures only the capped sample yet still scales to the full 10.
     """
-    from backend.context import CONTEXT  # noqa: PLC0415
-    from backend.libs.corpus import DocumentSelectorResolver  # noqa: PLC0415
 
     # The cap is read from RUNTIME_CONFIG once, at CONTEXT.estimate_service CONSTRUCTION time (app
     # boot) — patching RUNTIME_CONFIG after boot would not reach the already-captured instance
@@ -167,7 +165,6 @@ def test_estimate_explicit_ids_subset_is_capped_and_scaled(
 
 def test_estimate_unknown_collection_is_404(client, fastapi_app, monkeypatch) -> None:
     """An unknown collection is a 404, mirroring the other collection reads."""
-    from backend.context import CONTEXT  # noqa: PLC0415
 
     monkeypatch.setattr(CONTEXT.database.collections, "get", AsyncMock(return_value=None))
     response = client.post(f"/api/v1/collections/{uuid.uuid4()}/estimate")

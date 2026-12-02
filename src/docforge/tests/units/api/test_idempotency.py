@@ -7,8 +7,7 @@ key with a different body is 422; an in-progress duplicate is 409; a 5xx / excep
 is a transparent passthrough; and a normal (non-replayed) request still sees its full body via the
 re-fed receive channel.
 
-All store access is mocked via CONTEXT.database.idempotency; ``from backend...`` imports are deferred
-until the ``fastapi_app`` fixture has registered app/ on sys.path (module-top imports fail collection).
+All store access is mocked via CONTEXT.database.idempotency.
 """
 
 import hashlib
@@ -18,6 +17,19 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
+
+from backend.context import CONTEXT
+from backend.libs.auth.principal import AuthPrincipal
+from backend.libs.idempotency import (
+    IdempotencyActorScope,
+    IdempotencyEligibility,
+    IdempotencyMiddleware,
+    IdempotencySettings,
+)
+from backend.libs.metrics import SCOPE_ROUTE_TEMPLATE
+from config import RUNTIME_CONFIG
+from shared_libs.services.db.facades import IdempotencyBegin, IdempotencyRecord
+from shared_libs.services.db.postgresql.tables import IdempotencyState
 
 KEY_ID = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
 USER_ID = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"
@@ -29,8 +41,6 @@ _KEY = "idem-key-123"
 
 
 def _principal(*, user=None, key=None):
-    from backend.libs.auth.principal import AuthPrincipal  # noqa: PLC0415
-
     return AuthPrincipal(user=user, key=key, is_full_access=key is None)
 
 
@@ -42,8 +52,6 @@ def _full():
 
 
 def _record(*, state, fingerprint, status=None, body=None, media_type=None, created_at=None):
-    from shared_libs.services.db.facades import IdempotencyRecord  # noqa: PLC0415
-
     return IdempotencyRecord(
         state=state,
         request_fingerprint=fingerprint,
@@ -55,8 +63,6 @@ def _record(*, state, fingerprint, status=None, body=None, media_type=None, crea
 
 
 def _begin(*, created, record):
-    from shared_libs.services.db.facades import IdempotencyBegin  # noqa: PLC0415
-
     return IdempotencyBegin(created=created, record=record)
 
 
@@ -70,8 +76,6 @@ def _fingerprint(body: bytes) -> str:
 def _settings():
     """Build the injected IdempotencySettings from the (possibly monkeypatched) runtime config, the
     way the composition root (``backend/app.py``) does."""
-    from backend.libs.idempotency import IdempotencySettings  # noqa: PLC0415
-    from config import RUNTIME_CONFIG  # noqa: PLC0415
 
     return IdempotencySettings(
         enabled=RUNTIME_CONFIG.IDEMPOTENCY_ENABLED,
@@ -92,8 +96,6 @@ async def _drive(
     raises: Exception | None = None,
 ):
     """Run IdempotencyMiddleware over a body-reading stub downstream; return (sent, state)."""
-    from backend.context import CONTEXT  # noqa: PLC0415
-    from backend.libs.idempotency import IdempotencyMiddleware  # noqa: PLC0415
 
     # monkeypatch (not a bare assignment) so the shared session-scoped CONTEXT is restored per test.
     monkeypatch.setattr(CONTEXT, "database", SimpleNamespace(idempotency=idempotency))
@@ -176,10 +178,6 @@ async def test_eligible_request_stashes_route_template_for_metrics(
 ) -> None:
     """An eligible keyed request stamps its route TEMPLATE on the scope for the outer metrics
     middleware, so a replay/reject that short-circuits before routing is still attributed correctly."""
-    from backend.context import CONTEXT  # noqa: PLC0415
-    from backend.libs.idempotency import IdempotencyMiddleware  # noqa: PLC0415
-    from backend.libs.metrics import SCOPE_ROUTE_TEMPLATE  # noqa: PLC0415
-    from shared_libs.services.db.postgresql.tables import IdempotencyState  # noqa: PLC0415
 
     cached = _record(
         state=IdempotencyState.completed,
@@ -248,8 +246,6 @@ async def test_eligible_request_stashes_route_template_for_metrics(
     ],
 )
 def test_eligibility_matches_template(fastapi_app, method, path, expected) -> None:
-    from backend.libs.idempotency import IdempotencyEligibility  # noqa: PLC0415
-
     assert IdempotencyEligibility.match(method, path) == expected
 
 
@@ -266,8 +262,6 @@ def test_eligibility_matches_template(fastapi_app, method, path, expected) -> No
     ],
 )
 def test_eligibility_rejects_non_allowlisted(fastapi_app, method, path) -> None:
-    from backend.libs.idempotency import IdempotencyEligibility  # noqa: PLC0415
-
     assert IdempotencyEligibility.match(method, path) is None
 
 
@@ -275,21 +269,15 @@ def test_eligibility_rejects_non_allowlisted(fastapi_app, method, path) -> None:
 
 
 def test_actor_scope_prefers_key(fastapi_app) -> None:
-    from backend.libs.idempotency import IdempotencyActorScope  # noqa: PLC0415
-
     assert IdempotencyActorScope.resolve(_full()) == f"key:{KEY_ID}"
 
 
 def test_actor_scope_user_without_key(fastapi_app) -> None:
-    from backend.libs.idempotency import IdempotencyActorScope  # noqa: PLC0415
-
     user = SimpleNamespace(id=uuid.UUID(USER_ID), username="u")
     assert IdempotencyActorScope.resolve(_principal(user=user)) == f"user:{USER_ID}"
 
 
 def test_actor_scope_anon_when_no_identity(fastapi_app) -> None:
-    from backend.libs.idempotency import IdempotencyActorScope  # noqa: PLC0415
-
     assert IdempotencyActorScope.resolve(_principal()) == "anon"
     assert IdempotencyActorScope.resolve(None) == "anon"
 
@@ -299,7 +287,6 @@ def test_actor_scope_anon_when_no_identity(fastapi_app) -> None:
 
 async def test_new_key_runs_once_and_caches(fastapi_app, monkeypatch) -> None:
     """A first keyed request runs the handler once, its body is re-fed intact, and a 201 is cached."""
-    from shared_libs.services.db.postgresql.tables import IdempotencyState  # noqa: PLC0415
 
     idempotency = SimpleNamespace(
         begin=AsyncMock(
@@ -337,7 +324,6 @@ async def test_new_key_runs_once_and_caches(fastapi_app, monkeypatch) -> None:
 
 async def test_replay_same_key_and_body(fastapi_app, monkeypatch) -> None:
     """A retry with the same key+body replays the cached response and never re-invokes the handler."""
-    from shared_libs.services.db.postgresql.tables import IdempotencyState  # noqa: PLC0415
 
     cached = _record(
         state=IdempotencyState.completed,
@@ -370,7 +356,6 @@ async def test_replay_reproduces_a_cached_4xx_verbatim(fastapi_app, monkeypatch)
     200 only when it is falsy — so this pins that a genuinely-cached 4xx status survives the
     default and reaches the client unchanged.
     """
-    from shared_libs.services.db.postgresql.tables import IdempotencyState  # noqa: PLC0415
 
     cached = _record(
         state=IdempotencyState.completed,
@@ -403,7 +388,6 @@ async def test_replay_restores_status_body_content_type_and_marker(
     middleware), so the replayed response carries only these fields — this pins that contract so a
     future header-fidelity change is a conscious, tested edit.
     """
-    from shared_libs.services.db.postgresql.tables import IdempotencyState  # noqa: PLC0415
 
     cached = _record(
         state=IdempotencyState.completed,
@@ -429,7 +413,6 @@ async def test_replay_restores_status_body_content_type_and_marker(
 
 async def test_same_key_different_body_is_422(fastapi_app, monkeypatch) -> None:
     """A completed record whose fingerprint differs → key reused with a different body → 422."""
-    from shared_libs.services.db.postgresql.tables import IdempotencyState  # noqa: PLC0415
 
     cached = _record(
         state=IdempotencyState.completed,
@@ -452,7 +435,6 @@ async def test_same_key_different_body_is_422(fastapi_app, monkeypatch) -> None:
 
 async def test_in_progress_duplicate_is_409(fastapi_app, monkeypatch) -> None:
     """A still-in-progress record (a concurrent first request) → 409, retry later."""
-    from shared_libs.services.db.postgresql.tables import IdempotencyState  # noqa: PLC0415
 
     in_flight = _record(state=IdempotencyState.in_progress, fingerprint=_fingerprint(_BODY))
     idempotency = SimpleNamespace(
@@ -486,7 +468,6 @@ async def test_vanished_record_is_409(fastapi_app, monkeypatch) -> None:
 
 async def test_stale_in_progress_is_reclaimed_and_reruns(fastapi_app, monkeypatch) -> None:
     """A stale in-progress guard (owner crashed pre-cache) is reclaimed → the retry re-runs + caches."""
-    from shared_libs.services.db.postgresql.tables import IdempotencyState  # noqa: PLC0415
 
     stale = _record(
         state=IdempotencyState.in_progress,
@@ -516,7 +497,6 @@ async def test_stale_in_progress_is_reclaimed_and_reruns(fastapi_app, monkeypatc
 
 async def test_fresh_in_progress_is_not_reclaimed(fastapi_app, monkeypatch) -> None:
     """A fresh in-flight guard (within the in-progress TTL) still 409s — never reclaimed/re-run."""
-    from shared_libs.services.db.postgresql.tables import IdempotencyState  # noqa: PLC0415
 
     fresh = _record(
         state=IdempotencyState.in_progress,
@@ -541,7 +521,6 @@ async def test_fresh_in_progress_is_not_reclaimed(fastapi_app, monkeypatch) -> N
 
 async def test_lost_reclaim_race_falls_back_to_replay(fastapi_app, monkeypatch) -> None:
     """Losing the reclaim race re-reads the incumbent: a now-completed record replays its cache."""
-    from shared_libs.services.db.postgresql.tables import IdempotencyState  # noqa: PLC0415
 
     stale = _record(
         state=IdempotencyState.in_progress,
@@ -580,7 +559,6 @@ async def test_lost_reclaim_race_falls_back_to_replay(fastapi_app, monkeypatch) 
 async def test_4xx_from_the_handler_is_cached_not_dropped(fastapi_app, monkeypatch) -> None:
     """A 4xx (e.g. a validation 422 from the wrapped route) is DEFINITIVE, not transient — the
     cache floor is 500, so it is completed (cached) exactly like a 2xx, never dropped like a 5xx."""
-    from shared_libs.services.db.postgresql.tables import IdempotencyState  # noqa: PLC0415
 
     idempotency = SimpleNamespace(
         begin=AsyncMock(
@@ -614,7 +592,6 @@ async def test_4xx_from_the_handler_is_cached_not_dropped(fastapi_app, monkeypat
 
 async def test_5xx_is_not_cached(fastapi_app, monkeypatch) -> None:
     """A 5xx is transient → the guard row is dropped (not completed) so a retry re-runs."""
-    from shared_libs.services.db.postgresql.tables import IdempotencyState  # noqa: PLC0415
 
     idempotency = SimpleNamespace(
         begin=AsyncMock(
@@ -639,7 +616,6 @@ async def test_5xx_is_not_cached(fastapi_app, monkeypatch) -> None:
 
 async def test_handler_exception_drops_row_and_propagates(fastapi_app, monkeypatch) -> None:
     """A raising handler → the guard row is dropped and the exception propagates (nothing cached)."""
-    from shared_libs.services.db.postgresql.tables import IdempotencyState  # noqa: PLC0415
 
     idempotency = SimpleNamespace(
         begin=AsyncMock(
@@ -661,8 +637,6 @@ async def test_handler_exception_drops_row_and_propagates(fastapi_app, monkeypat
 
 async def test_over_cap_response_is_not_cached(fastapi_app, monkeypatch) -> None:
     """A definitive response whose body exceeds the cap is served but NOT cached → the row is dropped."""
-    from config import RUNTIME_CONFIG  # noqa: PLC0415
-    from shared_libs.services.db.postgresql.tables import IdempotencyState  # noqa: PLC0415
 
     # Cap above the (tiny) request body but below the response body: the request is guarded normally,
     # only the response caching is what the cap must veto.
@@ -698,8 +672,6 @@ async def test_over_cap_response_is_not_cached(fastapi_app, monkeypatch) -> None
 
 async def test_under_cap_response_is_cached(fastapi_app, monkeypatch) -> None:
     """A definitive response within the cap is cached for replay (the counterpart of the over-cap case)."""
-    from config import RUNTIME_CONFIG  # noqa: PLC0415
-    from shared_libs.services.db.postgresql.tables import IdempotencyState  # noqa: PLC0415
 
     monkeypatch.setattr(RUNTIME_CONFIG, "IDEMPOTENCY_MAX_BODY_BYTES", 1024)
     idempotency = SimpleNamespace(
@@ -758,7 +730,6 @@ async def test_missing_header_passthrough(fastapi_app, monkeypatch) -> None:
 
 async def test_disabled_flag_passthrough(fastapi_app, monkeypatch) -> None:
     """IDEMPOTENCY_ENABLED=false → transparent passthrough."""
-    from config import RUNTIME_CONFIG  # noqa: PLC0415
 
     monkeypatch.setattr(RUNTIME_CONFIG, "IDEMPOTENCY_ENABLED", False)
     idempotency = SimpleNamespace(begin=AsyncMock(), complete=AsyncMock(), delete=AsyncMock())
@@ -771,7 +742,6 @@ async def test_disabled_flag_passthrough(fastapi_app, monkeypatch) -> None:
 
 async def test_over_cap_body_skips_idempotency(fastapi_app, monkeypatch) -> None:
     """An eligible body over the buffer cap SKIPS idempotency and streams the full body through."""
-    from config import RUNTIME_CONFIG  # noqa: PLC0415
 
     monkeypatch.setattr(RUNTIME_CONFIG, "IDEMPOTENCY_MAX_BODY_BYTES", 4)
     big_body = b'{"name":"a-body-well-over-four-bytes"}'

@@ -4,6 +4,12 @@ store-backed behaviour (real 404s, metadata resolution, IR/chunk shapes, blob st
 exercised live against the running stack — see the live verification in the delivery report.
 """
 
+import uuid
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
+
+from backend.context import CONTEXT
+
 
 def test_explorer_and_blob_routes_are_registered(fastapi_app) -> None:
     """The read surface must be present in the API contract, with the right methods."""
@@ -41,11 +47,6 @@ def test_chunks_endpoint_returns_heading_path_and_resolved_page(
 ) -> None:
     """GET /documents/{id}/chunks carries heading_path + the primary block's page (search-hit
     parity), so the explorer UI no longer reconstructs them."""
-    import uuid  # noqa: PLC0415
-    from types import SimpleNamespace  # noqa: PLC0415
-    from unittest.mock import AsyncMock  # noqa: PLC0415
-
-    from backend.context import CONTEXT  # noqa: PLC0415
 
     doc_id = uuid.uuid4()
     chunk_id = uuid.uuid4()
@@ -95,11 +96,6 @@ def test_provenance_does_not_shadow_success_with_a_later_failed_run(
     latest job — so a failed re-run queued after a successful ingest can never describe an IR it did
     not produce. The route must use the successful seam and report that DONE job's id + trace.
     """
-    import uuid  # noqa: PLC0415
-    from types import SimpleNamespace  # noqa: PLC0415
-    from unittest.mock import AsyncMock  # noqa: PLC0415
-
-    from backend.context import CONTEXT  # noqa: PLC0415
 
     doc_id = uuid.uuid4()
     successful_job_id = uuid.uuid4()
