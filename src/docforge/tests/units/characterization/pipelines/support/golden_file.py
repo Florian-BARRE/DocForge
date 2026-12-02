@@ -36,14 +36,17 @@ class GoldenFile:
         """Assert ``actual`` equals the snapshot stored under ``key`` (or rewrite it when regenerating)."""
         actual = self.normalise(actual)
         if os.environ.get(REGENERATE_ENV) == "1":
-            snapshots = json.loads(self._path.read_text()) if self._path.exists() else {}
+            snapshots = (
+                json.loads(self._path.read_text(encoding="utf-8")) if self._path.exists() else {}
+            )
             snapshots[key] = actual
             self._path.parent.mkdir(parents=True, exist_ok=True)
             self._path.write_text(
-                json.dumps(snapshots, indent=1, sort_keys=True, ensure_ascii=False) + "\n"
+                json.dumps(snapshots, indent=1, sort_keys=True, ensure_ascii=False) + "\n",
+                encoding="utf-8",
             )
             return
-        snapshots = json.loads(self._path.read_text())
+        snapshots = json.loads(self._path.read_text(encoding="utf-8"))
         assert key in snapshots, f"no snapshot '{key}' in {self._path.name}"
         assert actual == snapshots[key], (
             f"'{key}' drifted from its golden ({self._path.name}). This is a characterization "
