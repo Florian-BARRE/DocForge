@@ -16,11 +16,13 @@ dependencies = [
     # version — adding them moves zero resolved versions. Internal libs (configplusplus,
     # loggerplusplus) and transitively-driven deps (redis via arq, tiktoken via
     # langchain-openai) are left unbounded on purpose — their version is not ours to steer.
+    # Tighter caps (fastapi, pydantic, configplusplus, langchain, alembic, qdrant-client, pypdf,
+    # pypdfium2, sqlalchemy, asyncpg) hold the deployed release's lines: see docs/dependencies.md.
     # Web framework (uvicorn + python-multipart come transitively via [standard])
-    "fastapi[standard]>=0.162.7,<1",
-    "pydantic>=2.14.3,<3",
+    "fastapi[standard]>=0.141.1,<0.142",
+    "pydantic>=2.13.5,<2.14",
     # Config & logging (internal libraries, pulled from the default index)
-    "configplusplus>=0.4.0",
+    "configplusplus>=0.3.0,<0.4",
     "loggerplusplus>=1.2.0",
     # Startup banner (used by the FastAPI lifespan)
     "pyfiglet>=1.0.2,<2",
@@ -28,16 +30,16 @@ dependencies = [
     # cap tight at the next minor, where its API can break.
     "arq>=0.28.0,<0.29",
     # LLM — LangChain message types + adapted chat clients (per provider node)
-    "langchain-core>=1.8.0,<2",
-    "langchain-openai>=1.7.4,<2",
+    "langchain-core>=1.6.1,<1.7",
+    "langchain-openai>=1.6.0,<1.7",
     "langchain-mistralai>=1.1.6,<2",
     "sqlalchemy[asyncio]>=2.0.51,<2.1",
     # asyncpg is pre-1.0: cap tight at the next minor.
     "asyncpg>=0.31.0,<0.32",
-    "alembic>=1.20.1,<2",
-    "qdrant-client>=1.20.0,<2",
+    "alembic>=1.19.1,<1.20",
+    "qdrant-client>=1.19.0,<1.20",
     "aioboto3>=15.5.0,<16",
-    "pypdf>=7.0.1,<8",
+    "pypdf>=6.21.4,<7",
     "httpx>=0.28.1,<1",
     # Token counting (chunker) — transitive via langchain-openai anyway; declared for intent.
     # Left unbounded: its effective version is driven by langchain-openai's own resolution.
@@ -115,7 +117,7 @@ worker = [
     # The <5 cap is also CVE-relevant (a deliberate security pin), not only an API-compat guard.
     "transformers>=4.46,<5",
     "pillow>=13.0.0,<14",
-    "pypdfium2>=5.15.0,<6",
+    "pypdfium2>=5.13.0,<5.14",
     "rapidocr-onnxruntime>=1.4.4,<2",
     "pytesseract>=0.3,<0.4",
 ]
