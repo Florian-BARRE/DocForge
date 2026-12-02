@@ -30,6 +30,13 @@ The rule: **break nothing, docling least of all.**
   and, when `src/docforge`'s own dependencies move (FastAPI, pydantic, the parsers...), a smoke ingest
   on a real document. A compose or Dockerfile pin moving: `make config-check-all` (needs Docker).
   Frontend: `npm ci` and `npm run build` in `src/docforge/app/frontend`.
+- **uv in CI** is one exact release, `UV_VERSION` in the workflow-level `env:` of every workflow
+  that installs it (`gate.yml`, `release-sdk.yml`, `retrieval-quality.yml`), passed to each
+  `astral-sh/setup-uv` step as `version`: a new uv release cannot change what `uv lock --check`
+  accepts between two runs. It moves by hand, in a `ci` pull request (a workflow path: the maintainer
+  merges): the same value in every workflow, and the gate green with it, `uv lock --check` included.
+  `test_uv_version_pin.py` checks the steps and that the values match. The uv of the Docker build
+  stages (`ghcr.io/astral-sh/uv:<version>-...`) is a separate pin, moved with the images.
 - **The docling family** (`docling`, `docling-slim`, `docling-core`, `docling-parse`,
   `docling-ibm-models`) moves only in its own pull request, with a before/after conversion check of
   reference documents; the description says what changes in the conversion output and whether a
