@@ -36,6 +36,16 @@ function jsonResponse(body: unknown, status: number, headers: Record<string, str
   return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", ...headers } });
 }
 
+/** Reads a Blob as text through FileReader: jsdom 25's Blob has no `text()` method. */
+function readBlobText(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result as string);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsText(blob);
+  });
+}
+
 /** Runs apiFetch against one error response and returns the HttpError it throws. */
 async function errorOf(response: Response): Promise<HttpError> {
   fetchMock.mockResolvedValueOnce(response);
@@ -285,7 +295,7 @@ describe("apiFetchBlob", () => {
   it("returns the response Blob and sends no headers without a token", async () => {
     fetchMock.mockResolvedValueOnce(new Response("bytes", { status: 200 }));
     const blob = await apiFetchBlob("/img");
-    expect(await blob.text()).toBe("bytes");
+    expect(await readBlobText(blob)).toBe("bytes");
     expect(fetchMock).toHaveBeenCalledWith("/img", { headers: undefined });
   });
 

@@ -24,11 +24,12 @@ export function useJobDetail(jobId: string, collectionId: string) {
   // Re-render every 5s while running so an elapsed-in-stage computed from Date.now() (below)
   // doesn't freeze between status frames — needed for the "running long" flag to stay live.
   const [, tick] = useState(0);
+  const jobStatus = job?.status;
   useEffect(() => {
-    if (!job || TERMINAL.has(job.status)) return;
+    if (!jobStatus || TERMINAL.has(jobStatus)) return;
     const id = window.setInterval(() => tick((n) => n + 1), 5000);
     return () => window.clearInterval(id);
-  }, [job?.status]);
+  }, [jobStatus]);
 
   if (!job) return { job: null, events, error, live, patchJob } as const;
 

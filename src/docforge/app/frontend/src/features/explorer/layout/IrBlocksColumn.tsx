@@ -10,7 +10,7 @@ import { ReadingOrderEntry } from "./ReadingOrderEntry";
 import { blockPageNumberOf } from "../format";
 
 interface IrBlocksColumnProps {
-  midColRef: RefObject<HTMLDivElement | null>;
+  midColRef: RefObject<HTMLDivElement>;
   irRefs: MutableRefObject<Map<string, HTMLDivElement>>;
   blocks: IRBlock[];
   chunkByBlockId: Map<string, ChunkInfo>;

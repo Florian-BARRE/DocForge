@@ -11,7 +11,7 @@ import type { ChunkMember } from "./chunkAssembly";
 import { ChunkColumnCard } from "./ChunkColumnCard";
 
 interface ChunkPlacementColumnProps {
-  chunkColRef: RefObject<HTMLDivElement | null>;
+  chunkColRef: RefObject<HTMLDivElement>;
   chunkRefs: MutableRefObject<Map<string, HTMLDivElement>>;
   chunks: ChunkInfo[];
   membersByChunk: Map<string, ChunkMember[]>;
