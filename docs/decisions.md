@@ -1,0 +1,48 @@
+# Decisions
+
+The technical decisions recorded in this repository (merged pull requests and the living docs), newest
+first, one line each with its reason and its source. Apply them; a change that reverses one is a new
+decision for the maintainer.
+
+## 02/12/2026
+
+- **Retrieval quality is checked on demand, against the whole stack on a GitHub runner**:
+  `retrieval-quality.yml` (manual only) stands the dev-cpu stack up with a pinned, checksum-verified
+  Compose v5.6.1 and authentication on, then runs the retrieval gate, the conversion corpus and an MCP
+  journey; its baseline is seeded from the first green run, because the all-zero placeholder could not
+  catch a regression (#362, #363).
+- **An unreleased commit is tried through `preview-<sha7>` images**: a manual workflow pushes them to
+  GHCR after the gate, never `:latest`, the SDK, a tag or a GitHub release, so a commit can be run
+  before a release without publishing anything (#360, [deployment.md](deployment.md)).
+- **Dependencies return to the deployed release's versions (v0.31.3)**: the model servers to fastapi
+  0.141 (#356), the SQL stack to SQLAlchemy 2.0 and asyncpg 0.31 (#357), the API, LLM and PDF clients
+  (#359) and the frontend to React 18 and Vite 6 (#358), so the code matches the deployed release until
+  a release is proven end to end; security fixes are kept, and the holds are in
+  [dependencies.md](dependencies.md).
+- **A held line still takes its security patches**: dnspython and opentelemetry-api move for their open
+  advisories (#361).
+
+## 16/11/2026
+
+- **Dependabot version updates are disabled; dependencies move by hand behind the live conversion
+  smoke**: the entries and their holds stay so security updates can still fire (#351,
+  [dependencies.md](dependencies.md)).
+- **The four model servers share `src/model_server_core`**: one torch-free skeleton (config, facade,
+  lifespan, `/health`, typed 500 with a correlation id, guards) instead of four copies (#320, #335–#338,
+  [architecture.md](architecture.md) §2).
+- **Frontend imports flow `features` → `shell` → `components` → `hooks`, and navigation goes through a
+  typed route table and `useNavigate()`**: no prop drilling of `onNavigate`, each rule guarded by a
+  structure test (#340, #342).
+
+## 15/11/2026
+
+- **Structural ratchets guard the architecture**: node purity, layers, file size and canonical IR
+  become tests whose allowlists only shrink (#316, [architecture.md](architecture.md) §6).
+- **The SDK's sync client is generated from the async one**: one source for both, public surface
+  unchanged (#314).
+
+## 14/11/2026
+
+- **`RUNTIME_CONFIG` is read only at entry points and composition roots**: a ratchet records the reads
+  still elsewhere (#303).
+- **The worker reaches S3 through the façades only**: no direct store client in the worker (#313).

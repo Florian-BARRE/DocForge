@@ -86,6 +86,18 @@ prod compose**, so front it with TLS on an untrusted network and set its stdio-o
 `DOCFORGE_API_TOKEN` fallback to a non-root key (or leave it empty) — never a root/admin key. See
 the [MCP guide](mcp.md#access-control) for the full model, transports, ports, and connecting a client.
 
+## Releases (maintainer only)
+
+A release is the maintainer's alone: contributors and agents never push a `v*` or `sdk-v*` tag and
+never change the release workflow.
+
+- `.github/workflows/release-sdk.yml` runs on a pushed tag. `v*` runs the gate, then publishes the SDK
+  (`docforge-sdk` on PyPI, Trusted Publishing through OIDC in the `pypi` environment) and the GHCR
+  images (`GITHUB_TOKEN` with `packages: write`), then scans the images; `sdk-v*` publishes the SDK only.
+- The version moves with `scripts/set_version.sh X.Y.Z`: docforge, mcp and the SDK in lockstep, bge and
+  paddle on their own versions (`test_version_alignment.py` checks it).
+- No `pull_request_target` workflow and no stored secret: the workflows use only `GITHUB_TOKEN`.
+
 ## Trying an unpublished version (preview images)
 
 To run a commit that is not released yet, the maintainer starts the manual workflow

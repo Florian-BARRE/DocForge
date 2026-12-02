@@ -9,7 +9,10 @@ Dependabot **version updates are disabled** (`open-pull-requests-limit: 0` on ev
 `.github/dependabot.yml`): dependencies move by hand, behind the live conversion smoke. The entries
 and their `ignore:` holds stay, so the ecosystems remain registered and Dependabot **security**
 updates can still fire (they depend on the repository's Dependabot security-updates setting, not on
-`dependabot.yml`).
+`dependabot.yml`). They are meant to stay on (public repository, published SDK), but as of 2026-11-16
+that setting is **disabled** (check with `gh api repos/Florian-BARRE/DocForge/automated-security-fixes`),
+so no security pull request is opened until the maintainer enables it in Settings → Code security.
+A major still merges only with the maintainer's go.
 
 The rule: **break nothing, docling least of all.**
 
