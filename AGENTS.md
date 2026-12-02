@@ -19,7 +19,9 @@ commands for each project you touched, from that project's directory:
 | `src/docforge/app/frontend` | `npm ci`; `npm run lint`; `npx tsc --noEmit`; `npm run test`; `npm run build` |
 | SDK parity (`sdk-parity` job) | from `src/docforge`: `uv run python app/scripts/dump_openapi.py > /tmp/current_openapi.json`; then from `src/docforge_sdk`: `uv run python tests/check_schema_drift.py /tmp/current_openapi.json` |
 
-Left to the CI: `db-tests` (`tests/db`, `-m db`, a real Postgres) and `docker-build` (the seven CPU
+Manual, never on a pull request: `retrieval-quality.yml` (workflow_dispatch) builds the whole dev-cpu
+stack on a GitHub runner and runs the retrieval gate, the conversion corpus and an MCP journey against
+it; only florian dispatches it. Left to the CI: `db-tests` (`tests/db`, `-m db`, a real Postgres) and `docker-build` (the seven CPU
 images, no push). Not in the gate yet, run by hand: `uv lock --check` in each project whose
 `pyproject.toml` or `uv.lock` moved, and the same commands as `src/mineru_server` in
 `src/model_server_core` when you touch it.

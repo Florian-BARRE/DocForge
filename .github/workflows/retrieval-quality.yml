@@ -1,30 +1,25 @@
-# ============================================================================
-# Retrieval-quality regression gate — MANUAL, NON-BLOCKING.
+# ====== Code Summary ======
+# End-to-end proof of the whole stack — MANUAL (workflow_dispatch only), NON-BLOCKING.
+#   full-stack  builds the dev-cpu stack from THIS checkout (compose/compose.dev-cpu.yml, profile
+#               `full`: app, worker, mcp, bge_server, paddle_server, frontend, postgres, redis,
+#               qdrant, seaweedfs, gotenberg) with authentication ON, waits until every service is
+#               healthy, then runs three independent checks against it:
+#                 1. retrieval quality: the synthetic regulatory corpus (6 documents, 48 queries)
+#                    through the product-default pipeline, hit@5/hit@10/MRR vs the committed
+#                    baseline (tests/rag_eval/gate.py; hit@1 reported, never gated);
+#                 2. conversion: the 5-document corpus of tests/live/conversion_corpus, each
+#                    fingerprint (IR, chunks, metadata, API shapes) vs the committed snapshot;
+#                 3. MCP: over the streamable-HTTP server, a bearer-less request gets 401, then an
+#                    agent creates a collection, uploads a note, waits, finds it, deletes it.
+# Runner: GitHub-hosted ubuntu-latest (CPU only: no GPU image, no mineru/dots_ocr).
+# Does not: push an image or a package, run on a pull request or a schedule. Nothing `needs:` it.
 #
-# What this is: stands up the full dev-cpu stack BUILT FROM THE CURRENT TREE
-# (compose/compose.dev-cpu.yml --profile full up --build), runs the deterministic SYNTHETIC
-# regulatory corpus (tests/rag_eval/synthetic.py — 6 regulations, 48 single-clause-evidence
-# queries, zero network/API cost) through the PRODUCT-DEFAULT pipeline, and compares hit@5 /
-# hit@10 / MRR against the committed baseline (tests/rag_eval/baselines/regulatory.json).
-# hit@1 is reported but never gated (too jittery on 48 queries — see tests/rag_eval/gate.py).
+# Compose: pinned below and installed from the official binary, checksum verified, because the
+# runner's preinstalled Compose (v2.38) refuses the scenario's `include:` of two files that declare
+# the same services ("conflicts with imported resource", #218); Compose v5 merges them.
 #
-# What this is NOT: a merge gate. It is `workflow_dispatch`-only (no `schedule`, no `push`,
-# no `pull_request`) and is NEVER `needs:`-ed by ci.yml / gate.yml / release-sdk.yml (which
-# also publishes the GHCR images), and must never be added to branch-protection required checks. A red
-# run is a real, visible signal (an operator has to notice and act on it) — this is why the
-# comparison step is allowed to FAIL the job outright rather than using `continue-on-error`,
-# which would make the job cosmetic and silently ignored.
-#
-# QASPER (tests/rag_eval/qasper.py) is NEVER used here — its HuggingFace datasets-server fetch
-# is a network/determinism flake; it stays a manual `runner.py` diagnostic (see
-# tests/rag_eval/README.md).
-#
-# Baseline lifecycle: the committed baseline starts as a structurally-correct PLACEHOLDER (see
-# its "note" field) with all-zero metrics — every gated metric trivially passes until the FIRST
-# successful dispatch's numbers are reviewed and committed by a human (or a local
-# `--update-baseline` run against a live dev-cpu stack). A baseline bump with no accompanying
-# retrieval change is a red flag to question in review, never a routine commit.
-# ============================================================================
+# A red run is a real signal to act on, so no step uses continue-on-error. The checks run even when
+# an earlier one fails, so one run reports all three.
 
 name: retrieval-quality
 
@@ -32,122 +27,146 @@ on:
   workflow_dispatch:
     inputs:
       papers:
-        description: "Synthetic regulations to ingest (max 6)."
+        description: "Synthetic regulations to ingest for the retrieval check (1 to 6)."
         required: false
         default: "6"
       tolerance:
-        description: "Absolute regression tolerance for the gated metrics (hit@5/hit@10/MRR)."
+        description: "Absolute regression tolerance of the gated retrieval metrics (hit@5/hit@10/MRR)."
         required: false
         default: "0.05"
 
-# Least-privilege floor, mirroring gate.yml — this job never pushes an image or a package, only
-# reads the checkout and builds/runs the stack locally on the runner.
 permissions:
   contents: read
 
-# A second manual dispatch while one is already running would contend for the same heavy stack
-# (worker CPU-torch layer, BGE-M3 weight load) — never cancel a run already in flight, just queue.
+# Two dispatches would contend for the same heavy stack: queue the second, never cancel a run.
 concurrency:
   group: retrieval-quality
   cancel-in-progress: false
 
+env:
+  # docker/compose release and the SHA-256 of its docker-compose-linux-x86_64 asset (the same
+  # Compose line as the maintainers' machines). Move both together.
+  COMPOSE_VERSION: v5.6.1
+  COMPOSE_SHA256: 47737f4236e6d3ccea7291995203f8f018058783b4c3a9469119811a0b5db8c0
+  # Read by every `docker compose` call below (run from the repository root).
+  COMPOSE_FILE: compose/compose.dev-cpu.yml
+  COMPOSE_PROFILES: full
+  # Ports the dev overlay publishes on the runner.
+  API_URL: http://127.0.0.1:10040
+  MCP_URL: http://127.0.0.1:10048/mcp
+  REPORT_DIR: ${{ github.workspace }}/reports
+
 jobs:
-  retrieval-quality:
-    name: retrieval-quality — synthetic regulatory corpus vs baseline
+  full-stack:
+    name: full stack — retrieval, conversion and MCP checks
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: src/docforge
+    # Cold build (CPU torch, paddle) + weight downloads + three checks; bounded so a hung stack stops.
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Before setup-uv: the cleanup deletes the hosted tool cache, where setup-uv installs uv.
+      - name: Free runner disk
+        run: scripts/ci/free_runner_disk.sh
+
+      - name: Install the pinned Docker Compose (checksum verified)
+        run: scripts/ci/install_compose.sh "$COMPOSE_VERSION" "$COMPOSE_SHA256"
 
       - name: Install uv
         uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
         with:
           enable-cache: true
-          # setup-uv v9 turned prune-cache off by default: keep v5's pruned (smaller) cache, which
-          # shares the repo's GHA cache quota with the docker-build layer caches.
+          # Keep the pruned (smaller) cache: it shares the repo's GHA cache quota.
           prune-cache: true
 
-      - name: Sync dependencies (locked)
-        run: uv sync --frozen
-
-      - name: Materialize app config with auth ON (generated root token)
-        # AUTH_ENABLED=true + a freshly generated AUTH_ROOT_TOKEN so the eval exercises the real
-        # authenticated path (client_from_env requires a token anyway). Appended lines win: Compose's
-        # env_file parsing takes the LAST occurrence of a repeated key, overriding the .env.example
-        # defaults (AUTH_ENABLED=false) above them. DOCFORGE_TOKEN is exported for every later step
-        # via $GITHUB_ENV — the harness (tests/rag_eval/harness.py:client_from_env) reads it directly.
-        working-directory: .
+      - name: Generate the stack's root token (masked)
         run: |
-          cp services/docforge/.env.example services/docforge/.env
-          TOKEN=$(openssl rand -hex 32)
-          {
-            echo "AUTH_ENABLED=true"
-            echo "AUTH_ROOT_TOKEN=${TOKEN}"
-          } >> services/docforge/.env
-          echo "DOCFORGE_TOKEN=${TOKEN}" >> "$GITHUB_ENV"
+          token="$(openssl rand -hex 32)"
+          echo "::add-mask::${token}"
+          echo "DOCFORGE_TOKEN=${token}" >> "$GITHUB_ENV"
 
-      - name: Build + start the dev-cpu stack (current tree)
-        # --profile full is mandatory (app/worker/frontend/mcp sit behind it). --build measures THIS
-        # checkout, not the last published release — the whole point of a tree-regression signal.
-        working-directory: .
-        run: docker compose -f compose/compose.dev-cpu.yml --profile full up --build -d
+      - name: Prepare the stack configuration (auth on)
+        run: scripts/ci/prepare_stack.sh
 
-      - name: Wait for readiness (qdrant + bge_server reachable via /capabilities)
-        # /capabilities is a ROOT-path route (NOT under /api/v1 — the authN middleware only gates
-        # /api/v1/*), so it stays credential-free even with AUTH_ENABLED=true. A blind `sleep` would
-        # be either flaky (cold BGE-M3 weight load) or wasteful — poll until both the always-declared
-        # qdrant store and the live-probed bge_server sidecar report reachable, bounded at ~15 min.
-        working-directory: .
+      - name: Build and start the stack, wait until every service is healthy
+        id: stack
+        # --wait fails the step when a service exits or turns unhealthy; the timeout covers the
+        # first BGE-M3 download (~4.4 GiB, start_period 300 s) on a cold runner.
+        run: docker compose up --build --detach --wait --wait-timeout 1500
+
+      - name: Show the running stack
+        if: ${{ !cancelled() && steps.stack.outcome != 'skipped' }}
         run: |
-          deadline=$((SECONDS + 900))
-          until curl -fsS http://localhost:10040/capabilities 2>/dev/null | jq -e '
-              ([.services[] | select(.name == "qdrant") | .reachable] | first) == true and
-              ([.services[] | select(.name == "bge_server") | .reachable] | first) == true
-            ' >/dev/null 2>&1; do
-            if [ "$SECONDS" -ge "$deadline" ]; then
-              echo "Timed out waiting for /capabilities readiness (qdrant + bge_server)" >&2
-              docker compose -f compose/compose.dev-cpu.yml --profile full ps
-              exit 1
-            fi
-            sleep 5
-          done
-          echo "Stack ready."
+          docker compose ps
+          docker system df
+          df -h /
 
-      - name: Run the retrieval-quality gate (synthetic regulatory corpus)
-        # gate.py's compare() gates hit@5/hit@10/MRR at --tolerance absolute regression vs the
-        # committed baseline; hit@1 is reported only. Non-zero exit here fails THIS job (by design —
-        # see the header comment), never any other workflow.
+      - name: Sync the test environments (locked)
+        id: sync
+        if: ${{ !cancelled() && steps.stack.outcome == 'success' }}
         run: |
-          uv run --no-sync python -m tests.rag_eval.gate \
-            --papers "${{ github.event.inputs.papers }}" \
-            --tolerance "${{ github.event.inputs.tolerance }}" \
-            --out /tmp/retrieval-quality-report.json \
-            --baseline tests/rag_eval/baselines/regulatory.json
+          mkdir -p "$REPORT_DIR"
+          (cd src/docforge && uv sync --frozen)
+          (cd src/mcp && uv sync --frozen)
 
-      - name: Upload report artifact
-        if: always()
+      - name: "Check 1: retrieval quality (synthetic regulatory corpus vs baseline)"
+        if: ${{ !cancelled() && steps.sync.outcome == 'success' }}
+        working-directory: src/docforge
+        env:
+          DOCFORGE_API_BASE: ${{ env.API_URL }}/api/v1
+          PAPERS: ${{ inputs.papers }}
+          TOLERANCE: ${{ inputs.tolerance }}
+        run: >-
+          uv run --no-sync python -m tests.rag_eval.gate
+          --papers "$PAPERS" --tolerance "$TOLERANCE"
+          --out "$REPORT_DIR/retrieval-quality.json"
+
+      - name: "Check 2: conversion corpus (fingerprints vs snapshot)"
+        if: ${{ !cancelled() && steps.sync.outcome == 'success' }}
+        working-directory: src/docforge
+        env:
+          DOCFORGE_LIVE_API_URL: ${{ env.API_URL }}
+          # A stack that cannot be reached fails the check instead of skipping it.
+          DOCFORGE_LIVE_REQUIRED: "1"
+        run: >-
+          uv run --no-sync python -m pytest tests/live/test_conversion_corpus_live.py -m live
+          -rA --junitxml "$REPORT_DIR/conversion-corpus.xml"
+
+      - name: "Check 3: MCP journey (401 without bearer, ingest and search over MCP)"
+        if: ${{ !cancelled() && steps.sync.outcome == 'success' }}
+        working-directory: src/mcp
+        env:
+          MCP_LIVE_URL: ${{ env.MCP_URL }}
+        run: uv run --no-sync pytest tests/live -rA --junitxml "$REPORT_DIR/mcp-live.xml"
+
+      - name: Upload the reports
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: retrieval-quality-report
-          path: /tmp/retrieval-quality-report.json
+          name: full-stack-reports
+          path: ${{ env.REPORT_DIR }}
           if-no-files-found: ignore
 
-      - name: Dump stack logs on failure
-        if: failure()
-        working-directory: .
-        run: docker compose -f compose/compose.dev-cpu.yml --profile full logs > /tmp/retrieval-quality-stack.log
+      - name: Dump the stack logs on failure
+        if: ${{ failure() }}
+        # Best effort: the run is already red; a dump that half-fails must not hide what it got.
+        run: |
+          mkdir -p "$REPORT_DIR"
+          docker compose ps --all > "$REPORT_DIR/stack-ps.txt" 2>&1 || true
+          docker compose logs --no-color --timestamps > "$REPORT_DIR/stack.log" 2>&1 || true
 
-      - name: Upload stack logs (failure only — a red run must be debuggable without a re-run)
-        if: failure()
+      # A red run must be debuggable without a re-run.
+      - name: Upload the stack logs (failure only)
+        if: ${{ failure() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: retrieval-quality-stack-logs
-          path: /tmp/retrieval-quality-stack.log
+          name: full-stack-logs
+          path: |
+            ${{ env.REPORT_DIR }}/stack-ps.txt
+            ${{ env.REPORT_DIR }}/stack.log
           if-no-files-found: ignore
 
       - name: Tear down the stack
-        if: always()
-        working-directory: .
-        run: docker compose -f compose/compose.dev-cpu.yml --profile full down -v
+        if: ${{ always() }}
+        # Best effort on a throwaway runner: the verdict comes from the checks above, not from here.
+        run: docker compose down --volumes || true

@@ -36,6 +36,10 @@ cd src/docforge
 DOCFORGE_LIVE_API_URL=http://127.0.0.1:<api port> uv run python -m pytest tests/live/test_conversion_corpus_live.py -m live
 ```
 
+- `DOCFORGE_TOKEN=<api key>` authenticates the client on a stack with `AUTH_ENABLED=true`;
+  `DOCFORGE_LIVE_REQUIRED=1` fails the run instead of skipping it when the stack is unreachable.
+- The `retrieval-quality` GitHub workflow runs this smoke against the stack it builds (manual
+  dispatch), so a dependency bump can be checked without a local Docker.
 - `DOCFORGE_SMOKE_RECORD=1` records the snapshot (after an INTENDED change: review the `git diff` of
   `tests/live/snapshots/conversion_corpus.json`, it is the change report).
 - `DOCFORGE_SMOKE_SNAPSHOT=/path/file.json` compares with / writes another file: record at one
@@ -50,7 +54,7 @@ changes the source hash: re-record the snapshot.
 
 ## Not covered yet (future extensions)
 
-- Retrieval quality (hit@k): the `rag_eval` baseline is inert (#218); a search smoke belongs here
-  once it is live, ingesting with the embed stage on.
+- Retrieval quality (hit@k) is checked by `tests/rag_eval/gate.py` in the same workflow; its
+  baseline stays a placeholder until the first green run's numbers are committed.
 - Documents needing an LLM/VLM/OCR provider (figure classification, contextualisation, scans with OCR).
 - More types: xlsx, pptx, html/markdown/csv, non-Latin text, corrupted and password-protected files.

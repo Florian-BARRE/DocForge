@@ -80,9 +80,11 @@ Env: `DOCFORGE_API_BASE` (default `http://localhost:10040/api/v1`), `DOCFORGE_TO
 `gate.py` turns the metrics above into a pass/fail check against a committed baseline. It is exercised
 by the **`retrieval-quality` GitHub workflow** — `workflow_dispatch`-only (no schedule, no push/PR),
 never `needs:`-ed by any other workflow, so it **reports** a regression (the job goes red) but blocks
-no merge. The workflow builds the current tree (`compose.dev-cpu.yml --profile full up --build`), runs
-the deterministic **synthetic `regulatory`** corpus (never QASPER — that stays a manual `runner.py`
-diagnostic), then compares:
+no merge. The workflow installs a pinned Compose v5 (the runner's v2 refuses the scenario's
+`include:`, see `compose/README.md`), builds the current tree (`compose.dev-cpu.yml --profile full up
+--build --wait`, authentication on), runs the deterministic **synthetic `regulatory`** corpus (never
+QASPER — that stays a manual `runner.py` diagnostic), then compares (the same run also checks the
+conversion corpus of `tests/live/conversion_corpus` and an MCP journey):
 
 - **Gated** (fail on >0.05 absolute regression vs baseline): `hit@5`, `hit@10`, `MRR`.
 - **Reported, not gated**: `hit@1` (too jittery on 48 queries).
