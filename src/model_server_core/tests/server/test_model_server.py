@@ -1,7 +1,8 @@
 # ====== Code Summary ======
 # Behaviour of the ModelServer base through a trivial concrete subclass (a "5th server"): the abstract
-# contract, the assembled app (title, version, routes, health), the lifespan (validate then startup,
-# shutdown always), the guards wired from the config, the typed 500, gzip and the injectable parts.
+# contract, the assembled app (title, version, routes, health), the lifespan (validate, then the model
+# build in the background with the port open, shutdown always), the guards wired from the config, the
+# typed 500, gzip and the injectable parts. The loading gate itself: tests/loading.
 
 # ====== Third-Party Library Imports ======
 import pytest
@@ -66,6 +67,7 @@ def test_startup_validates_the_config_then_loads_and_shutdown_unloads() -> None:
     server = TrivialModelServer()
 
     with TestClient(server.create_app()):
+        assert server.loader.wait(5)
         assert server.events == ["startup"]
         assert server.service.calls == ["load"]
         assert server.service.ready is True
@@ -75,12 +77,15 @@ def test_startup_validates_the_config_then_loads_and_shutdown_unloads() -> None:
 
 
 def test_startup_is_narrated_in_the_logs() -> None:
+    server = TrivialModelServer()
     with capture(level="INFO") as logs:
-        with TestClient(TrivialModelServer().create_app()):
-            pass
+        with TestClient(server.create_app()):
+            assert server.loader.wait(5)
 
     assert "START Trivial model server" in logs
     assert "END startup of Trivial model server" in logs
+    assert "START model build of Trivial model server" in logs
+    assert "END model build of Trivial model server: loaded" in logs
     assert "Shutting down Trivial model server" in logs
 
 
@@ -99,14 +104,47 @@ def test_an_invalid_config_aborts_startup_before_the_model_is_built() -> None:
     assert server.events == ["shutdown"]  # shutdown still runs, and unload is a safe no-op
 
 
-def test_a_failing_model_load_still_runs_shutdown() -> None:
+def test_a_failing_model_load_keeps_the_server_up_logs_the_cause_and_still_runs_shutdown() -> None:
     server = TrivialModelServer(FakeModelService(fail_on_load=True))
 
-    with pytest.raises(RuntimeError, match="load failed"):
-        with TestClient(server.create_app()):
-            pass
+    with capture(level="ERROR") as logs:
+        with TestClient(server.create_app()) as client:
+            assert server.loader.wait(5)
+            assert client.get("/health").json()["status"] == "unhealthy"
 
+    assert "END model build of Trivial model server: FAILED" in logs
+    assert "weights.bin" in logs
     assert server.events == ["startup", "shutdown"]
+    assert server.service.calls == ["load", "unload"]
+
+
+def test_the_async_hooks_run_after_the_build_and_before_the_unload() -> None:
+    class Hooked(TrivialModelServer):
+        async def after_load(self) -> None:
+            self.events.append("after_load")
+
+        async def before_shutdown(self) -> None:
+            self.events.append("before_shutdown")
+
+    server = Hooked()
+    with TestClient(server.create_app()) as client:
+        assert server.loader.wait(5)
+        assert client.get("/health").status_code == 200
+
+    assert server.events == ["startup", "after_load", "before_shutdown", "shutdown"]
+
+
+def test_a_failing_after_load_fails_the_build() -> None:
+    class Broken(TrivialModelServer):
+        async def after_load(self) -> None:
+            raise RuntimeError("engine could not start")
+
+    server = Broken()
+    with TestClient(server.create_app()) as client:
+        assert server.loader.wait(5)
+        assert client.get("/health").json()["status"] == "unhealthy"
+        assert client.post("/echo", content=b"x").status_code == 503
+
     assert server.service.calls == ["load", "unload"]
 
 

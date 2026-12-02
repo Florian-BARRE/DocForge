@@ -45,6 +45,7 @@ class StubEngine:
     """Stands in for MineruEngine: records the bytes it got, returns a canned content_list."""
 
     backend = "vlm-transformers"
+    warmed = False  # the VLM is never built by the stub (GET /health reports it "lazy")
 
     def __init__(self) -> None:
         self.calls: list[bytes] = []

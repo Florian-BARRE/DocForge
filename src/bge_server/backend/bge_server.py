@@ -1,14 +1,10 @@
 # ====== Code Summary ======
 # BgeServer: the BGE model-suite micro-service as a model_server_core ModelServer. The core builds the
-# app (lifespan with config validation + model load, typed error handler, GET /health); this subclass
-# provides what is BGE's own: the title, the model service, the TEI-style inference routes, the
-# gzip level knob, the health body with the model ids, and the async runtime (batching engine,
-# warmup, keep-warm) wrapped around the core lifespan.
-
-# ====== Standard Library Imports ======
-from collections.abc import AsyncIterator, Callable
-from contextlib import AbstractAsyncContextManager, asynccontextmanager
-from typing import Any
+# app (lifespan with config validation + the model load in the background, loading gate, typed error
+# handler, GET /health); this subclass provides what is BGE's own: the title, the model service, the
+# TEI-style inference routes, the gzip level knob, the health body with the model ids, and the async
+# runtime (batching engine, warmup, keep-warm), started once the models are loaded and stopped before
+# they are unloaded.
 
 # ====== Third-Party Library Imports ======
 from fastapi import FastAPI
@@ -17,6 +13,7 @@ from model_server_core import (
     DeviceProbe,
     HealthResponse,
     HealthStatus,
+    ModelComponent,
     ModelServer,
     ModelService,
 )
@@ -35,8 +32,8 @@ class BgeServer(ModelServer[BgeServerConfig]):
     """
     The BGE host: dense + sparse + colbert embedding (BGE-M3) and rerank (BGE-reranker-v2-m3).
 
-    Assembling it is cheap and torch-free: the models are only built by the core lifespan, on
-    startup. The device is probed through torch (the library the models load through).
+    Assembling it is cheap and torch-free: the models are only built by the core lifespan, in the
+    background on startup. The device is probed through torch (the library the models load through).
 
     Args:
         config (type[BgeServerConfig]): The injected configuration.
@@ -93,13 +90,24 @@ class BgeServer(ModelServer[BgeServerConfig]):
     # =======================
     #   Hooks
     # =======================
+    async def after_load(self) -> None:
+        """Start the batching engine, warm up and start keep-warm, once the models are loaded."""
+        await self.runtime.start()
+
+    async def before_shutdown(self) -> None:
+        """Stop the runtime BEFORE the core unloads the models (a scatter must never hit them)."""
+        await self.runtime.stop()
+
+    def model_components(self) -> list[ModelComponent]:
+        """The two models, then the runtime the server starts on top of them."""
+        runtime = ModelComponent(name="batching engine and warmup", loaded=self.runtime.started)
+        return [*super().model_components(), runtime]
+
     def build_health(self, status: HealthStatus, ready: bool, detail: str | None) -> HealthResponse:
-        """GET /health body: the core fields plus the two model identities."""
+        """GET /health body: the core fields (build detail included) plus the two model identities."""
+        shared = super().build_health(status, ready, detail).model_dump()
         return BgeHealthResponse(
-            status=status.value,
-            ready=ready,
-            detail=detail,
-            device=self.current_device(),
+            **shared,
             embed_model=self.config.BGE_M3_MODEL,
             rerank_model=self.config.BGE_RERANKER_MODEL,
         )
@@ -118,37 +126,3 @@ class BgeServer(ModelServer[BgeServerConfig]):
                 minimum_size=self.config.GZIP_MINIMUM_SIZE,
                 compresslevel=self.config.BGE_GZIP_LEVEL,
             )
-
-    # =======================
-    #   Private Methods
-    # =======================
-    def _around_core_lifespan(
-        self, core_lifespan: Callable[[FastAPI], AbstractAsyncContextManager[None]]
-    ) -> Callable[[FastAPI], AbstractAsyncContextManager[None]]:
-        """Wrap the core lifespan so the async runtime lives inside it.
-
-        The core hooks are sync, but the engine and keep-warm task must be stopped with `await`.
-        Nesting keeps the required order: models loaded by the core, THEN the runtime starts; on
-        exit the runtime stops FIRST, then the core unloads the models.
-        """
-
-        @asynccontextmanager
-        async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-            async with core_lifespan(app):
-                try:
-                    await self.runtime.start()
-                    yield
-                finally:
-                    await self.runtime.stop()
-
-        return lifespan
-
-    # =======================
-    #   Public Methods
-    # =======================
-    def create_app(self) -> FastAPI:
-        """Assemble the app with the runtime wrapped around the core lifespan."""
-        app = super().create_app()
-        core_lifespan: Any = app.router.lifespan_context
-        app.router.lifespan_context = self._around_core_lifespan(core_lifespan)
-        return app

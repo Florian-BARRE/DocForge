@@ -6,6 +6,12 @@ decision for the maintainer.
 
 ## 02/12/2026
 
+- **A model server opens its port before its model is built**: the model loads in the background,
+  `GET /health` answers at once and details the build (`load`: phase and duration; `components`:
+  each part pending, loading, ready, failed or lazy), and the work routes answer 503 + `Retry-After`
+  until it succeeded; a failed build keeps the server up, reported unhealthy, its cause in the logs
+  only. A caller used to see a refused connection for the minutes of a cold start
+  ([architecture.md](architecture.md), `src/model_server_core/README.md`).
 - **Retrieval quality is checked on demand, against the whole stack on a GitHub runner**:
   `retrieval-quality.yml` (manual only) stands the dev-cpu stack up with a pinned, checksum-verified
   Compose v5.6.1 and authentication on, then runs the retrieval gate, the conversion corpus and an MCP
