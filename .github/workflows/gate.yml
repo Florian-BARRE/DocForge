@@ -248,14 +248,10 @@ jobs:
         include:
           - name: mineru_server
             working-directory: src/mineru_server
-            mypy-target: "."
           - name: dots_ocr_server
             working-directory: src/dots_ocr_server
-            mypy-target: "."
           - name: model_server_core
             working-directory: src/model_server_core
-            # Empty: its [tool.mypy] names the files (package and tests, strict).
-            mypy-target: ""
     defaults:
       run:
         working-directory: ${{ matrix.working-directory }}
@@ -276,7 +272,7 @@ jobs:
       - name: Lint (ruff check)
         run: uv run --frozen ruff check .
       - name: Type check (mypy)
-        run: uv run --frozen mypy ${{ matrix.mypy-target }}
+        run: uv run --frozen mypy .
       - name: Unit suite
         run: uv run --frozen pytest -q
 

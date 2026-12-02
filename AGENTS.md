@@ -20,7 +20,7 @@ each project you touched, from that project's directory:
 | `src/mcp` | `uv sync --frozen`; `uv run ruff format --check .`; `uv run ruff check .`; `uv run mypy .`; `uv run pytest -q` |
 | `src/bge_server`, `src/paddle_server` | `uv sync --frozen --extra cpu`; then `uv run --no-sync` with `ruff format --check .`, `ruff check .`, `mypy .`, `pytest -q` |
 | `src/mineru_server`, `src/dots_ocr_server` | `uv sync --frozen`; then `uv run --frozen` with `ruff format --check .`, `ruff check .`, `mypy .`, `pytest -q` |
-| `src/model_server_core` | `uv sync --frozen`; then `uv run --frozen` with `ruff format --check .`, `ruff check .`, `mypy` (its config: package and tests, strict), `pytest -q` |
+| `src/model_server_core` | `uv sync --frozen`; then `uv run --frozen` with `ruff format --check .`, `ruff check .`, `mypy .` (its config: package and tests, strict), `pytest -q` |
 | `src/docforge/app/frontend` | `npm ci`; `npm run lint`; `npx tsc --noEmit`; `npm run test`; `npm run build` |
 | SDK parity (`sdk-parity` job) | from `src/docforge`: `uv run python app/scripts/dump_openapi.py > /tmp/current_openapi.json`; then from `src/docforge_sdk`: `uv run python tests/check_schema_drift.py /tmp/current_openapi.json` |
 
