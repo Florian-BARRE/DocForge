@@ -216,16 +216,16 @@ wheels = [
 
 [[package]]
 name = "configplusplus"
-version = "0.4.0"
+version = "0.3.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "loggerplusplus" },
     { name = "python-dotenv" },
     { name = "pyyaml" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/c4/b6/2c44434bbdf2d3e46e1be4b891e407a513ec749db05c81d34ed0cb167944/configplusplus-0.4.0.tar.gz", hash = "sha256:82691a16d4ceee0b5d2472b56304468ca5a6bf545075ebc030aeb092735e5ebd", size = 18445, upload-time = "2026-09-18T16:07:52.161Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/32/22/10af6045545cf8a13a18ceecd035a29f426999311fad45653d3e7ac69838/configplusplus-0.3.0.tar.gz", hash = "sha256:0d4a38a4f0fdb40cd3c7a22da2fc0489878e1d61eeae86b4e351609d74a3fb07", size = 15611, upload-time = "2026-09-02T17:36:20.687Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/71/d4/e406bef2ae877b1313b9707de292a3eb9f37e1d8b02eb70c2eff1bb44a75/configplusplus-0.4.0-py3-none-any.whl", hash = "sha256:f6c05928f86e63da5b81c55a6650341f05a8dd38bfcaddf589e5c6ae4e5a2609", size = 18586, upload-time = "2026-09-18T16:07:51.03Z" },
+    { url = "https://files.pythonhosted.org/packages/2c/be/ef9ae52cd66407f160e349199216be845c5487b1aec69439645ef37a5af3/configplusplus-0.3.0-py3-none-any.whl", hash = "sha256:38c2f610b357aa39a94c0a8884d86fd36822bec4c0bcef7b47bf59cca7c1fa98", size = 15818, upload-time = "2026-09-02T17:36:19.484Z" },
 ]
 
 [[package]]
@@ -314,12 +314,12 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "configplusplus", specifier = ">=0.4.0" },
+    { name = "configplusplus", specifier = ">=0.3.0,<0.4" },
     { name = "docforge-sdk", editable = "../docforge_sdk" },
     { name = "loggerplusplus", specifier = ">=1.2.0" },
     { name = "mcp", specifier = ">=2.3,<3" },
     { name = "starlette", specifier = ">=1.9.0,<2" },
-    { name = "uvicorn", extras = ["standard"], specifier = ">=0.54.0,<1" },
+    { name = "uvicorn", extras = ["standard"], specifier = ">=0.52.4,<0.53" },
 ]
 
 [package.metadata.requires-dev]
@@ -1248,15 +1248,15 @@ wheels = [
 
 [[package]]
 name = "uvicorn"
-version = "0.54.0"
+version = "0.52.4"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "click" },
     { name = "h11" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/da/34/30e9280707135d2cfc589dfff3cb796bd07a3aeb1a3e415ba09dd89d7bb4/uvicorn-0.54.0.tar.gz", hash = "sha256:a2e33cbfaa0306f8e6b0c13e0cb89d7d7a2da3e62b90c66e18c33d9807b28620", size = 112283, upload-time = "2026-09-25T06:52:37.601Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/f2/0f/3f86e61397dd33bf2ccf28188c40db6a740658aeebbbf6e7dbc101a1f487/uvicorn-0.52.4.tar.gz", hash = "sha256:73acfee47a0b133c5de13d219492d62d8a31e935f4fe6e41a232451a15379f86", size = 100627, upload-time = "2026-08-19T06:27:41.821Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/38/0c/b54a4fdd7f90a3af8b02ebc9ce6712c2c208b7926a2f7bad95c33ebbe943/uvicorn-0.54.0-py3-none-any.whl", hash = "sha256:505bdb0f318731d45f1f712071fc781a8981f6847a31c902c9f5e652d4f67faf", size = 87427, upload-time = "2026-09-25T06:52:35.829Z" },
+    { url = "https://files.pythonhosted.org/packages/f1/79/4a20b54ab0491485ccd8c077db2d39187c7f12b3e15485d38a7be37c81b4/uvicorn-0.52.4-py3-none-any.whl", hash = "sha256:f86e41a149d7d05a9969337e3946a9c171c06a5d42680896daaba624aeac8da1", size = 79871, upload-time = "2026-08-19T06:27:40.36Z" },
 ]
 
 [package.optional-dependencies]
