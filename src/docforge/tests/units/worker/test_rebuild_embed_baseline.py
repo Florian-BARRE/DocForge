@@ -79,10 +79,11 @@ def test_a_sparse_switch_keeps_the_dense_half(stored: str) -> None:
     assert EmbedBaseline.sparse_matches(stored, BGE_BOTH)
 
 
-def test_the_per_axis_signature_fits_the_column_and_is_a_candidate() -> None:
+def test_the_per_axis_signature_fits_the_column_and_matches_its_own_space() -> None:
     signature = CollectionIndexSignature.embed_signature(BGE_BOTH)
     assert len(signature) == 64 and ":" in signature
-    assert signature in CollectionIndexSignature.embed_candidates(BGE_BOTH)
+    assert EmbedBaseline.dense_matches(signature, BGE_BOTH)
+    assert EmbedBaseline.sparse_matches(signature, BGE_BOTH)
     assert not EmbedBaseline.dense_matches(None, BGE_BOTH)
 
 

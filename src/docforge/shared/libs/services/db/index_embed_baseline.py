@@ -74,11 +74,6 @@ class EmbedBaseline:
         legacy = EmbedVectorSpace.legacy_equivalents(blob or {})
         return {canonical} | {cls._digest(fingerprint) for fingerprint in legacy}
 
-    @classmethod
-    def candidates(cls, blob: dict) -> set[str]:
-        """The per-axis signature plus every pre-split spelling of the same embed space."""
-        return {cls.signature(blob)} | cls.whole_space_candidates(blob)
-
     @staticmethod
     def _split(stored: str) -> tuple[str, str] | None:
         """A per-axis stored signature's halves; None for a pre-split whole-space hash."""

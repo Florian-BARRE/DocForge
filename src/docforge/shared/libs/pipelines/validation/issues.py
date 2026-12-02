@@ -1,7 +1,7 @@
 # ====== Code Summary ======
 # The result of validating a pipeline graph: a typed list of issues (each with a code, a location
-# and a human message) and the error raised when a graph is rejected. The validator collects ALL
-# issues rather than failing on the first, so a UI can show everything wrong at once.
+# and a human message). The validator collects ALL issues rather than failing on the first, so a
+# UI can show everything wrong at once.
 
 # ====== Standard Library Imports ======
 from enum import StrEnum
@@ -72,17 +72,4 @@ class ValidationIssue(BaseModel):
     message: str
 
 
-class GraphInvalidError(Exception):
-    """Raised when a pipeline graph fails validation; carries every issue found."""
-
-    def __init__(self, issues: list[ValidationIssue]) -> None:
-        """
-        Args:
-            issues (list[ValidationIssue]): Every issue found in the graph.
-        """
-        self.issues = issues
-        summary = "; ".join(issue.message for issue in issues)
-        super().__init__(f"pipeline graph is invalid ({len(issues)} issue(s)): {summary}")
-
-
-__all__ = ["ValidationCode", "ValidationIssue", "GraphInvalidError"]
+__all__ = ["ValidationCode", "ValidationIssue"]

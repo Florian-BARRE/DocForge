@@ -177,7 +177,7 @@ async def test_reap_stale_fails_each_stale_job_and_its_document(monkeypatch) -> 
         )
     )
     set_status = AsyncMock()
-    # _terminate now edge-guards the document write on job ownership: THIS job is the document's latest
+    # JobReaperOps.terminate edge-guards the document write on job ownership: THIS job is the document's latest
     # here (no newer reingest), so the mirror proceeds for every stale job.
     get_latest = AsyncMock(
         side_effect=lambda session, document_id: SimpleNamespace(
@@ -270,7 +270,7 @@ async def test_reap_over_job_timeout_fails_each_wedged_job_with_job_timeout_exce
     """
     The JOB-LEVEL watchdog orchestration (the regression guard for the live incident): a RUNNING job
     on a LIVE worker (fresh heartbeat) past its job timeout is failed job_timeout_exceeded, its stage named in
-    the reason and its document flagged FAILED — through the SAME _terminate path. list_over_job_timeout
+    the reason and its document flagged FAILED — through the SAME JobReaperOps.terminate path. list_over_job_timeout
     yields (job, effective_job_timeout) pairs so the reason can name the exceeded job timeout.
     """
     over_job_timeout = [

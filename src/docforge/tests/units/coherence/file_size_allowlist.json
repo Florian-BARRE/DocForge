@@ -37,7 +37,6 @@
     "src/docforge/tests/units/search/test_rerank_cross_encoder.py": 452,
     "src/docforge/tests/units/search/test_search_pipeline.py": 654,
     "src/docforge/tests/units/transfer/test_import.py": 625,
-    "src/docforge/tests/units/validation/test_validation_codes.py": 408,
     "src/docforge/tests/units/worker/test_ingestion_facade.py": 830,
     "src/docforge/tests/units/worker/test_jobs_core.py": 626,
     "src/docforge/tests/units/worker/test_jobs_reaper.py": 713,
