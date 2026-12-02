@@ -17,8 +17,15 @@ REGENERATE_ENV = "CHARACTERIZATION_REGENERATE"
 class GoldenFile:
     """A named-snapshot JSON file next to the tests (``goldens/<name>.json``)."""
 
-    def __init__(self, name: str) -> None:
-        self._path = pathlib.Path(__file__).resolve().parent.parent / "goldens" / name
+    def __init__(self, name: str, directory: pathlib.Path | None = None) -> None:
+        """
+        Args:
+            name (str): The golden's file name.
+            directory (pathlib.Path | None): The folder holding it; None = this package's
+                ``goldens/`` (the pipelines characterization suite).
+        """
+        folder = directory or pathlib.Path(__file__).resolve().parent.parent / "goldens"
+        self._path = folder / name
 
     @staticmethod
     def normalise(value: Any) -> Any:

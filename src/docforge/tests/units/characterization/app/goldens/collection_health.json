@@ -1,0 +1,2742 @@
+{
+ "detail.standard_hybrid_rerank.auth_rejected.vectors=0": {
+  "ingest": {
+   "buildable": true,
+   "providers": [
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "intake",
+     "kind": "format_probe",
+     "latency_measured": false,
+     "node_id": "probe",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "intake",
+     "kind": "admission",
+     "latency_measured": false,
+     "node_id": "admit",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": "EndpointAuthError: gotenberg: credentials rejected by http://gotenberg:3000 (HTTP 401) — check the api_key",
+     "endpoint": "http://gotenberg:3000",
+     "family": "converter",
+     "kind": "gotenberg",
+     "latency_measured": true,
+     "node_id": "convert",
+     "side": "ingest",
+     "status": "auth_failed"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "intake",
+     "kind": "pdf_probe",
+     "latency_measured": false,
+     "node_id": "pdf_probe",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "intake",
+     "kind": "content_address",
+     "latency_measured": false,
+     "node_id": "address",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "parser",
+     "kind": "docling",
+     "latency_measured": false,
+     "node_id": "parse",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "docmeta",
+     "kind": "language",
+     "latency_measured": false,
+     "node_id": "language",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "render",
+     "kind": "figure_render",
+     "latency_measured": false,
+     "node_id": "figures",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "chunker",
+     "kind": "structure_aware",
+     "latency_measured": false,
+     "node_id": "chunk",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "contextualize",
+     "kind": "doc_meta",
+     "latency_measured": false,
+     "node_id": "ctx_meta",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "contextualize",
+     "kind": "breadcrumb",
+     "latency_measured": false,
+     "node_id": "ctx_breadcrumb",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": "EndpointAuthError: bge_server: credentials rejected by http://bge_server:80 (HTTP 401) — check the api_key",
+     "endpoint": "http://bge_server:80",
+     "family": "embed",
+     "kind": "dense_sparse",
+     "latency_measured": true,
+     "node_id": "embed",
+     "side": "ingest",
+     "status": "auth_failed"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "deliver",
+     "kind": "bundle",
+     "latency_measured": false,
+     "node_id": "bundle",
+     "side": "ingest",
+     "status": "skipped"
+    }
+   ]
+  },
+  "probed_urls": [
+   "http://bge_server:80/health",
+   "http://gotenberg:3000/health"
+  ],
+  "reason": "Search is unavailable — the query embedder is unreachable (dense_sparse: EndpointAuthError: bge_server: credentials rejected by http://bge_server:80 (HTTP 401) — check the api_key).",
+  "search": {
+   "buildable": true,
+   "providers": [
+    {
+     "detail": "EndpointAuthError: bge_server: credentials rejected by http://bge_server:80 (HTTP 401) — check the api_key",
+     "endpoint": "http://bge_server:80",
+     "family": "embed",
+     "kind": "dense_sparse",
+     "latency_measured": true,
+     "node_id": "embed",
+     "side": "search",
+     "status": "auth_failed"
+    },
+    {
+     "detail": "EndpointAuthError: cross_encoder: credentials rejected by http://bge_server:80 (HTTP 401) — check the api_key",
+     "endpoint": "http://bge_server:80",
+     "family": "rerank",
+     "kind": "cross_encoder",
+     "latency_measured": true,
+     "node_id": "rerank",
+     "side": "search",
+     "status": "auth_failed"
+    }
+   ],
+   "search_operational": false
+  },
+  "verdict": "down"
+ },
+ "detail.standard_hybrid_rerank.auth_rejected.vectors=42": {
+  "ingest": {
+   "buildable": true,
+   "providers": [
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "intake",
+     "kind": "format_probe",
+     "latency_measured": false,
+     "node_id": "probe",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "intake",
+     "kind": "admission",
+     "latency_measured": false,
+     "node_id": "admit",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": "EndpointAuthError: gotenberg: credentials rejected by http://gotenberg:3000 (HTTP 401) — check the api_key",
+     "endpoint": "http://gotenberg:3000",
+     "family": "converter",
+     "kind": "gotenberg",
+     "latency_measured": true,
+     "node_id": "convert",
+     "side": "ingest",
+     "status": "auth_failed"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "intake",
+     "kind": "pdf_probe",
+     "latency_measured": false,
+     "node_id": "pdf_probe",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "intake",
+     "kind": "content_address",
+     "latency_measured": false,
+     "node_id": "address",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "parser",
+     "kind": "docling",
+     "latency_measured": false,
+     "node_id": "parse",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "docmeta",
+     "kind": "language",
+     "latency_measured": false,
+     "node_id": "language",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "render",
+     "kind": "figure_render",
+     "latency_measured": false,
+     "node_id": "figures",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "chunker",
+     "kind": "structure_aware",
+     "latency_measured": false,
+     "node_id": "chunk",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "contextualize",
+     "kind": "doc_meta",
+     "latency_measured": false,
+     "node_id": "ctx_meta",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "contextualize",
+     "kind": "breadcrumb",
+     "latency_measured": false,
+     "node_id": "ctx_breadcrumb",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": "EndpointAuthError: bge_server: credentials rejected by http://bge_server:80 (HTTP 401) — check the api_key",
+     "endpoint": "http://bge_server:80",
+     "family": "embed",
+     "kind": "dense_sparse",
+     "latency_measured": true,
+     "node_id": "embed",
+     "side": "ingest",
+     "status": "auth_failed"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "deliver",
+     "kind": "bundle",
+     "latency_measured": false,
+     "node_id": "bundle",
+     "side": "ingest",
+     "status": "skipped"
+    }
+   ]
+  },
+  "probed_urls": [
+   "http://bge_server:80/health",
+   "http://gotenberg:3000/health"
+  ],
+  "reason": "Search is unavailable — the query embedder is unreachable (dense_sparse: EndpointAuthError: bge_server: credentials rejected by http://bge_server:80 (HTTP 401) — check the api_key).",
+  "search": {
+   "buildable": true,
+   "providers": [
+    {
+     "detail": "EndpointAuthError: bge_server: credentials rejected by http://bge_server:80 (HTTP 401) — check the api_key",
+     "endpoint": "http://bge_server:80",
+     "family": "embed",
+     "kind": "dense_sparse",
+     "latency_measured": true,
+     "node_id": "embed",
+     "side": "search",
+     "status": "auth_failed"
+    },
+    {
+     "detail": "EndpointAuthError: cross_encoder: credentials rejected by http://bge_server:80 (HTTP 401) — check the api_key",
+     "endpoint": "http://bge_server:80",
+     "family": "rerank",
+     "kind": "cross_encoder",
+     "latency_measured": true,
+     "node_id": "rerank",
+     "side": "search",
+     "status": "auth_failed"
+    }
+   ],
+   "search_operational": false
+  },
+  "verdict": "down"
+ },
+ "detail.standard_hybrid_rerank.reachable.vectors=0": {
+  "ingest": {
+   "buildable": true,
+   "providers": [
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "intake",
+     "kind": "format_probe",
+     "latency_measured": false,
+     "node_id": "probe",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "intake",
+     "kind": "admission",
+     "latency_measured": false,
+     "node_id": "admit",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": "http://gotenberg:3000",
+     "family": "converter",
+     "kind": "gotenberg",
+     "latency_measured": true,
+     "node_id": "convert",
+     "side": "ingest",
+     "status": "ok"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "intake",
+     "kind": "pdf_probe",
+     "latency_measured": false,
+     "node_id": "pdf_probe",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "intake",
+     "kind": "content_address",
+     "latency_measured": false,
+     "node_id": "address",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "parser",
+     "kind": "docling",
+     "latency_measured": false,
+     "node_id": "parse",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "docmeta",
+     "kind": "language",
+     "latency_measured": false,
+     "node_id": "language",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "render",
+     "kind": "figure_render",
+     "latency_measured": false,
+     "node_id": "figures",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "chunker",
+     "kind": "structure_aware",
+     "latency_measured": false,
+     "node_id": "chunk",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "contextualize",
+     "kind": "doc_meta",
+     "latency_measured": false,
+     "node_id": "ctx_meta",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "contextualize",
+     "kind": "breadcrumb",
+     "latency_measured": false,
+     "node_id": "ctx_breadcrumb",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": "http://bge_server:80",
+     "family": "embed",
+     "kind": "dense_sparse",
+     "latency_measured": true,
+     "node_id": "embed",
+     "side": "ingest",
+     "status": "ok"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "deliver",
+     "kind": "bundle",
+     "latency_measured": false,
+     "node_id": "bundle",
+     "side": "ingest",
+     "status": "skipped"
+    }
+   ]
+  },
+  "probed_urls": [
+   "http://bge_server:80/health",
+   "http://gotenberg:3000/health"
+  ],
+  "reason": "No documents are indexed yet — the collection is ready to ingest.",
+  "search": {
+   "buildable": true,
+   "providers": [
+    {
+     "detail": null,
+     "endpoint": "http://bge_server:80",
+     "family": "embed",
+     "kind": "dense_sparse",
+     "latency_measured": true,
+     "node_id": "embed",
+     "side": "search",
+     "status": "ok"
+    },
+    {
+     "detail": null,
+     "endpoint": "http://bge_server:80",
+     "family": "rerank",
+     "kind": "cross_encoder",
+     "latency_measured": true,
+     "node_id": "rerank",
+     "side": "search",
+     "status": "ok"
+    }
+   ],
+   "search_operational": true
+  },
+  "verdict": "empty"
+ },
+ "detail.standard_hybrid_rerank.reachable.vectors=42": {
+  "ingest": {
+   "buildable": true,
+   "providers": [
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "intake",
+     "kind": "format_probe",
+     "latency_measured": false,
+     "node_id": "probe",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "intake",
+     "kind": "admission",
+     "latency_measured": false,
+     "node_id": "admit",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": "http://gotenberg:3000",
+     "family": "converter",
+     "kind": "gotenberg",
+     "latency_measured": true,
+     "node_id": "convert",
+     "side": "ingest",
+     "status": "ok"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "intake",
+     "kind": "pdf_probe",
+     "latency_measured": false,
+     "node_id": "pdf_probe",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "intake",
+     "kind": "content_address",
+     "latency_measured": false,
+     "node_id": "address",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "parser",
+     "kind": "docling",
+     "latency_measured": false,
+     "node_id": "parse",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "docmeta",
+     "kind": "language",
+     "latency_measured": false,
+     "node_id": "language",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "render",
+     "kind": "figure_render",
+     "latency_measured": false,
+     "node_id": "figures",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "chunker",
+     "kind": "structure_aware",
+     "latency_measured": false,
+     "node_id": "chunk",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "contextualize",
+     "kind": "doc_meta",
+     "latency_measured": false,
+     "node_id": "ctx_meta",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "contextualize",
+     "kind": "breadcrumb",
+     "latency_measured": false,
+     "node_id": "ctx_breadcrumb",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": "http://bge_server:80",
+     "family": "embed",
+     "kind": "dense_sparse",
+     "latency_measured": true,
+     "node_id": "embed",
+     "side": "ingest",
+     "status": "ok"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "deliver",
+     "kind": "bundle",
+     "latency_measured": false,
+     "node_id": "bundle",
+     "side": "ingest",
+     "status": "skipped"
+    }
+   ]
+  },
+  "probed_urls": [
+   "http://bge_server:80/health",
+   "http://gotenberg:3000/health"
+  ],
+  "reason": "Operational — 42 vectors indexed and all providers reachable.",
+  "search": {
+   "buildable": true,
+   "providers": [
+    {
+     "detail": null,
+     "endpoint": "http://bge_server:80",
+     "family": "embed",
+     "kind": "dense_sparse",
+     "latency_measured": true,
+     "node_id": "embed",
+     "side": "search",
+     "status": "ok"
+    },
+    {
+     "detail": null,
+     "endpoint": "http://bge_server:80",
+     "family": "rerank",
+     "kind": "cross_encoder",
+     "latency_measured": true,
+     "node_id": "rerank",
+     "side": "search",
+     "status": "ok"
+    }
+   ],
+   "search_operational": true
+  },
+  "verdict": "operational"
+ },
+ "detail.standard_hybrid_rerank.refused.vectors=0": {
+  "ingest": {
+   "buildable": true,
+   "providers": [
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "intake",
+     "kind": "format_probe",
+     "latency_measured": false,
+     "node_id": "probe",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "intake",
+     "kind": "admission",
+     "latency_measured": false,
+     "node_id": "admit",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": "EndpointUnreachableError: gotenberg: endpoint unreachable at http://gotenberg:3000 (ConnectError: [Errno 111] Connection refused while connecting to http://***@10.20.30.40:9000/internal/health)",
+     "endpoint": "http://gotenberg:3000",
+     "family": "converter",
+     "kind": "gotenberg",
+     "latency_measured": true,
+     "node_id": "convert",
+     "side": "ingest",
+     "status": "unreachable"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "intake",
+     "kind": "pdf_probe",
+     "latency_measured": false,
+     "node_id": "pdf_probe",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "intake",
+     "kind": "content_address",
+     "latency_measured": false,
+     "node_id": "address",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "parser",
+     "kind": "docling",
+     "latency_measured": false,
+     "node_id": "parse",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "docmeta",
+     "kind": "language",
+     "latency_measured": false,
+     "node_id": "language",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "render",
+     "kind": "figure_render",
+     "latency_measured": false,
+     "node_id": "figures",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "chunker",
+     "kind": "structure_aware",
+     "latency_measured": false,
+     "node_id": "chunk",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "contextualize",
+     "kind": "doc_meta",
+     "latency_measured": false,
+     "node_id": "ctx_meta",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "contextualize",
+     "kind": "breadcrumb",
+     "latency_measured": false,
+     "node_id": "ctx_breadcrumb",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": "EndpointUnreachableError: bge_server: endpoint unreachable at http://bge_server:80 (ConnectError: [Errno 111] Connection refused while connecting to http://***@10.20.30.40:9000/internal/health)",
+     "endpoint": "http://bge_server:80",
+     "family": "embed",
+     "kind": "dense_sparse",
+     "latency_measured": true,
+     "node_id": "embed",
+     "side": "ingest",
+     "status": "unreachable"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "deliver",
+     "kind": "bundle",
+     "latency_measured": false,
+     "node_id": "bundle",
+     "side": "ingest",
+     "status": "skipped"
+    }
+   ]
+  },
+  "probed_urls": [
+   "http://bge_server:80/health",
+   "http://gotenberg:3000/health"
+  ],
+  "reason": "Search is unavailable — the query embedder is unreachable (dense_sparse: EndpointUnreachableError: bge_server: endpoint unreachable at http://bge_server:80 (ConnectError: [Errno 111] Connection refused while connecting to http://***@10.20.30.40:9000/internal/health)).",
+  "search": {
+   "buildable": true,
+   "providers": [
+    {
+     "detail": "EndpointUnreachableError: bge_server: endpoint unreachable at http://bge_server:80 (ConnectError: [Errno 111] Connection refused while connecting to http://***@10.20.30.40:9000/internal/health)",
+     "endpoint": "http://bge_server:80",
+     "family": "embed",
+     "kind": "dense_sparse",
+     "latency_measured": true,
+     "node_id": "embed",
+     "side": "search",
+     "status": "unreachable"
+    },
+    {
+     "detail": "EndpointUnreachableError: cross_encoder: endpoint unreachable at http://bge_server:80 (ConnectError: [Errno 111] Connection refused while connecting to http://***@10.20.30.40:9000/internal/health)",
+     "endpoint": "http://bge_server:80",
+     "family": "rerank",
+     "kind": "cross_encoder",
+     "latency_measured": true,
+     "node_id": "rerank",
+     "side": "search",
+     "status": "unreachable"
+    }
+   ],
+   "search_operational": false
+  },
+  "verdict": "down"
+ },
+ "detail.standard_hybrid_rerank.refused.vectors=42": {
+  "ingest": {
+   "buildable": true,
+   "providers": [
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "intake",
+     "kind": "format_probe",
+     "latency_measured": false,
+     "node_id": "probe",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "intake",
+     "kind": "admission",
+     "latency_measured": false,
+     "node_id": "admit",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": "EndpointUnreachableError: gotenberg: endpoint unreachable at http://gotenberg:3000 (ConnectError: [Errno 111] Connection refused while connecting to http://***@10.20.30.40:9000/internal/health)",
+     "endpoint": "http://gotenberg:3000",
+     "family": "converter",
+     "kind": "gotenberg",
+     "latency_measured": true,
+     "node_id": "convert",
+     "side": "ingest",
+     "status": "unreachable"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "intake",
+     "kind": "pdf_probe",
+     "latency_measured": false,
+     "node_id": "pdf_probe",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "intake",
+     "kind": "content_address",
+     "latency_measured": false,
+     "node_id": "address",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "parser",
+     "kind": "docling",
+     "latency_measured": false,
+     "node_id": "parse",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "docmeta",
+     "kind": "language",
+     "latency_measured": false,
+     "node_id": "language",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "render",
+     "kind": "figure_render",
+     "latency_measured": false,
+     "node_id": "figures",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "chunker",
+     "kind": "structure_aware",
+     "latency_measured": false,
+     "node_id": "chunk",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "contextualize",
+     "kind": "doc_meta",
+     "latency_measured": false,
+     "node_id": "ctx_meta",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "contextualize",
+     "kind": "breadcrumb",
+     "latency_measured": false,
+     "node_id": "ctx_breadcrumb",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": "EndpointUnreachableError: bge_server: endpoint unreachable at http://bge_server:80 (ConnectError: [Errno 111] Connection refused while connecting to http://***@10.20.30.40:9000/internal/health)",
+     "endpoint": "http://bge_server:80",
+     "family": "embed",
+     "kind": "dense_sparse",
+     "latency_measured": true,
+     "node_id": "embed",
+     "side": "ingest",
+     "status": "unreachable"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "deliver",
+     "kind": "bundle",
+     "latency_measured": false,
+     "node_id": "bundle",
+     "side": "ingest",
+     "status": "skipped"
+    }
+   ]
+  },
+  "probed_urls": [
+   "http://bge_server:80/health",
+   "http://gotenberg:3000/health"
+  ],
+  "reason": "Search is unavailable — the query embedder is unreachable (dense_sparse: EndpointUnreachableError: bge_server: endpoint unreachable at http://bge_server:80 (ConnectError: [Errno 111] Connection refused while connecting to http://***@10.20.30.40:9000/internal/health)).",
+  "search": {
+   "buildable": true,
+   "providers": [
+    {
+     "detail": "EndpointUnreachableError: bge_server: endpoint unreachable at http://bge_server:80 (ConnectError: [Errno 111] Connection refused while connecting to http://***@10.20.30.40:9000/internal/health)",
+     "endpoint": "http://bge_server:80",
+     "family": "embed",
+     "kind": "dense_sparse",
+     "latency_measured": true,
+     "node_id": "embed",
+     "side": "search",
+     "status": "unreachable"
+    },
+    {
+     "detail": "EndpointUnreachableError: cross_encoder: endpoint unreachable at http://bge_server:80 (ConnectError: [Errno 111] Connection refused while connecting to http://***@10.20.30.40:9000/internal/health)",
+     "endpoint": "http://bge_server:80",
+     "family": "rerank",
+     "kind": "cross_encoder",
+     "latency_measured": true,
+     "node_id": "rerank",
+     "side": "search",
+     "status": "unreachable"
+    }
+   ],
+   "search_operational": false
+  },
+  "verdict": "down"
+ },
+ "detail.standard_hybrid_rerank.timeout.vectors=0": {
+  "ingest": {
+   "buildable": true,
+   "providers": [
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "intake",
+     "kind": "format_probe",
+     "latency_measured": false,
+     "node_id": "probe",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "intake",
+     "kind": "admission",
+     "latency_measured": false,
+     "node_id": "admit",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": "EndpointUnreachableError: gotenberg: endpoint unreachable at http://gotenberg:3000 (ReadTimeout: [Errno 111] Connection refused while connecting to http://***@10.20.30.40:9000/internal/health)",
+     "endpoint": "http://gotenberg:3000",
+     "family": "converter",
+     "kind": "gotenberg",
+     "latency_measured": true,
+     "node_id": "convert",
+     "side": "ingest",
+     "status": "unreachable"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "intake",
+     "kind": "pdf_probe",
+     "latency_measured": false,
+     "node_id": "pdf_probe",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "intake",
+     "kind": "content_address",
+     "latency_measured": false,
+     "node_id": "address",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "parser",
+     "kind": "docling",
+     "latency_measured": false,
+     "node_id": "parse",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "docmeta",
+     "kind": "language",
+     "latency_measured": false,
+     "node_id": "language",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "render",
+     "kind": "figure_render",
+     "latency_measured": false,
+     "node_id": "figures",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "chunker",
+     "kind": "structure_aware",
+     "latency_measured": false,
+     "node_id": "chunk",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "contextualize",
+     "kind": "doc_meta",
+     "latency_measured": false,
+     "node_id": "ctx_meta",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "contextualize",
+     "kind": "breadcrumb",
+     "latency_measured": false,
+     "node_id": "ctx_breadcrumb",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": "EndpointUnreachableError: bge_server: endpoint unreachable at http://bge_server:80 (ReadTimeout: [Errno 111] Connection refused while connecting to http://***@10.20.30.40:9000/internal/health)",
+     "endpoint": "http://bge_server:80",
+     "family": "embed",
+     "kind": "dense_sparse",
+     "latency_measured": true,
+     "node_id": "embed",
+     "side": "ingest",
+     "status": "unreachable"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "deliver",
+     "kind": "bundle",
+     "latency_measured": false,
+     "node_id": "bundle",
+     "side": "ingest",
+     "status": "skipped"
+    }
+   ]
+  },
+  "probed_urls": [
+   "http://bge_server:80/health",
+   "http://gotenberg:3000/health"
+  ],
+  "reason": "Search is unavailable — the query embedder is unreachable (dense_sparse: EndpointUnreachableError: bge_server: endpoint unreachable at http://bge_server:80 (ReadTimeout: [Errno 111] Connection refused while connecting to http://***@10.20.30.40:9000/internal/health)).",
+  "search": {
+   "buildable": true,
+   "providers": [
+    {
+     "detail": "EndpointUnreachableError: bge_server: endpoint unreachable at http://bge_server:80 (ReadTimeout: [Errno 111] Connection refused while connecting to http://***@10.20.30.40:9000/internal/health)",
+     "endpoint": "http://bge_server:80",
+     "family": "embed",
+     "kind": "dense_sparse",
+     "latency_measured": true,
+     "node_id": "embed",
+     "side": "search",
+     "status": "unreachable"
+    },
+    {
+     "detail": "EndpointUnreachableError: cross_encoder: endpoint unreachable at http://bge_server:80 (ReadTimeout: [Errno 111] Connection refused while connecting to http://***@10.20.30.40:9000/internal/health)",
+     "endpoint": "http://bge_server:80",
+     "family": "rerank",
+     "kind": "cross_encoder",
+     "latency_measured": true,
+     "node_id": "rerank",
+     "side": "search",
+     "status": "unreachable"
+    }
+   ],
+   "search_operational": false
+  },
+  "verdict": "down"
+ },
+ "detail.standard_hybrid_rerank.timeout.vectors=42": {
+  "ingest": {
+   "buildable": true,
+   "providers": [
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "intake",
+     "kind": "format_probe",
+     "latency_measured": false,
+     "node_id": "probe",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "intake",
+     "kind": "admission",
+     "latency_measured": false,
+     "node_id": "admit",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": "EndpointUnreachableError: gotenberg: endpoint unreachable at http://gotenberg:3000 (ReadTimeout: [Errno 111] Connection refused while connecting to http://***@10.20.30.40:9000/internal/health)",
+     "endpoint": "http://gotenberg:3000",
+     "family": "converter",
+     "kind": "gotenberg",
+     "latency_measured": true,
+     "node_id": "convert",
+     "side": "ingest",
+     "status": "unreachable"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "intake",
+     "kind": "pdf_probe",
+     "latency_measured": false,
+     "node_id": "pdf_probe",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "intake",
+     "kind": "content_address",
+     "latency_measured": false,
+     "node_id": "address",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "parser",
+     "kind": "docling",
+     "latency_measured": false,
+     "node_id": "parse",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "docmeta",
+     "kind": "language",
+     "latency_measured": false,
+     "node_id": "language",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "render",
+     "kind": "figure_render",
+     "latency_measured": false,
+     "node_id": "figures",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "chunker",
+     "kind": "structure_aware",
+     "latency_measured": false,
+     "node_id": "chunk",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "contextualize",
+     "kind": "doc_meta",
+     "latency_measured": false,
+     "node_id": "ctx_meta",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "contextualize",
+     "kind": "breadcrumb",
+     "latency_measured": false,
+     "node_id": "ctx_breadcrumb",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": "EndpointUnreachableError: bge_server: endpoint unreachable at http://bge_server:80 (ReadTimeout: [Errno 111] Connection refused while connecting to http://***@10.20.30.40:9000/internal/health)",
+     "endpoint": "http://bge_server:80",
+     "family": "embed",
+     "kind": "dense_sparse",
+     "latency_measured": true,
+     "node_id": "embed",
+     "side": "ingest",
+     "status": "unreachable"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "deliver",
+     "kind": "bundle",
+     "latency_measured": false,
+     "node_id": "bundle",
+     "side": "ingest",
+     "status": "skipped"
+    }
+   ]
+  },
+  "probed_urls": [
+   "http://bge_server:80/health",
+   "http://gotenberg:3000/health"
+  ],
+  "reason": "Search is unavailable — the query embedder is unreachable (dense_sparse: EndpointUnreachableError: bge_server: endpoint unreachable at http://bge_server:80 (ReadTimeout: [Errno 111] Connection refused while connecting to http://***@10.20.30.40:9000/internal/health)).",
+  "search": {
+   "buildable": true,
+   "providers": [
+    {
+     "detail": "EndpointUnreachableError: bge_server: endpoint unreachable at http://bge_server:80 (ReadTimeout: [Errno 111] Connection refused while connecting to http://***@10.20.30.40:9000/internal/health)",
+     "endpoint": "http://bge_server:80",
+     "family": "embed",
+     "kind": "dense_sparse",
+     "latency_measured": true,
+     "node_id": "embed",
+     "side": "search",
+     "status": "unreachable"
+    },
+    {
+     "detail": "EndpointUnreachableError: cross_encoder: endpoint unreachable at http://bge_server:80 (ReadTimeout: [Errno 111] Connection refused while connecting to http://***@10.20.30.40:9000/internal/health)",
+     "endpoint": "http://bge_server:80",
+     "family": "rerank",
+     "kind": "cross_encoder",
+     "latency_measured": true,
+     "node_id": "rerank",
+     "side": "search",
+     "status": "unreachable"
+    }
+   ],
+   "search_operational": false
+  },
+  "verdict": "down"
+ },
+ "detail.stock_default.auth_rejected.vectors=0": {
+  "ingest": {
+   "buildable": true,
+   "providers": [
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "intake",
+     "kind": "format_probe",
+     "latency_measured": false,
+     "node_id": "probe",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "intake",
+     "kind": "admission",
+     "latency_measured": false,
+     "node_id": "admit",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": "EndpointAuthError: gotenberg: credentials rejected by http://gotenberg:3000 (HTTP 401) — check the api_key",
+     "endpoint": "http://gotenberg:3000",
+     "family": "converter",
+     "kind": "gotenberg",
+     "latency_measured": true,
+     "node_id": "convert",
+     "side": "ingest",
+     "status": "auth_failed"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "intake",
+     "kind": "pdf_probe",
+     "latency_measured": false,
+     "node_id": "pdf_probe",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "intake",
+     "kind": "content_address",
+     "latency_measured": false,
+     "node_id": "address",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "parser",
+     "kind": "docling",
+     "latency_measured": false,
+     "node_id": "parse",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "docmeta",
+     "kind": "language",
+     "latency_measured": false,
+     "node_id": "language",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "render",
+     "kind": "figure_render",
+     "latency_measured": false,
+     "node_id": "figures",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "chunker",
+     "kind": "structure_aware",
+     "latency_measured": false,
+     "node_id": "chunk",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "contextualize",
+     "kind": "doc_meta",
+     "latency_measured": false,
+     "node_id": "ctx_meta",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "contextualize",
+     "kind": "breadcrumb",
+     "latency_measured": false,
+     "node_id": "ctx_breadcrumb",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": "EndpointAuthError: bge_server: credentials rejected by http://bge_server:80 (HTTP 401) — check the api_key",
+     "endpoint": "http://bge_server:80",
+     "family": "embed",
+     "kind": "dense_sparse",
+     "latency_measured": true,
+     "node_id": "embed",
+     "side": "ingest",
+     "status": "auth_failed"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "deliver",
+     "kind": "bundle",
+     "latency_measured": false,
+     "node_id": "bundle",
+     "side": "ingest",
+     "status": "skipped"
+    }
+   ]
+  },
+  "probed_urls": [
+   "http://bge_server:80/health",
+   "http://gotenberg:3000/health"
+  ],
+  "reason": "Search is unavailable — the query embedder is unreachable (dense_sparse: EndpointAuthError: bge_server: credentials rejected by http://bge_server:80 (HTTP 401) — check the api_key).",
+  "search": {
+   "buildable": true,
+   "providers": [
+    {
+     "detail": "EndpointAuthError: bge_server: credentials rejected by http://bge_server:80 (HTTP 401) — check the api_key",
+     "endpoint": "http://bge_server:80",
+     "family": "embed",
+     "kind": "dense_sparse",
+     "latency_measured": true,
+     "node_id": "embed",
+     "side": "search",
+     "status": "auth_failed"
+    },
+    {
+     "detail": "no reranker configured in the search graph",
+     "endpoint": null,
+     "family": "rerank",
+     "kind": "cross_encoder",
+     "latency_measured": false,
+     "node_id": "rerank",
+     "side": "search",
+     "status": "not_configured"
+    }
+   ],
+   "search_operational": false
+  },
+  "verdict": "down"
+ },
+ "detail.stock_default.auth_rejected.vectors=42": {
+  "ingest": {
+   "buildable": true,
+   "providers": [
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "intake",
+     "kind": "format_probe",
+     "latency_measured": false,
+     "node_id": "probe",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "intake",
+     "kind": "admission",
+     "latency_measured": false,
+     "node_id": "admit",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": "EndpointAuthError: gotenberg: credentials rejected by http://gotenberg:3000 (HTTP 401) — check the api_key",
+     "endpoint": "http://gotenberg:3000",
+     "family": "converter",
+     "kind": "gotenberg",
+     "latency_measured": true,
+     "node_id": "convert",
+     "side": "ingest",
+     "status": "auth_failed"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "intake",
+     "kind": "pdf_probe",
+     "latency_measured": false,
+     "node_id": "pdf_probe",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "intake",
+     "kind": "content_address",
+     "latency_measured": false,
+     "node_id": "address",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "parser",
+     "kind": "docling",
+     "latency_measured": false,
+     "node_id": "parse",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "docmeta",
+     "kind": "language",
+     "latency_measured": false,
+     "node_id": "language",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "render",
+     "kind": "figure_render",
+     "latency_measured": false,
+     "node_id": "figures",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "chunker",
+     "kind": "structure_aware",
+     "latency_measured": false,
+     "node_id": "chunk",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "contextualize",
+     "kind": "doc_meta",
+     "latency_measured": false,
+     "node_id": "ctx_meta",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "contextualize",
+     "kind": "breadcrumb",
+     "latency_measured": false,
+     "node_id": "ctx_breadcrumb",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": "EndpointAuthError: bge_server: credentials rejected by http://bge_server:80 (HTTP 401) — check the api_key",
+     "endpoint": "http://bge_server:80",
+     "family": "embed",
+     "kind": "dense_sparse",
+     "latency_measured": true,
+     "node_id": "embed",
+     "side": "ingest",
+     "status": "auth_failed"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "deliver",
+     "kind": "bundle",
+     "latency_measured": false,
+     "node_id": "bundle",
+     "side": "ingest",
+     "status": "skipped"
+    }
+   ]
+  },
+  "probed_urls": [
+   "http://bge_server:80/health",
+   "http://gotenberg:3000/health"
+  ],
+  "reason": "Search is unavailable — the query embedder is unreachable (dense_sparse: EndpointAuthError: bge_server: credentials rejected by http://bge_server:80 (HTTP 401) — check the api_key).",
+  "search": {
+   "buildable": true,
+   "providers": [
+    {
+     "detail": "EndpointAuthError: bge_server: credentials rejected by http://bge_server:80 (HTTP 401) — check the api_key",
+     "endpoint": "http://bge_server:80",
+     "family": "embed",
+     "kind": "dense_sparse",
+     "latency_measured": true,
+     "node_id": "embed",
+     "side": "search",
+     "status": "auth_failed"
+    },
+    {
+     "detail": "no reranker configured in the search graph",
+     "endpoint": null,
+     "family": "rerank",
+     "kind": "cross_encoder",
+     "latency_measured": false,
+     "node_id": "rerank",
+     "side": "search",
+     "status": "not_configured"
+    }
+   ],
+   "search_operational": false
+  },
+  "verdict": "down"
+ },
+ "detail.stock_default.reachable.vectors=0": {
+  "ingest": {
+   "buildable": true,
+   "providers": [
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "intake",
+     "kind": "format_probe",
+     "latency_measured": false,
+     "node_id": "probe",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "intake",
+     "kind": "admission",
+     "latency_measured": false,
+     "node_id": "admit",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": "http://gotenberg:3000",
+     "family": "converter",
+     "kind": "gotenberg",
+     "latency_measured": true,
+     "node_id": "convert",
+     "side": "ingest",
+     "status": "ok"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "intake",
+     "kind": "pdf_probe",
+     "latency_measured": false,
+     "node_id": "pdf_probe",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "intake",
+     "kind": "content_address",
+     "latency_measured": false,
+     "node_id": "address",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "parser",
+     "kind": "docling",
+     "latency_measured": false,
+     "node_id": "parse",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "docmeta",
+     "kind": "language",
+     "latency_measured": false,
+     "node_id": "language",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "render",
+     "kind": "figure_render",
+     "latency_measured": false,
+     "node_id": "figures",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "chunker",
+     "kind": "structure_aware",
+     "latency_measured": false,
+     "node_id": "chunk",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "contextualize",
+     "kind": "doc_meta",
+     "latency_measured": false,
+     "node_id": "ctx_meta",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "contextualize",
+     "kind": "breadcrumb",
+     "latency_measured": false,
+     "node_id": "ctx_breadcrumb",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": "http://bge_server:80",
+     "family": "embed",
+     "kind": "dense_sparse",
+     "latency_measured": true,
+     "node_id": "embed",
+     "side": "ingest",
+     "status": "ok"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "deliver",
+     "kind": "bundle",
+     "latency_measured": false,
+     "node_id": "bundle",
+     "side": "ingest",
+     "status": "skipped"
+    }
+   ]
+  },
+  "probed_urls": [
+   "http://bge_server:80/health",
+   "http://gotenberg:3000/health"
+  ],
+  "reason": "No documents are indexed yet — the collection is ready to ingest.",
+  "search": {
+   "buildable": true,
+   "providers": [
+    {
+     "detail": null,
+     "endpoint": "http://bge_server:80",
+     "family": "embed",
+     "kind": "dense_sparse",
+     "latency_measured": true,
+     "node_id": "embed",
+     "side": "search",
+     "status": "ok"
+    },
+    {
+     "detail": "no reranker configured in the search graph",
+     "endpoint": null,
+     "family": "rerank",
+     "kind": "cross_encoder",
+     "latency_measured": false,
+     "node_id": "rerank",
+     "side": "search",
+     "status": "not_configured"
+    }
+   ],
+   "search_operational": true
+  },
+  "verdict": "empty"
+ },
+ "detail.stock_default.reachable.vectors=42": {
+  "ingest": {
+   "buildable": true,
+   "providers": [
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "intake",
+     "kind": "format_probe",
+     "latency_measured": false,
+     "node_id": "probe",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "intake",
+     "kind": "admission",
+     "latency_measured": false,
+     "node_id": "admit",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": "http://gotenberg:3000",
+     "family": "converter",
+     "kind": "gotenberg",
+     "latency_measured": true,
+     "node_id": "convert",
+     "side": "ingest",
+     "status": "ok"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "intake",
+     "kind": "pdf_probe",
+     "latency_measured": false,
+     "node_id": "pdf_probe",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "intake",
+     "kind": "content_address",
+     "latency_measured": false,
+     "node_id": "address",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "parser",
+     "kind": "docling",
+     "latency_measured": false,
+     "node_id": "parse",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "docmeta",
+     "kind": "language",
+     "latency_measured": false,
+     "node_id": "language",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "render",
+     "kind": "figure_render",
+     "latency_measured": false,
+     "node_id": "figures",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "chunker",
+     "kind": "structure_aware",
+     "latency_measured": false,
+     "node_id": "chunk",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "contextualize",
+     "kind": "doc_meta",
+     "latency_measured": false,
+     "node_id": "ctx_meta",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "contextualize",
+     "kind": "breadcrumb",
+     "latency_measured": false,
+     "node_id": "ctx_breadcrumb",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": "http://bge_server:80",
+     "family": "embed",
+     "kind": "dense_sparse",
+     "latency_measured": true,
+     "node_id": "embed",
+     "side": "ingest",
+     "status": "ok"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "deliver",
+     "kind": "bundle",
+     "latency_measured": false,
+     "node_id": "bundle",
+     "side": "ingest",
+     "status": "skipped"
+    }
+   ]
+  },
+  "probed_urls": [
+   "http://bge_server:80/health",
+   "http://gotenberg:3000/health"
+  ],
+  "reason": "Operational — 42 vectors indexed and all providers reachable.",
+  "search": {
+   "buildable": true,
+   "providers": [
+    {
+     "detail": null,
+     "endpoint": "http://bge_server:80",
+     "family": "embed",
+     "kind": "dense_sparse",
+     "latency_measured": true,
+     "node_id": "embed",
+     "side": "search",
+     "status": "ok"
+    },
+    {
+     "detail": "no reranker configured in the search graph",
+     "endpoint": null,
+     "family": "rerank",
+     "kind": "cross_encoder",
+     "latency_measured": false,
+     "node_id": "rerank",
+     "side": "search",
+     "status": "not_configured"
+    }
+   ],
+   "search_operational": true
+  },
+  "verdict": "operational"
+ },
+ "detail.stock_default.refused.vectors=0": {
+  "ingest": {
+   "buildable": true,
+   "providers": [
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "intake",
+     "kind": "format_probe",
+     "latency_measured": false,
+     "node_id": "probe",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "intake",
+     "kind": "admission",
+     "latency_measured": false,
+     "node_id": "admit",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": "EndpointUnreachableError: gotenberg: endpoint unreachable at http://gotenberg:3000 (ConnectError: [Errno 111] Connection refused while connecting to http://***@10.20.30.40:9000/internal/health)",
+     "endpoint": "http://gotenberg:3000",
+     "family": "converter",
+     "kind": "gotenberg",
+     "latency_measured": true,
+     "node_id": "convert",
+     "side": "ingest",
+     "status": "unreachable"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "intake",
+     "kind": "pdf_probe",
+     "latency_measured": false,
+     "node_id": "pdf_probe",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "intake",
+     "kind": "content_address",
+     "latency_measured": false,
+     "node_id": "address",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "parser",
+     "kind": "docling",
+     "latency_measured": false,
+     "node_id": "parse",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "docmeta",
+     "kind": "language",
+     "latency_measured": false,
+     "node_id": "language",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "render",
+     "kind": "figure_render",
+     "latency_measured": false,
+     "node_id": "figures",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "chunker",
+     "kind": "structure_aware",
+     "latency_measured": false,
+     "node_id": "chunk",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "contextualize",
+     "kind": "doc_meta",
+     "latency_measured": false,
+     "node_id": "ctx_meta",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "contextualize",
+     "kind": "breadcrumb",
+     "latency_measured": false,
+     "node_id": "ctx_breadcrumb",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": "EndpointUnreachableError: bge_server: endpoint unreachable at http://bge_server:80 (ConnectError: [Errno 111] Connection refused while connecting to http://***@10.20.30.40:9000/internal/health)",
+     "endpoint": "http://bge_server:80",
+     "family": "embed",
+     "kind": "dense_sparse",
+     "latency_measured": true,
+     "node_id": "embed",
+     "side": "ingest",
+     "status": "unreachable"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "deliver",
+     "kind": "bundle",
+     "latency_measured": false,
+     "node_id": "bundle",
+     "side": "ingest",
+     "status": "skipped"
+    }
+   ]
+  },
+  "probed_urls": [
+   "http://bge_server:80/health",
+   "http://gotenberg:3000/health"
+  ],
+  "reason": "Search is unavailable — the query embedder is unreachable (dense_sparse: EndpointUnreachableError: bge_server: endpoint unreachable at http://bge_server:80 (ConnectError: [Errno 111] Connection refused while connecting to http://***@10.20.30.40:9000/internal/health)).",
+  "search": {
+   "buildable": true,
+   "providers": [
+    {
+     "detail": "EndpointUnreachableError: bge_server: endpoint unreachable at http://bge_server:80 (ConnectError: [Errno 111] Connection refused while connecting to http://***@10.20.30.40:9000/internal/health)",
+     "endpoint": "http://bge_server:80",
+     "family": "embed",
+     "kind": "dense_sparse",
+     "latency_measured": true,
+     "node_id": "embed",
+     "side": "search",
+     "status": "unreachable"
+    },
+    {
+     "detail": "no reranker configured in the search graph",
+     "endpoint": null,
+     "family": "rerank",
+     "kind": "cross_encoder",
+     "latency_measured": false,
+     "node_id": "rerank",
+     "side": "search",
+     "status": "not_configured"
+    }
+   ],
+   "search_operational": false
+  },
+  "verdict": "down"
+ },
+ "detail.stock_default.refused.vectors=42": {
+  "ingest": {
+   "buildable": true,
+   "providers": [
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "intake",
+     "kind": "format_probe",
+     "latency_measured": false,
+     "node_id": "probe",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "intake",
+     "kind": "admission",
+     "latency_measured": false,
+     "node_id": "admit",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": "EndpointUnreachableError: gotenberg: endpoint unreachable at http://gotenberg:3000 (ConnectError: [Errno 111] Connection refused while connecting to http://***@10.20.30.40:9000/internal/health)",
+     "endpoint": "http://gotenberg:3000",
+     "family": "converter",
+     "kind": "gotenberg",
+     "latency_measured": true,
+     "node_id": "convert",
+     "side": "ingest",
+     "status": "unreachable"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "intake",
+     "kind": "pdf_probe",
+     "latency_measured": false,
+     "node_id": "pdf_probe",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "intake",
+     "kind": "content_address",
+     "latency_measured": false,
+     "node_id": "address",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "parser",
+     "kind": "docling",
+     "latency_measured": false,
+     "node_id": "parse",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "docmeta",
+     "kind": "language",
+     "latency_measured": false,
+     "node_id": "language",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "render",
+     "kind": "figure_render",
+     "latency_measured": false,
+     "node_id": "figures",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "chunker",
+     "kind": "structure_aware",
+     "latency_measured": false,
+     "node_id": "chunk",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "contextualize",
+     "kind": "doc_meta",
+     "latency_measured": false,
+     "node_id": "ctx_meta",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "contextualize",
+     "kind": "breadcrumb",
+     "latency_measured": false,
+     "node_id": "ctx_breadcrumb",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": "EndpointUnreachableError: bge_server: endpoint unreachable at http://bge_server:80 (ConnectError: [Errno 111] Connection refused while connecting to http://***@10.20.30.40:9000/internal/health)",
+     "endpoint": "http://bge_server:80",
+     "family": "embed",
+     "kind": "dense_sparse",
+     "latency_measured": true,
+     "node_id": "embed",
+     "side": "ingest",
+     "status": "unreachable"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "deliver",
+     "kind": "bundle",
+     "latency_measured": false,
+     "node_id": "bundle",
+     "side": "ingest",
+     "status": "skipped"
+    }
+   ]
+  },
+  "probed_urls": [
+   "http://bge_server:80/health",
+   "http://gotenberg:3000/health"
+  ],
+  "reason": "Search is unavailable — the query embedder is unreachable (dense_sparse: EndpointUnreachableError: bge_server: endpoint unreachable at http://bge_server:80 (ConnectError: [Errno 111] Connection refused while connecting to http://***@10.20.30.40:9000/internal/health)).",
+  "search": {
+   "buildable": true,
+   "providers": [
+    {
+     "detail": "EndpointUnreachableError: bge_server: endpoint unreachable at http://bge_server:80 (ConnectError: [Errno 111] Connection refused while connecting to http://***@10.20.30.40:9000/internal/health)",
+     "endpoint": "http://bge_server:80",
+     "family": "embed",
+     "kind": "dense_sparse",
+     "latency_measured": true,
+     "node_id": "embed",
+     "side": "search",
+     "status": "unreachable"
+    },
+    {
+     "detail": "no reranker configured in the search graph",
+     "endpoint": null,
+     "family": "rerank",
+     "kind": "cross_encoder",
+     "latency_measured": false,
+     "node_id": "rerank",
+     "side": "search",
+     "status": "not_configured"
+    }
+   ],
+   "search_operational": false
+  },
+  "verdict": "down"
+ },
+ "detail.stock_default.timeout.vectors=0": {
+  "ingest": {
+   "buildable": true,
+   "providers": [
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "intake",
+     "kind": "format_probe",
+     "latency_measured": false,
+     "node_id": "probe",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "intake",
+     "kind": "admission",
+     "latency_measured": false,
+     "node_id": "admit",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": "EndpointUnreachableError: gotenberg: endpoint unreachable at http://gotenberg:3000 (ReadTimeout: [Errno 111] Connection refused while connecting to http://***@10.20.30.40:9000/internal/health)",
+     "endpoint": "http://gotenberg:3000",
+     "family": "converter",
+     "kind": "gotenberg",
+     "latency_measured": true,
+     "node_id": "convert",
+     "side": "ingest",
+     "status": "unreachable"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "intake",
+     "kind": "pdf_probe",
+     "latency_measured": false,
+     "node_id": "pdf_probe",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "intake",
+     "kind": "content_address",
+     "latency_measured": false,
+     "node_id": "address",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "parser",
+     "kind": "docling",
+     "latency_measured": false,
+     "node_id": "parse",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "docmeta",
+     "kind": "language",
+     "latency_measured": false,
+     "node_id": "language",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "render",
+     "kind": "figure_render",
+     "latency_measured": false,
+     "node_id": "figures",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "chunker",
+     "kind": "structure_aware",
+     "latency_measured": false,
+     "node_id": "chunk",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "contextualize",
+     "kind": "doc_meta",
+     "latency_measured": false,
+     "node_id": "ctx_meta",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "contextualize",
+     "kind": "breadcrumb",
+     "latency_measured": false,
+     "node_id": "ctx_breadcrumb",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": "EndpointUnreachableError: bge_server: endpoint unreachable at http://bge_server:80 (ReadTimeout: [Errno 111] Connection refused while connecting to http://***@10.20.30.40:9000/internal/health)",
+     "endpoint": "http://bge_server:80",
+     "family": "embed",
+     "kind": "dense_sparse",
+     "latency_measured": true,
+     "node_id": "embed",
+     "side": "ingest",
+     "status": "unreachable"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "deliver",
+     "kind": "bundle",
+     "latency_measured": false,
+     "node_id": "bundle",
+     "side": "ingest",
+     "status": "skipped"
+    }
+   ]
+  },
+  "probed_urls": [
+   "http://bge_server:80/health",
+   "http://gotenberg:3000/health"
+  ],
+  "reason": "Search is unavailable — the query embedder is unreachable (dense_sparse: EndpointUnreachableError: bge_server: endpoint unreachable at http://bge_server:80 (ReadTimeout: [Errno 111] Connection refused while connecting to http://***@10.20.30.40:9000/internal/health)).",
+  "search": {
+   "buildable": true,
+   "providers": [
+    {
+     "detail": "EndpointUnreachableError: bge_server: endpoint unreachable at http://bge_server:80 (ReadTimeout: [Errno 111] Connection refused while connecting to http://***@10.20.30.40:9000/internal/health)",
+     "endpoint": "http://bge_server:80",
+     "family": "embed",
+     "kind": "dense_sparse",
+     "latency_measured": true,
+     "node_id": "embed",
+     "side": "search",
+     "status": "unreachable"
+    },
+    {
+     "detail": "no reranker configured in the search graph",
+     "endpoint": null,
+     "family": "rerank",
+     "kind": "cross_encoder",
+     "latency_measured": false,
+     "node_id": "rerank",
+     "side": "search",
+     "status": "not_configured"
+    }
+   ],
+   "search_operational": false
+  },
+  "verdict": "down"
+ },
+ "detail.stock_default.timeout.vectors=42": {
+  "ingest": {
+   "buildable": true,
+   "providers": [
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "intake",
+     "kind": "format_probe",
+     "latency_measured": false,
+     "node_id": "probe",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "intake",
+     "kind": "admission",
+     "latency_measured": false,
+     "node_id": "admit",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": "EndpointUnreachableError: gotenberg: endpoint unreachable at http://gotenberg:3000 (ReadTimeout: [Errno 111] Connection refused while connecting to http://***@10.20.30.40:9000/internal/health)",
+     "endpoint": "http://gotenberg:3000",
+     "family": "converter",
+     "kind": "gotenberg",
+     "latency_measured": true,
+     "node_id": "convert",
+     "side": "ingest",
+     "status": "unreachable"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "intake",
+     "kind": "pdf_probe",
+     "latency_measured": false,
+     "node_id": "pdf_probe",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "intake",
+     "kind": "content_address",
+     "latency_measured": false,
+     "node_id": "address",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "parser",
+     "kind": "docling",
+     "latency_measured": false,
+     "node_id": "parse",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "docmeta",
+     "kind": "language",
+     "latency_measured": false,
+     "node_id": "language",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "render",
+     "kind": "figure_render",
+     "latency_measured": false,
+     "node_id": "figures",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "chunker",
+     "kind": "structure_aware",
+     "latency_measured": false,
+     "node_id": "chunk",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "contextualize",
+     "kind": "doc_meta",
+     "latency_measured": false,
+     "node_id": "ctx_meta",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "contextualize",
+     "kind": "breadcrumb",
+     "latency_measured": false,
+     "node_id": "ctx_breadcrumb",
+     "side": "ingest",
+     "status": "skipped"
+    },
+    {
+     "detail": "EndpointUnreachableError: bge_server: endpoint unreachable at http://bge_server:80 (ReadTimeout: [Errno 111] Connection refused while connecting to http://***@10.20.30.40:9000/internal/health)",
+     "endpoint": "http://bge_server:80",
+     "family": "embed",
+     "kind": "dense_sparse",
+     "latency_measured": true,
+     "node_id": "embed",
+     "side": "ingest",
+     "status": "unreachable"
+    },
+    {
+     "detail": null,
+     "endpoint": null,
+     "family": "deliver",
+     "kind": "bundle",
+     "latency_measured": false,
+     "node_id": "bundle",
+     "side": "ingest",
+     "status": "skipped"
+    }
+   ]
+  },
+  "probed_urls": [
+   "http://bge_server:80/health",
+   "http://gotenberg:3000/health"
+  ],
+  "reason": "Search is unavailable — the query embedder is unreachable (dense_sparse: EndpointUnreachableError: bge_server: endpoint unreachable at http://bge_server:80 (ReadTimeout: [Errno 111] Connection refused while connecting to http://***@10.20.30.40:9000/internal/health)).",
+  "search": {
+   "buildable": true,
+   "providers": [
+    {
+     "detail": "EndpointUnreachableError: bge_server: endpoint unreachable at http://bge_server:80 (ReadTimeout: [Errno 111] Connection refused while connecting to http://***@10.20.30.40:9000/internal/health)",
+     "endpoint": "http://bge_server:80",
+     "family": "embed",
+     "kind": "dense_sparse",
+     "latency_measured": true,
+     "node_id": "embed",
+     "side": "search",
+     "status": "unreachable"
+    },
+    {
+     "detail": "no reranker configured in the search graph",
+     "endpoint": null,
+     "family": "rerank",
+     "kind": "cross_encoder",
+     "latency_measured": false,
+     "node_id": "rerank",
+     "side": "search",
+     "status": "not_configured"
+    }
+   ],
+   "search_operational": false
+  },
+  "verdict": "down"
+ },
+ "list.standard_hybrid_rerank.chunks=0": {
+  "probed_urls": [],
+  "summary": {
+   "chunk_count": 0,
+   "doc_count": 0,
+   "last_ingest_at": null,
+   "verdict": "empty"
+  }
+ },
+ "list.standard_hybrid_rerank.chunks=42": {
+  "probed_urls": [],
+  "summary": {
+   "chunk_count": 42,
+   "doc_count": 3,
+   "last_ingest_at": null,
+   "verdict": "operational"
+  }
+ },
+ "list.stock_default.chunks=0": {
+  "probed_urls": [],
+  "summary": {
+   "chunk_count": 0,
+   "doc_count": 0,
+   "last_ingest_at": null,
+   "verdict": "empty"
+  }
+ },
+ "list.stock_default.chunks=42": {
+  "probed_urls": [],
+  "summary": {
+   "chunk_count": 42,
+   "doc_count": 3,
+   "last_ingest_at": null,
+   "verdict": "operational"
+  }
+ }
+}

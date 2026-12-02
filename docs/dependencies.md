@@ -30,6 +30,11 @@ The rule: **break nothing, docling least of all.**
   and, when `src/docforge`'s own dependencies move (FastAPI, pydantic, the parsers...), a smoke ingest
   on a real document. A compose or Dockerfile pin moving: `make config-check-all` (needs Docker).
   Frontend: `npm ci` and `npm run build` in `src/docforge/app/frontend`.
+- **`openai` or `langchain-openai` moving**: the openai SDK owns the retries of the chat nodes, so
+  `src/docforge/tests/units/characterization/pipelines/goldens/llm_refusal.json` (requests sent,
+  pauses, raised error per refusal) shows any change in how a 429, a Retry-After or a refused
+  connection is handled; a drift is reviewed and explained in the pull request, never regenerated
+  blindly.
 - **The docling family** (`docling`, `docling-slim`, `docling-core`, `docling-parse`,
   `docling-ibm-models`) moves only in its own pull request, with a before/after conversion check of
   reference documents; the description says what changes in the conversion output and whether a
