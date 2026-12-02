@@ -117,13 +117,14 @@ What the core provides (see `src/model_server_core/README.md` for the full table
 | Brick | Role |
 |---|---|
 | `ServerConfig` | env-driven configuration base (`DEV_MODE`, logging, host/port, `MAX_BODY_BYTES`, lock timeout, gzip, `DEVICE`, `NUM_THREADS`); subclassed per server as `<Name>ServerConfig`, keeping each server's historical env var names. |
-| `ModelServer` | abstract facade: builds the FastAPI app, drives the lifespan (model load at startup, unload at shutdown), mounts the error handler, gzip, `GET /health` and the server's routes. |
+| `ModelServer` | abstract facade: builds the FastAPI app, drives the lifespan (config validated at once, then the model built **in the background** so the port opens first; unload at shutdown), mounts the loading gate, the error handler, gzip, `GET /health` and the server's routes. |
 | `ServerEntrypoint` | thin glue for `entrypoint.py`: logging bootstrap, the ASGI `app`, `run()`. |
-| `ModelService` | the per-server model contract: `ready`, `load()`, `unload()`. |
+| `ModelService` | the per-server model contract: `ready`, `components()` (its parts, in build order, for `GET /health`), `load()`, `unload()`. |
+| `ModelLoader`, `LoadingGate`, `ProcessExit` | the background model build (a daemon thread, then the server's async `after_load`) and its phase; the middleware that answers 503 + `Retry-After` on the work routes while it runs; after a failed build, the cause logged and the process exited with code 1, so the container's restart policy retries it. |
 | `ServerErrorHandler` | every unexpected exception becomes a typed 500 `{"detail": {"error": "Internal server error. The details were logged.", "correlation_id": "…"}}` plus an `X-Correlation-ID` header; the full exception is logged with the **same** `correlation_id`, and `str(exc)` never reaches the client. |
 | `RequestBodyGuard`, `InputValidator` | body-size cap (413) and pre-model input checks (empty or undecodable body: 422). |
 | `DeviceProbe`, `CpuFeatureProbe` | `cuda`/`cpu` from an injected chain of CUDA detectors, and an AVX-style CPU-flag probe; both torch-free. |
-| `HealthRoute`, `HealthResponse`, `HealthStatus`, `HealthSource` | the shared `GET /health` (503 while unhealthy): the route, its response model and status enum, and the port (`HealthSource`, implemented structurally by `ModelServer`) the route reads from. |
+| `HealthRoute`, `HealthResponse`, `HealthStatus`, `HealthSource` | the shared `GET /health` (503 while loading or unhealthy), answered from the moment the port opens: the route, its response model (with `load`, the build's phase and duration, and `components`, each part `pending`, `loading`, `ready`, `failed` or `lazy`) and status enum, and the port (`HealthSource`, implemented structurally by `ModelServer`) the route reads from. |
 
 The device chain is the one per-family difference: `mineru_server` and `dots_ocr_server` ask the NVIDIA
 driver nodes first (`NvidiaDriverDetector`) and then torch; `bge_server` and `paddle_server` ship dual

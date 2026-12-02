@@ -2,13 +2,14 @@
 # PaddleModelsService: the model_server_core ModelService of the Paddle host. It aggregates the three
 # pipelines the host serves — PP-StructureV3 (/layout-parsing), PaddleOCR (/ocr) and PaddleOCR-VL
 # (/vl-parse) — so the core lifespan loads and unloads them as one, and GET /health reads one
-# readiness. PP-StructureV3 and PaddleOCR are built at startup and gate readiness; PaddleOCR-VL is
-# heavy and built LAZILY on its first request, so it is deliberately NOT part of the readiness gate
-# (a deployment that never escalates to it never pays its download/load).
+# readiness. PP-StructureV3 and PaddleOCR are built at startup (in the background, the port already
+# open) and gate readiness; PaddleOCR-VL is heavy and built LAZILY on its first request, so it is
+# deliberately NOT part of the readiness gate (a deployment that never escalates to it never pays its
+# download/load). GET /health details the three, in build order.
 
 # ====== Third-Party Library Imports ======
 from loggerplusplus import LoggerClass
-from model_server_core import ModelService
+from model_server_core import ModelComponent, ModelService
 
 # ====== Internal Project Imports ======
 from libs.paddleocr import PaddleOcrService
@@ -53,6 +54,18 @@ class PaddleModelsService(ModelService, LoggerClass):
                 PaddleOCR-VL pipeline never gates readiness.
         """
         return self.ppstructure.ready and self.paddleocr.ready
+
+    def components(self) -> list[ModelComponent]:
+        """
+        Returns:
+            list[ModelComponent]: PP-StructureV3 and PaddleOCR (built at startup, in that order),
+                then PaddleOCR-VL (built lazily on its first request).
+        """
+        return [
+            ModelComponent(name="PP-StructureV3", loaded=self.ppstructure.ready),
+            ModelComponent(name="PaddleOCR", loaded=self.paddleocr.ready),
+            ModelComponent(name="PaddleOCR-VL", loaded=self.paddleocr_vl.ready, lazy=True),
+        ]
 
     def load(self) -> None:
         """Build the two eager pipelines, the slow step on first run (model download + load)."""

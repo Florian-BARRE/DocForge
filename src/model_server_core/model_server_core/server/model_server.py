@@ -1,15 +1,17 @@
 # ====== Code Summary ======
 # ModelServer: the abstract facade every DocForge model-host micro-service (bge, paddle, mineru,
 # dots_ocr, and any future one) subclasses. It builds the FastAPI app and wires what the four servers
-# used to duplicate: the lifespan (config validation, then startup / shutdown hooks), GET /health, the
-# typed error handler, gzip, and the request guards (body cap, input validator). A server provides only
-# what is its own: its title, its model service, its routes, and optional hooks.
+# used to duplicate: the lifespan (config validation, then the model build IN THE BACKGROUND so the
+# port opens at once, shutdown hooks), the loading gate (503 + Retry-After on the work routes during
+# the build), the detailed GET /health, the typed error handler, gzip, and the request guards (body
+# cap, input validator). A server provides only what is its own: its title, its model service, its
+# routes, and optional hooks.
 
 # ====== Standard Library Imports ======
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from typing import ClassVar, Generic, TypeVar
 
@@ -23,8 +25,16 @@ from model_server_core.config import ServerConfig
 from model_server_core.device import DeviceProbe
 from model_server_core.errors import ServerErrorHandler
 from model_server_core.guards import InputValidator, RequestBodyGuard
-from model_server_core.health import HealthResponse, HealthRoute, HealthStatus
-from model_server_core.service import ModelService
+from model_server_core.health import (
+    HEALTH_PATH,
+    ComponentReport,
+    HealthResponse,
+    HealthRoute,
+    HealthStatus,
+    LoadHealth,
+)
+from model_server_core.loading import LoadingGate, LoadState, ModelLoader
+from model_server_core.service import ModelComponent, ModelService
 
 # ====== Type Hints ======
 ConfigT = TypeVar("ConfigT", bound=ServerConfig)
@@ -34,7 +44,14 @@ class ModelServer(ABC, LoggerClass, Generic[ConfigT]):
     """Abstract model-host server: subclass it, provide the three abstract members, done.
 
     Adding a server = a `ServerConfig` subclass + a `ModelServer` subclass + its routes. The base
-    wires the app in this order: lifespan, gzip, error handler, GET /health, then `build_routes`.
+    wires the app in this order: lifespan, gzip, loading gate, error handler, GET /health, then
+    `build_routes`.
+
+    Startup validates the config (an invalid one aborts at once), then hands `startup()` (the model
+    build) to a `ModelLoader` and lets uvicorn open the port: GET /health reports the build as it goes
+    and the work routes answer 503 + Retry-After until it succeeded. A failed build is logged with
+    its cause, then the process exits with a non-zero code (`on_build_failed`) so the container's
+    restart policy retries it.
 
     Args:
         config (type[ConfigT]): The injected configuration (read once, never re-read here).
@@ -43,6 +60,8 @@ class ModelServer(ABC, LoggerClass, Generic[ConfigT]):
         error_handler (ServerErrorHandler | None): Exception-to-answer mapping; the default typed
             500 + correlation id handler by default.
         input_validator (InputValidator | None): Body decoders; image + PDF by default.
+        on_build_failed (Callable[[], None] | None): What follows a failed model build; a
+            `ProcessExit` (non-zero exit) by default. Tests inject a recorder.
 
     Raises:
         ValueError: If `config.MAX_BODY_BYTES` is not positive.
@@ -54,7 +73,10 @@ class ModelServer(ABC, LoggerClass, Generic[ConfigT]):
     error_handler: ServerErrorHandler
     body_guard: RequestBodyGuard
     input_validator: InputValidator
+    loader: ModelLoader
     health_response_model: ClassVar[type[HealthResponse]] = HealthResponse
+    # Retry-After (seconds) of the 503 a work route answers while the model builds.
+    loading_retry_after_seconds: ClassVar[int] = 10
 
     def __init__(
         self,
@@ -63,6 +85,7 @@ class ModelServer(ABC, LoggerClass, Generic[ConfigT]):
         device_probe: DeviceProbe | None = None,
         error_handler: ServerErrorHandler | None = None,
         input_validator: InputValidator | None = None,
+        on_build_failed: Callable[[], None] | None = None,
     ) -> None:
         LoggerClass.__init__(self)
         self.config = config
@@ -70,6 +93,7 @@ class ModelServer(ABC, LoggerClass, Generic[ConfigT]):
         self.error_handler = error_handler or ServerErrorHandler()
         self.body_guard = RequestBodyGuard(max_bytes=config.MAX_BODY_BYTES)
         self.input_validator = input_validator or InputValidator.from_config(config)
+        self.loader = ModelLoader(self.title, on_failed=on_build_failed)
 
     # =======================
     #   Abstract contract
@@ -103,8 +127,28 @@ class ModelServer(ABC, LoggerClass, Generic[ConfigT]):
         return "1.0.0"
 
     def startup(self) -> None:
-        """Startup step run after config validation. Default: load the model service."""
+        """The blocking model build, run on a background thread after config validation.
+
+        Default: load the model service.
+        """
         self.model_service().load()
+
+    async def after_load(self) -> None:
+        """Async completion of the build, on the serving loop, before the server reports ready.
+
+        Default: nothing. A server with async machinery on top of its model (bge's batching engine
+        and warmup) starts it here; a failure here fails the build like one in `startup()`.
+        """
+
+    async def before_shutdown(self) -> None:
+        """Async shutdown step, run before `shutdown()`. Default: nothing."""
+
+    def model_components(self) -> list[ModelComponent]:
+        """The parts GET /health details, in build order. Default: the model service's parts.
+
+        A server whose `after_load` builds more (bge's batching engine) appends that part.
+        """
+        return self.model_service().components()
 
     def shutdown(self) -> None:
         """Shutdown step, always run. Default: unload the model service (safe after a partial start)."""
@@ -123,10 +167,17 @@ class ModelServer(ABC, LoggerClass, Generic[ConfigT]):
             detail (str | None): Reason when not ready.
 
         Returns:
-            HealthResponse: The body, with the probed device.
+            HealthResponse: The body, with the probed device, the build's phase and each part's
+                state.
         """
+        load_state = self.loader.state
         return HealthResponse(
-            status=status.value, ready=ready, detail=detail, device=self.current_device()
+            status=status.value,
+            ready=ready,
+            detail=detail,
+            device=self.current_device(),
+            load=LoadHealth(state=load_state.value, elapsed_seconds=self.loader.elapsed_seconds),
+            components=ComponentReport().states(self.model_components(), load_state),
         )
 
     def configure_middlewares(self, app: FastAPI) -> None:
@@ -137,8 +188,12 @@ class ModelServer(ABC, LoggerClass, Generic[ConfigT]):
     #   HealthSource port
     # =======================
     def is_ready(self) -> bool:
-        """Whether the model service is ready (HealthSource port)."""
-        return self.model_service().ready
+        """Whether the model service is ready and its build finished (HealthSource port)."""
+        return self.model_service().ready and self.loader.state is not LoadState.LOADING
+
+    def load_state(self) -> LoadState:
+        """The phase of the background model build (HealthSource port)."""
+        return self.loader.state
 
     def current_device(self) -> str:
         """The probed device string, "cuda" or "cpu" (HealthSource port)."""
@@ -154,17 +209,28 @@ class ModelServer(ABC, LoggerClass, Generic[ConfigT]):
         try:
             # 1. Log the configuration (secrets are masked by configplusplus), then validate it
             #    fail-fast BEFORE the slow model build: invalid config must abort startup at once.
-            self.logger.info(f"START {self.title} (step 1/2: configuration)\n{self.config}")
+            self.logger.info(f"START {self.title} (step 1/3: configuration)\n{self.config}")
             self.config.validate()
 
-            # 2. Server-specific startup (default: build the model).
-            self.logger.info(f"{self.title} (step 2/2: startup)")
-            self.startup()
-            self.logger.info(f"END startup of {self.title}: ready")
+            # 2. Resolve the device now, before the port opens: a detector may import torch or
+            #    paddle (seconds), which on the first GET /health would block the event loop, and so
+            #    every request, while the build thread imports the same stack.
+            self.logger.info(f"{self.title} (step 2/3: device {self.current_device()})")
+
+            # 3. The model build, in the background: the port opens now, GET /health reports the
+            #    build and the loading gate keeps the work routes closed until it succeeded.
+            self.logger.info(f"{self.title} (step 3/3: model build in the background)")
+            self.loader.start(self.startup, self.after_load)
+            self.logger.info(f"END startup of {self.title}: serving, model loading")
             yield
         finally:
+            # 4. Abandon a build still running, stop the async machinery, then unload.
             self.logger.info(f"Shutting down {self.title}...")
-            self.shutdown()
+            try:
+                await self.loader.stop()
+                await self.before_shutdown()
+            finally:
+                self.shutdown()
 
     # =======================
     #   Public Methods
@@ -178,8 +244,17 @@ class ModelServer(ABC, LoggerClass, Generic[ConfigT]):
         # 1. The app and its lifespan.
         app = FastAPI(title=self.title, version=self.version, lifespan=self._lifespan)
 
-        # 2. Cross-cutting wiring: middlewares, then the exception handlers.
+        # 2. Cross-cutting wiring: middlewares, the loading gate (health and the OpenAPI pages stay
+        #    open during the build), then the exception handlers.
         self.configure_middlewares(app)
+        open_paths = {HEALTH_PATH, app.openapi_url, app.docs_url, app.redoc_url}
+        open_paths.add(app.swagger_ui_oauth2_redirect_url)
+        app.add_middleware(
+            LoadingGate,
+            loader=self.loader,
+            open_paths={path for path in open_paths if path is not None},
+            retry_after_seconds=self.loading_retry_after_seconds,
+        )
         self.error_handler.install(app)
 
         # 3. GET /health, then the server's own routes.

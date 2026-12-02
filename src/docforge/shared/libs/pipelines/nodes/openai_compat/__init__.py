@@ -6,6 +6,7 @@ from .preflight import (
     EndpointAuthError,
     EndpointIncompatibleError,
     EndpointReachability,
+    EndpointNotReadyError,
     EndpointUnreachableError,
     PreflightError,
 )
@@ -20,6 +21,7 @@ __all__ = [
     "EndpointReachability",
     "PreflightError",
     "EndpointUnreachableError",
+    "EndpointNotReadyError",
     "EndpointAuthError",
     "EndpointIncompatibleError",
     "MODEL_PRICING",

@@ -11,6 +11,9 @@
 # the core handler). The response body on the wire is unchanged (status, ready, detail, device). The
 # typed 500 is not declared in OpenAPI.
 #
+# Model build in the background (port open first): GET /health gained `load` (the build's phase and
+# duration) and `components` (each model part's state); no other route changed.
+#
 # To regenerate after a REVIEWED, intended contract change (from src/paddle_server):
 #   uv run --no-sync python -c "import json; from backend import PaddleServer; \
 #     from config_loader import PaddleServerConfig; print(json.dumps( \

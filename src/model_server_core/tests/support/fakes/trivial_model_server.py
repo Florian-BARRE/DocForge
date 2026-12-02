@@ -49,10 +49,13 @@ class TrivialModelServer(ModelServer[TrivialServerConfig]):
         blocker: str | None = None,
         **kwargs: Any,
     ) -> None:
+        # A failed build is RECORDED, never a real process exit (it would end the test run).
+        events: list[str] = []
+        kwargs.setdefault("on_build_failed", lambda: events.append("build_failed"))
         super().__init__(TrivialServerConfig, **kwargs)
         self.service = service or FakeModelService()
         self.blocker = blocker
-        self.events: list[str] = []
+        self.events = events
 
     @property
     def title(self) -> str:
@@ -71,13 +74,9 @@ class TrivialModelServer(ModelServer[TrivialServerConfig]):
     def build_health(
         self, status: HealthStatus, ready: bool, detail: str | None
     ) -> TrivialHealthResponse:
-        return TrivialHealthResponse(
-            status=status.value,
-            ready=ready,
-            detail=detail,
-            device=self.current_device(),
-            model_name=TrivialServerConfig.MODEL_NAME,
-        )
+        # The shared fields (build detail included) from the base, plus this server's own.
+        shared = super().build_health(status, ready, detail).model_dump()
+        return TrivialHealthResponse(**shared, model_name=TrivialServerConfig.MODEL_NAME)
 
     def startup(self) -> None:
         self.events.append("startup")

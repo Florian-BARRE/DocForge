@@ -4,6 +4,14 @@
       "BgeHealthResponse": {
         "description": "Response model for the GET /health liveness probe.\n\nMirrors the TEI /health response shape so DocForge and external callers can probe the\nservice without any client-side changes. When models are still loading the response carries\nstatus=\"loading\" and ready=False — callers should treat HTTP 503 as transient.\n\nAttributes:\n    embed_model (str): HuggingFace model ID of the embedding model (from config).\n    rerank_model (str): HuggingFace model ID of the reranking model (from config).",
         "properties": {
+          "components": {
+            "description": "State of each part of the hosted model, in build order.",
+            "items": {
+              "$ref": "#/components/schemas/ComponentHealth"
+            },
+            "title": "Components",
+            "type": "array"
+          },
           "detail": {
             "anyOf": [
               {
@@ -25,6 +33,17 @@
             "description": "HuggingFace model ID of the embed model.",
             "title": "Embed Model",
             "type": "string"
+          },
+          "load": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LoadHealth"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The background model build."
           },
           "ready": {
             "description": "True when the host can serve inference.",
@@ -50,6 +69,27 @@
           "rerank_model"
         ],
         "title": "BgeHealthResponse",
+        "type": "object"
+      },
+      "ComponentHealth": {
+        "description": "One part of the hosted model in GET /health.\n\nAttributes:\n    name (str): The part's name (\"PP-StructureV3\", \"BGE-M3 embed model\").\n    state (str): One of the `ComponentState` values.",
+        "properties": {
+          "name": {
+            "description": "Name of the model part.",
+            "title": "Name",
+            "type": "string"
+          },
+          "state": {
+            "description": "'pending', 'loading', 'ready', 'failed', or 'lazy' (built on first request).",
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "state"
+        ],
+        "title": "ComponentHealth",
         "type": "object"
       },
       "EmbedAllResponse": {
@@ -133,6 +173,33 @@
           }
         },
         "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "LoadHealth": {
+        "description": "The background model build in GET /health.\n\nAttributes:\n    state (str): One of the `LoadState` values: \"not_started\", \"loading\", \"loaded\", \"failed\".\n    elapsed_seconds (float | None): Seconds spent building so far, or the build's total once it\n        settled; None before it started.",
+        "properties": {
+          "elapsed_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Seconds spent building so far, or in total once settled.",
+            "title": "Elapsed Seconds"
+          },
+          "state": {
+            "description": "'not_started', 'loading', 'loaded' or 'failed'.",
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state"
+        ],
+        "title": "LoadHealth",
         "type": "object"
       },
       "RerankRequest": {
@@ -439,7 +506,7 @@
     },
     "/health": {
       "get": {
-        "description": "Liveness + readiness probe.\n\nArgs:\n    response (Response): FastAPI response object used to set the HTTP status code.\n\nReturns:\n    HealthResponse: 200 \"ok\" when ready; 503 \"unhealthy\" or \"loading\" otherwise.",
+        "description": "Liveness + readiness probe.\n\nArgs:\n    response (Response): FastAPI response object used to set the HTTP status code.\n\nReturns:\n    HealthResponse: 200 \"ok\" when ready; 503 \"unhealthy\" (blocker, failed build) or\n        \"loading\" otherwise.",
         "operationId": "handle_health_get",
         "responses": {
           "200": {

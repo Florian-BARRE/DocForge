@@ -1,7 +1,8 @@
 # ====== Code Summary ======
-# Unit tests for the model_server_core adoption (R-27 step 4b): the PaddleServer lifecycle (the core
-# lifespan validates the config, then drives the aggregate ModelService load/unload — the two eager
-# pipelines are built at startup, the VL one lazily), the PaddleModelsService contract, the paddle
+# Unit tests for the model_server_core adoption: the PaddleServer lifecycle (the core lifespan
+# validates the config, then drives the aggregate ModelService load/unload in the background — the two
+# eager pipelines are built at startup, the VL one lazily; a failed build is reported on GET /health,
+# the server kept up), the PaddleModelsService contract and its parts in build order, the paddle
 # detector injected alone into the core DeviceProbe (no NVIDIA driver node check), the historical PADDLE_*
 # env var names kept on the shared config fields, the real-bool DEV_MODE parsing, and the thin
 # entrypoint. PaddlePaddle-free: paddle is stubbed in sys.modules, the pipelines are fakes.
@@ -97,24 +98,48 @@ def test_lifespan_loads_every_pipeline_and_unloads_them_on_shutdown() -> None:
     server.cpu_features = _FakeCpuFeatures()  # type: ignore[assignment]
 
     with TestClient(server.create_app()) as client:
+        assert server.loader.wait(5)
         assert (ppstructure.calls, paddleocr.calls, paddleocr_vl.calls) == (["load"],) * 3
         # Both eager pipelines are built by the lifespan, so the host reports ready.
-        assert client.get("/health").json()["status"] == "ok"
+        health = client.get("/health").json()
+
+    assert health["status"] == "ok"
+    # The two eager parts first, in build order (the fake VL pipeline builds on load(), unlike the
+    # real lazy one, so its state is not asserted here: see test_health.py).
+    assert health["components"][:2] == [
+        {"name": "PP-StructureV3", "state": "ready"},
+        {"name": "PaddleOCR", "state": "ready"},
+    ]
 
     assert (ppstructure.calls, paddleocr.calls, paddleocr_vl.calls) == (["load", "unload"],) * 3
 
 
-def test_a_failed_pipeline_build_still_unloads_every_pipeline() -> None:
+def test_a_failed_pipeline_build_is_reported_and_still_unloads_every_pipeline() -> None:
     class _Boom(FakePipeline):
         def load(self) -> None:
             raise RuntimeError("model download failed")
 
     ppstructure, paddleocr, paddleocr_vl = FakePipeline(False), _Boom(False), FakePipeline(False)
     server = build_server(ppstructure, paddleocr, paddleocr_vl)
+    failures: list[str] = []
+    # A failed build exits the process in production (restart policy); recorded here instead.
+    server.loader.on_failed = lambda: failures.append("build_failed")
 
-    with pytest.raises(RuntimeError, match="model download failed"):
-        with TestClient(server.create_app()):
-            pass
+    with TestClient(server.create_app()) as client:
+        assert server.loader.wait(5)
+        health = client.get("/health")
+        parse = client.post("/layout-parsing", content=b"%PDF-1.4")
+
+    assert health.status_code == 503
+    assert health.json()["status"] == "unhealthy"
+    assert health.json()["components"] == [
+        {"name": "PP-StructureV3", "state": "ready"},
+        {"name": "PaddleOCR", "state": "failed"},
+        {"name": "PaddleOCR-VL", "state": "lazy"},
+    ]
+    assert parse.status_code == 503
+    assert "model download failed" not in health.text + parse.text
+    assert failures == ["build_failed"]
 
     assert ppstructure.calls == ["load", "unload"]
     assert paddleocr.calls == ["unload"]
