@@ -27,8 +27,8 @@ dependencies = [
     "huggingface_hub>=0.36.2,<1",
     # FastAPI + ASGI server. Upper bounds guardrail a lock refresh away from a breaking major
     # (both are pre-1.0, so the next major is 1.0); both caps clear the locked versions.
-    "fastapi>=0.162.0,<1",
-    "uvicorn[standard]>=0.54.0,<1",
+    "fastapi>=0.141.1,<1",
+    "uvicorn[standard]>=0.52.0,<1",
     # Config & logging (same internal libraries as the rest of the DocForge stack). Left unbounded
     # on purpose: internally-versioned, not steered by an external release cadence.
     "configplusplus>=0.4.0",

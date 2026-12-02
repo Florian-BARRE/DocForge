@@ -8,8 +8,8 @@ dependencies = [
     # Same ranges as the four model servers, so a server can adopt this library without moving its
     # lock. torch / paddle / transformers are DELIBERATELY absent: the core is model-free, any
     # device-specific probe is injected by the server that owns the heavy dependency.
-    "fastapi>=0.162.0,<1",
-    "uvicorn>=0.54.0,<1",
+    "fastapi>=0.141.1,<1",
+    "uvicorn>=0.52.0,<1",
     "pydantic>=2.11.0,<3",
     # paddle_server stays on configplusplus 0.3 (paddlex pins pyyaml==6.0.2), so the floor is the
     # one paddle_server declares.
@@ -39,7 +39,7 @@ constraint-dependencies = [
     "click==8.5.0",
     "colorama==0.4.6",
     "configplusplus==0.4.0",
-    "fastapi==0.162.7",
+    "fastapi==0.141.1",
     "h11==0.16.0",
     "httpcore==1.0.9",
     "httpx==0.28.1",
@@ -50,7 +50,6 @@ constraint-dependencies = [
     "loguru==0.7.3",
     "mypy==2.4.1",
     "mypy-extensions==1.1.0",
-    "opentelemetry-api==1.45.1",
     "packaging==26.3",
     "pathspec==1.1.1",
     "pluggy==1.7.0",
@@ -64,7 +63,7 @@ constraint-dependencies = [
     "starlette==1.10.0",
     "typing-extensions==4.16.0",
     "typing-inspection==0.4.4",
-    "uvicorn==0.54.0",
+    "uvicorn==0.52.0",
     "win32-setctime==1.2.1",
 ]
 
