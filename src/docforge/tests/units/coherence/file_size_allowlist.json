@@ -2,8 +2,6 @@
   "_comment": "Ceiling of lines per file over 400 (coding standards: 400 lines at most), recorded when the ratchet was written. Lower a number or drop a file as it is split; never raise or add one. Generated code and the Alembic revisions are excluded in the test, not listed here.",
   "max_lines": {
     "src/bge_server/tests/unit/test_batching.py": 675,
-    "src/docforge/app/backend/routers/collections/models.py": 535,
-    "src/docforge/app/backend/routers/search/models.py": 464,
     "src/docforge/tests/db/test_document_query_execution.py": 528,
     "src/docforge/tests/db/test_jobs_terminal_transition_execution.py": 608,
     "src/docforge/tests/units/api/test_audit.py": 476,

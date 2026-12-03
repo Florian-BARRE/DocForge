@@ -47,12 +47,9 @@ from .failure_responses import SearchFailureResponses
 from .filter_gate import SearchFilterGate
 from .hit_mapper import SearchHitMapper
 from .model_mapper import SearchModelMapper
-from .models import (
-    SearchCostModel,
-    SearchHealthSummary,
-    SearchRequest,
-    SearchResponse,
-)
+from .models import SearchRequest
+from .models_health import SearchHealthSummary
+from .models_response import SearchCostModel, SearchResponse
 
 router = APIRouter(tags=["search"])
 

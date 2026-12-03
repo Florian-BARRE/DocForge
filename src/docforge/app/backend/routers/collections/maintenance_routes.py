@@ -28,7 +28,7 @@ from ...libs.reingest import (
 )
 from ...utils.error_handling import auto_handle_errors
 from ...utils.pipeline_validation import PipelineBlobValidator
-from .models import TracePurgeResult
+from .models_maintenance import TracePurgeResult
 
 router = APIRouter(prefix="/collections", tags=["collections"])
 

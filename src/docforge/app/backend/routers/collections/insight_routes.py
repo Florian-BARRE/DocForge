@@ -18,7 +18,7 @@ from ...libs.describe import CollectionDescriber, CollectionDescription
 from ...libs.estimate import CollectionEstimateRequest, EstimateInputError
 from ...libs.health import CollectionHealthResponse
 from ...utils.error_handling import auto_handle_errors
-from .models import CollectionStorageResponse
+from .models_storage import CollectionStorageResponse
 
 router = APIRouter(prefix="/collections", tags=["collections"])
 
