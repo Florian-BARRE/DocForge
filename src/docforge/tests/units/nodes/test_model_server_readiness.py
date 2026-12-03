@@ -1,11 +1,11 @@
-"""Preflight of the nodes that call a model server: the server must be able to SERVE, not only answer.
-
-The model servers (bge_server, paddle_server, mineru_server, dots_ocr_server) open their port before
-their model is built and answer ``/health`` with 503 ("loading", or "unhealthy" after a failed build)
-until they can serve. ``EndpointReachability.check_ready`` therefore requires a 200: a 503 raises the
-named ``EndpointNotReadyError`` (an ``EndpointUnreachableError``, so the sweep reports the node
-unreachable) before any spend. The plain ``check`` keeps its "any answer is reachable" rule (gotenberg).
-"""
+# ====== Code Summary ======
+# Preflight of the nodes that call a model server: the server must be able to SERVE, not only answer.
+#
+# The model servers (bge_server, paddle_server, mineru_server, dots_ocr_server) open their port before
+# their model is built and answer ``/health`` with 503 ("loading", or "unhealthy" after a failed build)
+# until they can serve. ``EndpointReachability.check_ready`` therefore requires a 200: a 503 raises the
+# named ``EndpointNotReadyError`` (an ``EndpointUnreachableError``, so the sweep reports the node
+# unreachable) before any spend. The plain ``check`` keeps its "any answer is reachable" rule (gotenberg).
 
 import asyncio
 from collections.abc import Callable
