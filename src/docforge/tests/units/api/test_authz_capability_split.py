@@ -20,7 +20,7 @@ from backend.context import CONTEXT
 from backend.libs.auth import AuthzGuard, Capability
 from backend.libs.auth.principal import AuthPrincipal
 from backend.routers.collections.models import CollectionModel
-from backend.routers.explorer.router import get_document_chunks
+from backend.routers.explorer.view_routes import get_document_chunks
 
 COLL = "11111111-1111-1111-1111-111111111111"
 _G3_PENDING = "/config-versions"

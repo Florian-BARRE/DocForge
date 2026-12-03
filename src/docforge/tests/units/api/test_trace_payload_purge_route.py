@@ -15,7 +15,7 @@ from backend.context import CONTEXT
 from backend.libs.auth.permissions import Capability
 from backend.libs.auth.principal import AuthPrincipal
 from backend.routers.collections.maintenance_routes import purge_collection_trace_payloads
-from backend.routers.documents.router import purge_document_trace_payloads
+from backend.routers.documents.maintenance_routes import purge_document_trace_payloads
 
 COLLECTION_ID = uuid.uuid4()
 DOCUMENT_ID = uuid.uuid4()
