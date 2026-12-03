@@ -121,7 +121,7 @@ be mixed with explicit ids, and every explicit entry must be a valid UUID or `al
 
 | Capability | Grants |
 |---|---|
-| `read_text` | The business read surface: list/get collections (the **lean** contract — `pipeline`/`search` blobs are `null` without `read_technical`), `describe`, document list/detail/query, markdown + html views, outline, chunks (always the lean shape — no `block_ids`/0-based `page` — without `read_technical`), chunk context, chunk browse, job list + job status. Without `read_technical`, the **search and chunk-browse hits never carry the drawing geometry** (`block_ids`, 0-based `page`, `bbox`, `block_locations`) — silently withheld even when `return_fields` names them; `page_number` (the citation) stays — and a job's `error` (job list/status) and a document's `failure_reason` have their URLs, `host:port` pairs and request paths replaced by `<redacted>` (`error_type`, `failed_node_id`/`failed_node_kind` and `current_stage` are never masked) |
+| `read_text` | The business read surface: list/get collections (the **lean** contract — `pipeline`/`search` blobs are `null` without `read_technical`; each list row's `health` carries the coarse `probe` outcome `reachable`/`degraded`/`down` and its date, never a provider, an endpoint or an error text, which stay on `read_technical`'s collection health), `describe`, document list/detail/query, markdown + html views, outline, chunks (always the lean shape — no `block_ids`/0-based `page` — without `read_technical`), chunk context, chunk browse, job list + job status. Without `read_technical`, the **search and chunk-browse hits never carry the drawing geometry** (`block_ids`, 0-based `page`, `bbox`, `block_locations`) — silently withheld even when `return_fields` names them; `page_number` (the citation) stays — and a job's `error` (job list/status) and a document's `failure_reason` have their URLs, `host:port` pairs and request paths replaced by `<redacted>` (`error_type`, `failed_node_id`/`failed_node_kind` and `current_stage` are never masked) |
 | `read_technical` | The internals: IR, pages, provenance, the collection pipeline/search blobs, job events/payloads/stream, ops aggregates (stage durations, cost, queue, workers, failures, timeseries), collection health/storage/estimate, `/search/health`, the contract schema, the pipeline design routes (`/pipelines/*`), raw blobs, snippet export, collection export/transfers, config history (versions, diff), audit |
 | `write` | Patch/delete collections, upload documents, toggle enabled, delete documents/chunks. A collection returned by `POST /collections` (`create`) or `PATCH /collections/{id}` (incl. `dry_run`) is the **lean** contract (`pipeline`/`search` `null`) unless the key also holds `read_technical`. The routes whose response is technical by nature — the collection-scoped stage apply (`…/pipeline/stages/apply`, a pipeline stage view) and the pipeline preview (`…/pipeline/preview`, `…/preview/jobs`, `…/preview/jobs/{id}`: IR summary + trace) — demand `write` **and** `read_technical` (`403` otherwise). Config-history restore needs only `write` (its response carries no blob) |
 | `search` | Run collection search |
@@ -285,7 +285,7 @@ later), so declare the **full** schema up front.
 
 | Method | Path | Cap | Purpose |
 |---|---|---|---|
-| `GET` | `/api/v1/collections` | `read_text` | List all collections with their schema |
+| `GET` | `/api/v1/collections` | `read_text` | List all collections with their schema and their last recorded health |
 | `GET` | `/api/v1/collections/contract-schema` | `read_technical` | JSON Schema of the identity/limits contract (drives the create form) |
 | `GET` | `/api/v1/collections/{id}` | `read_text` | One collection's contract — the `pipeline`/`search` blobs are `null` for a key without `read_technical` |
 | `POST` | `/api/v1/collections` | `create` | Create a collection (`201`); a scoped creator is auto-granted ownership of it |
@@ -683,6 +683,15 @@ curl -s http://localhost:10040/api/v1/collections/7f1c9d2e-.../health
 ```
 
 `404` when the collection is unknown.
+
+The probe records its outcome on the collection (`reachable`, `degraded` or `down`, its date and a
+fingerprint of the probed blobs; never a provider message or an address). The app also probes in the
+background after every write of a collection's pipeline or search blob. The list
+(`GET /api/v1/collections`) serves that record in each row's `health.probe` (`{outcome, checked_at}`,
+`null` when the current blobs were never probed) instead of probing. `health.verdict` stays
+**structural** (`empty` / `operational` / `cannot_ingest`, the values released SDKs parse): `empty`
+only says nothing is chunked yet; a collection is ready only when `health.probe.outcome` is
+`reachable`.
 
 ### Storage footprint
 

@@ -3,18 +3,28 @@
 // THREE cheap per-collection reads concurrently — the live health probe (verdict/parser/vector count/
 // last ingest), a lightweight document-count query, and the job queue depth (pending/running) — updating
 // each collection's slice INDEPENDENTLY as it resolves (progressive card population, never blocked on
-// the slowest one). Also owns the toolbar's derived state: text search (by name AND tag), a
-// health-status filter, a tag filter (OR semantics — see `matchesTagFilter`), and a sort key.
+// the slowest one). Until a card's live probe answers, its filter/sort verdict is the probe the server
+// recorded for the collection (the list row's `health.probe`). Also owns the toolbar's derived state:
+// text search (by name AND tag), a health-status filter, a tag filter (OR semantics — see
+// `matchesTagFilter`), and a sort key.
 
 import { useEffect, useMemo, useState } from "react";
-import { getCollectionHealth, listCollections, type Collection, type CollectionHealth } from "../../../api/collections";
+import {
+  getCollectionHealth,
+  listCollections,
+  type CollectionHealth,
+  type CollectionListItem,
+  type HealthVerdictValue,
+} from "../../../api/collections";
 import { queryDocuments } from "../../../api/corpus";
 import { getQueueDepth } from "../../../api/jobs";
+import { recordedHealthVerdict } from "../fleetVerdict";
 
 export type FleetSortKey = "name" | "health" | "activity";
 export type FleetHealthFilter = "all" | "attention" | "empty" | "operational";
 
-/** Worse-first severity rank for the health sort — an unresolved probe sorts last (no signal yet). */
+/** Worse-first severity rank for the health sort — nothing known (no live answer, no recorded probe)
+ *  sorts last. */
 const HEALTH_RANK: Record<CollectionHealth["verdict"] | "unknown", number> = {
   down: 0,
   degraded: 1,
@@ -25,7 +35,8 @@ const HEALTH_RANK: Record<CollectionHealth["verdict"] | "unknown", number> = {
 };
 
 interface FleetEntry {
-  collection: Collection;
+  /** The list row — its `health` is the last RECORDED probe, shown until the live one answers. */
+  collection: CollectionListItem;
   health: CollectionHealth | null;
   healthError: string | null;
   docCount: number | null;
@@ -36,12 +47,18 @@ interface FleetEntry {
   jobRunning: boolean;
 }
 
-function matchesHealthFilter(filter: FleetHealthFilter, health: CollectionHealth | null): boolean {
+/** The verdict a card is filtered and sorted by: the live probe once it answered, else the probe the
+ *  server recorded for the collection's current blobs (null = nothing known yet). */
+function effectiveVerdict(entry: FleetEntry): HealthVerdictValue | null {
+  return entry.health?.verdict ?? recordedHealthVerdict(entry.collection.health);
+}
+
+function matchesHealthFilter(filter: FleetHealthFilter, verdict: HealthVerdictValue | null): boolean {
   if (filter === "all") return true;
-  if (health === null) return false; // unresolved probes only ever show under "All".
-  if (filter === "operational") return health.verdict === "operational";
-  if (filter === "empty") return health.verdict === "empty";
-  return health.verdict === "down" || health.verdict === "degraded" || health.verdict === "ingest_unavailable";
+  if (verdict === null) return false; // nothing known yet: only ever shown under "All".
+  if (filter === "operational") return verdict === "operational";
+  if (filter === "empty") return verdict === "empty";
+  return verdict === "down" || verdict === "degraded" || verdict === "ingest_unavailable";
 }
 
 /** OR semantics: a collection matches once it carries ANY of the selected tags — picked over AND
@@ -61,7 +78,7 @@ function matchesTagFilter(selectedTags: string[], tags: string[]): boolean {
  *   different preset.
  */
 export function useCollectionsFleet(initialHealthFilter: FleetHealthFilter = "all") {
-  const [collections, setCollections] = useState<Collection[] | null>(null);
+  const [collections, setCollections] = useState<CollectionListItem[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [healthById, setHealthById] = useState<Record<string, CollectionHealth>>({});
   const [healthErrorById, setHealthErrorById] = useState<Record<string, string>>({});
@@ -139,10 +156,10 @@ export function useCollectionsFleet(initialHealthFilter: FleetHealthFilter = "al
         if (!nameMatch && !tagMatch) return false;
       }
       if (!matchesTagFilter(selectedTags, e.collection.tags)) return false;
-      return matchesHealthFilter(healthFilter, e.health);
+      return matchesHealthFilter(healthFilter, effectiveVerdict(e));
     });
 
-    const rank = (e: FleetEntry) => HEALTH_RANK[e.health?.verdict ?? "unknown"];
+    const rank = (e: FleetEntry) => HEALTH_RANK[effectiveVerdict(e) ?? "unknown"];
     const lastIngest = (e: FleetEntry) => e.health?.search.index.last_ingest_at;
 
     return [...filtered].sort((a, b) => {

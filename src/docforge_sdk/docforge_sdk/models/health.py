@@ -2,8 +2,9 @@
 # Response models for the health resources, mirrored field-for-field from the DocForge backend router
 # models: the bare-root liveness payload (HealthStatus) AND the on-demand collection-health probe
 # (GET /collections/{id}/health) — the per-provider reachability sweep, index facts and the rolled-up
-# 5-state verdict, plus the lightweight structural verdict/summary the collection LIST attaches to
-# every item (no provider probe, batched DB counters only).
+# 5-state verdict, plus the summary the collection LIST attaches to every item: the structural verdict,
+# the last RECORDED probe of the current blobs (outcome + date) and batched DB counters. The list
+# enums are tolerant (an unknown value parses as UNKNOWN), so a newer server never breaks the list.
 
 # ====== Standard Library Imports ======
 from datetime import datetime
@@ -12,6 +13,9 @@ from typing import Literal
 
 # ====== Third-Party Library Imports ======
 from pydantic import BaseModel, Field
+
+# ====== Local Project Imports ======
+from ._tolerant_enum import TolerantStrEnum
 
 # The tri-state search-operational signal: a plain bool for the clear cases plus the "degraded"
 # middle (query embedder reachable but the index is empty, or a configured reranker is unreachable).
@@ -203,30 +207,72 @@ class CollectionHealthResponse(BaseModel):
     search: SearchHealth = Field(description="The search graph's buildability + provider sweep.")
 
 
-class CollectionListVerdict(StrEnum):
+class ProbeOutcome(TolerantStrEnum):
     """
-    The LIGHTWEIGHT, structural-only verdict the fleet LIST carries — three states, derived from the
-    stored pipeline's buildability + cheap DB counters, WITHOUT any provider-reachability probe.
+    Provider reachability at a collection's last recorded probe (the list's ``health.probe``).
+
+    Tolerant: a value a newer server adds parses as ``UNKNOWN`` instead of failing the list.
 
     Members:
-        EMPTY: The ingest pipeline builds, but nothing is chunked yet — NEUTRAL, ready to ingest.
+        REACHABLE: Every provider the collection uses answered.
+        DEGRADED: A provider was unreachable, but a query could still be served.
+        DOWN: Search could not be served (broken search graph or unreachable query embedder).
+        UNKNOWN: A value this SDK does not know (sent by a newer server); never sent by the server.
+    """
+
+    REACHABLE = "reachable"
+    DEGRADED = "degraded"
+    DOWN = "down"
+    UNKNOWN = "unknown"
+
+
+class RecordedProbe(BaseModel):
+    """
+    The last probe recorded for a collection's CURRENT blobs, as the list serves it.
+
+    Attributes:
+        outcome (ProbeOutcome): Provider reachability at that probe.
+        checked_at (datetime): When the probe ran (server time, UTC).
+    """
+
+    outcome: ProbeOutcome = Field(
+        description="reachable / degraded / down — provider reachability at that probe."
+    )
+    checked_at: datetime = Field(description="When the probe ran (server time, UTC).")
+
+
+class CollectionListVerdict(TolerantStrEnum):
+    """
+    The STRUCTURAL verdict the fleet LIST carries — derived from the stored pipeline's buildability +
+    cheap DB counters, WITHOUT any provider probe. Provider reachability is the summary's ``probe``.
+
+    Tolerant: a value a newer server adds parses as ``UNKNOWN`` instead of failing the list.
+
+    Members:
+        EMPTY: The ingest pipeline builds, but nothing is chunked yet. Not a readiness claim: read
+            ``probe`` (``None`` = never probed).
         OPERATIONAL: The ingest pipeline builds and the collection has indexed content.
         CANNOT_INGEST: The stored ingest pipeline is structurally invalid — new documents cannot be
             ingested (the structural counterpart of the detail's ``ingest_unavailable``).
+        UNKNOWN: A value this SDK does not know (sent by a newer server); never sent by the server.
     """
 
     EMPTY = "empty"
     OPERATIONAL = "operational"
     CANNOT_INGEST = "cannot_ingest"
+    UNKNOWN = "unknown"
 
 
 class CollectionHealthSummary(BaseModel):
     """
-    The compact per-collection health the fleet LIST carries — a cheap, structural verdict plus fresh
-    DB counters, computed server-side ONCE per list load (batched, no N+1, no provider probe).
+    The compact per-collection health the fleet LIST carries — the structural verdict, the last
+    recorded probe of the current blobs and fresh DB counters, computed server-side ONCE per list
+    load (no provider probe on the list request). A collection is ready only when
+    ``probe.outcome`` is ``REACHABLE``.
 
     Attributes:
         verdict (CollectionListVerdict): The structural verdict.
+        probe (RecordedProbe | None): The last probe of the current blobs; None = never probed.
         doc_count (int): Number of documents in the collection (0 when none ingested yet).
         chunk_count (int): Number of chunks indexed for the collection, read from Postgres.
         last_ingest_at (datetime | None): Finish time of the most recent successful ingest.
@@ -234,7 +280,12 @@ class CollectionHealthSummary(BaseModel):
 
     verdict: CollectionListVerdict = Field(
         description="The structural verdict: empty / operational / cannot_ingest (never the "
-        "network-dependent degraded/down — those live on the on-demand detail probe)."
+        "network-dependent reachability — that is the probe field)."
+    )
+    probe: RecordedProbe | None = Field(
+        default=None,
+        description="The last probe of the collection's current blobs (outcome + date); null when "
+        "they were never probed, i.e. unchecked.",
     )
     doc_count: int = Field(
         description="Number of documents in the collection (0 when none ingested yet)."
@@ -257,6 +308,8 @@ __all__ = [
     "SearchIndex",
     "SearchHealth",
     "CollectionHealthResponse",
+    "ProbeOutcome",
+    "RecordedProbe",
     "CollectionListVerdict",
     "CollectionHealthSummary",
 ]

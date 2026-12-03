@@ -1,8 +1,9 @@
 # ====== Code Summary ======
 # The `collection` table — a collection's contract, kept lean: its name, the document formats it
-# accepts, the per-file size cap, the reindex flag, and its two graph blobs (the ingestion pipeline
-# graph and the search pipeline graph). Everything else the audit needs (embedding model,
-# versioning) is derived from, or lives inside, the pipeline config — not duplicated as columns.
+# accepts, the per-file size cap, the reindex flag, its two graph blobs (the ingestion pipeline graph
+# and the search pipeline graph) and the last health probe of those blobs. Everything else the audit
+# needs (embedding model, versioning) is derived from, or lives inside, the pipeline config — not
+# duplicated as columns.
 
 # ====== Third-Party Library Imports ======
 from sqlalchemy import Boolean, Float, Integer, String, text
@@ -73,6 +74,11 @@ class Collection(Base, UUIDPrimaryKey, TimestampedMixin):
     )  # ingestion graph blob
     # A SEARCH GRAPH BLOB (a serialized search-pipeline topology); {} = use the stock default.
     search: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+    # The LAST provider-reachability probe of this collection's blobs, recorded by the app after each
+    # blob write and each on-demand health check: {"outcome", "checked_at", "blob_hash"} — an outcome
+    # category, a time and a fingerprint of the probed blobs, never a provider message or an address.
+    # NULL = never probed. A fingerprint that no longer matches the stored blobs means "not checked".
+    health_probe: Mapped[dict | None] = mapped_column(JSONB, nullable=True, server_default=None)
     # created_at + updated_at come from TimestampedMixin
 
 

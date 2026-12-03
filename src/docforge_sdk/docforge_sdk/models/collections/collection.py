@@ -107,13 +107,13 @@ class CollectionListItem(CollectionModel):
     One fleet-list row: the full collection contract PLUS its server-computed health summary.
 
     Attributes:
-        health (CollectionHealthSummary): The collection's rolled-up health verdict + index/doc
-            stats (list-consistent with the on-demand detail probe).
+        health (CollectionHealthSummary): The structural verdict, the last recorded probe (outcome
+            + date; None when never probed) and index/doc stats.
     """
 
     health: CollectionHealthSummary = Field(
-        description="The collection's rolled-up health verdict + index/doc stats (list-consistent "
-        "with the detail probe)."
+        description="The collection's structural verdict, its last recorded probe (outcome + date; "
+        "null when never probed) and index/doc stats."
     )
 
 

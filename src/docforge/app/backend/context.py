@@ -29,7 +29,7 @@ if TYPE_CHECKING:
     from .libs.capabilities import CapabilitiesService
     from .libs.describe import DescribeCache
     from .libs.estimate import CostEstimateService
-    from .libs.health import CollectionHealthService
+    from .libs.health import CollectionHealthService, HealthProbeScheduler
     from .libs.metrics import MetricsService
     from .libs.preview import PreviewService
     from .libs.ratelimit import RateLimitSettings
@@ -83,6 +83,8 @@ class CONTEXT:
     # ── Collection health (on-demand, zero-spend reachability + build probe) ──
     # Backs GET /collections/{id}/health — builds both graphs, sweeps their providers, rolls up.
     health_service: CollectionHealthService
+    # Probes a collection in the background after each blob write (the fleet list reads the result).
+    health_probes: HealthProbeScheduler
 
     # ── Collection describe (the bounded, stamp-validated cache of composed agent guides) ──
     describe_cache: DescribeCache

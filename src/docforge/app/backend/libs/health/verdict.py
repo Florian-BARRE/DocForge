@@ -10,6 +10,7 @@
 #   * degraded — a real runtime fault worth attention: a provider actually used is unreachable, OR
 #     one or more documents failed ingestion (both flip the collection into the "needs attention" bucket).
 #   * down — search itself cannot be served (broken search graph or unreachable query embedder).
+# It also owns the ``reachability`` outcome a probe records on the collection for the fleet list.
 
 # ====== Standard Library Imports ======
 from dataclasses import dataclass
@@ -21,7 +22,7 @@ from loggerplusplus import loggerplusplus
 from shared_libs.pipelines.reachability import ProbeStatus, ProviderProbeResult
 
 # ====== Local Project Imports ======
-from .models import HealthVerdict, SearchOperational
+from .models import HealthVerdict, ProbeOutcome, SearchOperational
 
 # The probe outcomes that mean a provider is unusable right now (a real reachability/credential
 # failure, OR an endpoint refused by the egress allowlist). ``ok`` is healthy; ``skipped``/
@@ -216,6 +217,36 @@ class HealthVerdictResolver:
             return "degraded"
         # 3. Embedder healthy, reranker (if any) healthy — search serves.
         return True
+
+    @classmethod
+    def reachability(
+        cls,
+        *,
+        search_buildable: bool,
+        ingest_providers: list[ProviderProbeResult],
+        search_providers: list[ProviderProbeResult],
+    ) -> ProbeOutcome:
+        """
+        Reduce one probe's sweeps to the outcome recorded on the collection for the fleet list.
+
+        Only provider reachability (plus the search graph, without which nothing is served): index
+        size and failed documents are fresh DB facts the list reads itself, never frozen here.
+
+        Args:
+            search_buildable (bool): Whether the search graph builds + validates.
+            ingest_providers (list[ProviderProbeResult]): The ingest-side reachability sweep.
+            search_providers (list[ProviderProbeResult]): The search-side sweep.
+
+        Returns:
+            ProbeOutcome: down (no query can be served), degraded (a provider down), else reachable.
+        """
+        # 1. The same "search cannot be served" rule as the overall verdict's DOWN.
+        if not search_buildable or cls.__query_embedder_down(search_providers):
+            return ProbeOutcome.DOWN
+        # 2. Any other provider down (an ingest provider, the reranker) degrades the collection.
+        if cls.__first_down(ingest_providers + search_providers) is not None:
+            return ProbeOutcome.DEGRADED
+        return ProbeOutcome.REACHABLE
 
 
 __all__ = ["HealthVerdictResolver", "HealthRollup"]

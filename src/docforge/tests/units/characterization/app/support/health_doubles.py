@@ -5,7 +5,8 @@
 #   - ``ProbingProviders.install`` routes every httpx.AsyncClient of the test to a stand-in whose
 #     ``get`` answers that way and records each probed URL;
 #   - ``FakeHealthDatabase`` answers the four reads the service makes (collection row, vector count,
-#     last successful ingest, failed documents) from fixed values.
+#     last successful ingest, failed documents) from fixed values, and keeps the probe record the
+#     service writes on the row (as the real conditional write does while the blobs are unchanged).
 # Test support only: no production file is touched.
 
 # ====== Standard Library Imports ======
@@ -77,7 +78,11 @@ class FakeHealthDatabase:
     """The ``Database`` reads CollectionHealthService.check makes, answered from fixed values."""
 
     def __init__(self, collection: SimpleNamespace, *, vector_count: int) -> None:
-        self.collections = SimpleNamespace(get=self.__get, vector_count=self.__vector_count)
+        self.collections = SimpleNamespace(
+            get=self.__get,
+            vector_count=self.__vector_count,
+            record_health_probe=self.__record_health_probe,
+        )
         self.jobs = SimpleNamespace(last_successful_ingest_at=self.__last_ingest)
         self.documents = SimpleNamespace(count_failed=self.__count_failed)
         self._collection = collection
@@ -85,6 +90,15 @@ class FakeHealthDatabase:
 
     async def __get(self, collection_id: uuid.UUID) -> SimpleNamespace | None:
         return self._collection if collection_id == self._collection.id else None
+
+    async def __record_health_probe(
+        self, collection_id: uuid.UUID, probe: dict, *, pipeline: dict, search: dict
+    ) -> bool:
+        row = self._collection
+        if collection_id != row.id or (pipeline, search) != (row.pipeline, row.search):
+            return False
+        row.health_probe = probe
+        return True
 
     async def __vector_count(self, collection_id: uuid.UUID) -> int:
         return self._vector_count

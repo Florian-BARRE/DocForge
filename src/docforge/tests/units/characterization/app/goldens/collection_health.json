@@ -2709,6 +2709,7 @@
    "chunk_count": 0,
    "doc_count": 0,
    "last_ingest_at": null,
+   "probe": null,
    "verdict": "empty"
   }
  },
@@ -2718,6 +2719,7 @@
    "chunk_count": 42,
    "doc_count": 3,
    "last_ingest_at": null,
+   "probe": null,
    "verdict": "operational"
   }
  },
@@ -2727,6 +2729,7 @@
    "chunk_count": 0,
    "doc_count": 0,
    "last_ingest_at": null,
+   "probe": null,
    "verdict": "empty"
   }
  },
@@ -2736,6 +2739,231 @@
    "chunk_count": 42,
    "doc_count": 3,
    "last_ingest_at": null,
+   "probe": null,
+   "verdict": "operational"
+  }
+ },
+ "list_after_probe.standard_hybrid_rerank.auth_rejected.chunks=0": {
+  "probed_by_list": 0,
+  "stored_probe_outcome": "down",
+  "summary": {
+   "chunk_count": 0,
+   "doc_count": 0,
+   "last_ingest_at": null,
+   "probe": {
+    "checked_at": true,
+    "outcome": "down"
+   },
+   "verdict": "empty"
+  }
+ },
+ "list_after_probe.standard_hybrid_rerank.auth_rejected.chunks=42": {
+  "probed_by_list": 0,
+  "stored_probe_outcome": "down",
+  "summary": {
+   "chunk_count": 42,
+   "doc_count": 3,
+   "last_ingest_at": null,
+   "probe": {
+    "checked_at": true,
+    "outcome": "down"
+   },
+   "verdict": "operational"
+  }
+ },
+ "list_after_probe.standard_hybrid_rerank.reachable.chunks=0": {
+  "probed_by_list": 0,
+  "stored_probe_outcome": "reachable",
+  "summary": {
+   "chunk_count": 0,
+   "doc_count": 0,
+   "last_ingest_at": null,
+   "probe": {
+    "checked_at": true,
+    "outcome": "reachable"
+   },
+   "verdict": "empty"
+  }
+ },
+ "list_after_probe.standard_hybrid_rerank.reachable.chunks=42": {
+  "probed_by_list": 0,
+  "stored_probe_outcome": "reachable",
+  "summary": {
+   "chunk_count": 42,
+   "doc_count": 3,
+   "last_ingest_at": null,
+   "probe": {
+    "checked_at": true,
+    "outcome": "reachable"
+   },
+   "verdict": "operational"
+  }
+ },
+ "list_after_probe.standard_hybrid_rerank.refused.chunks=0": {
+  "probed_by_list": 0,
+  "stored_probe_outcome": "down",
+  "summary": {
+   "chunk_count": 0,
+   "doc_count": 0,
+   "last_ingest_at": null,
+   "probe": {
+    "checked_at": true,
+    "outcome": "down"
+   },
+   "verdict": "empty"
+  }
+ },
+ "list_after_probe.standard_hybrid_rerank.refused.chunks=42": {
+  "probed_by_list": 0,
+  "stored_probe_outcome": "down",
+  "summary": {
+   "chunk_count": 42,
+   "doc_count": 3,
+   "last_ingest_at": null,
+   "probe": {
+    "checked_at": true,
+    "outcome": "down"
+   },
+   "verdict": "operational"
+  }
+ },
+ "list_after_probe.standard_hybrid_rerank.timeout.chunks=0": {
+  "probed_by_list": 0,
+  "stored_probe_outcome": "down",
+  "summary": {
+   "chunk_count": 0,
+   "doc_count": 0,
+   "last_ingest_at": null,
+   "probe": {
+    "checked_at": true,
+    "outcome": "down"
+   },
+   "verdict": "empty"
+  }
+ },
+ "list_after_probe.standard_hybrid_rerank.timeout.chunks=42": {
+  "probed_by_list": 0,
+  "stored_probe_outcome": "down",
+  "summary": {
+   "chunk_count": 42,
+   "doc_count": 3,
+   "last_ingest_at": null,
+   "probe": {
+    "checked_at": true,
+    "outcome": "down"
+   },
+   "verdict": "operational"
+  }
+ },
+ "list_after_probe.stock_default.auth_rejected.chunks=0": {
+  "probed_by_list": 0,
+  "stored_probe_outcome": "down",
+  "summary": {
+   "chunk_count": 0,
+   "doc_count": 0,
+   "last_ingest_at": null,
+   "probe": {
+    "checked_at": true,
+    "outcome": "down"
+   },
+   "verdict": "empty"
+  }
+ },
+ "list_after_probe.stock_default.auth_rejected.chunks=42": {
+  "probed_by_list": 0,
+  "stored_probe_outcome": "down",
+  "summary": {
+   "chunk_count": 42,
+   "doc_count": 3,
+   "last_ingest_at": null,
+   "probe": {
+    "checked_at": true,
+    "outcome": "down"
+   },
+   "verdict": "operational"
+  }
+ },
+ "list_after_probe.stock_default.reachable.chunks=0": {
+  "probed_by_list": 0,
+  "stored_probe_outcome": "reachable",
+  "summary": {
+   "chunk_count": 0,
+   "doc_count": 0,
+   "last_ingest_at": null,
+   "probe": {
+    "checked_at": true,
+    "outcome": "reachable"
+   },
+   "verdict": "empty"
+  }
+ },
+ "list_after_probe.stock_default.reachable.chunks=42": {
+  "probed_by_list": 0,
+  "stored_probe_outcome": "reachable",
+  "summary": {
+   "chunk_count": 42,
+   "doc_count": 3,
+   "last_ingest_at": null,
+   "probe": {
+    "checked_at": true,
+    "outcome": "reachable"
+   },
+   "verdict": "operational"
+  }
+ },
+ "list_after_probe.stock_default.refused.chunks=0": {
+  "probed_by_list": 0,
+  "stored_probe_outcome": "down",
+  "summary": {
+   "chunk_count": 0,
+   "doc_count": 0,
+   "last_ingest_at": null,
+   "probe": {
+    "checked_at": true,
+    "outcome": "down"
+   },
+   "verdict": "empty"
+  }
+ },
+ "list_after_probe.stock_default.refused.chunks=42": {
+  "probed_by_list": 0,
+  "stored_probe_outcome": "down",
+  "summary": {
+   "chunk_count": 42,
+   "doc_count": 3,
+   "last_ingest_at": null,
+   "probe": {
+    "checked_at": true,
+    "outcome": "down"
+   },
+   "verdict": "operational"
+  }
+ },
+ "list_after_probe.stock_default.timeout.chunks=0": {
+  "probed_by_list": 0,
+  "stored_probe_outcome": "down",
+  "summary": {
+   "chunk_count": 0,
+   "doc_count": 0,
+   "last_ingest_at": null,
+   "probe": {
+    "checked_at": true,
+    "outcome": "down"
+   },
+   "verdict": "empty"
+  }
+ },
+ "list_after_probe.stock_default.timeout.chunks=42": {
+  "probed_by_list": 0,
+  "stored_probe_outcome": "down",
+  "summary": {
+   "chunk_count": 42,
+   "doc_count": 3,
+   "last_ingest_at": null,
+   "probe": {
+    "checked_at": true,
+    "outcome": "down"
+   },
    "verdict": "operational"
   }
  }

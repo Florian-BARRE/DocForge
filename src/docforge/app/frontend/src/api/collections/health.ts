@@ -1,6 +1,6 @@
 // ====== Code Summary ======
-// Collection operational health (on-demand provider reachability probe) and storage footprint
-// (per-store byte accounting) — both read-only sweeps.
+// Collection operational health (on-demand provider reachability probe, plus the fleet list's summary
+// of the last RECORDED probe) and storage footprint (per-store byte accounting).
 
 import { apiFetch } from "../http";
 import { COLLECTIONS_BASE as BASE } from "./base";
@@ -65,7 +65,32 @@ export interface CollectionHealth {
   search: SearchHealth;
 }
 
-/** Runs the on-demand provider reachability sweep — no job enqueued, no DB/S3 write. */
+/** Mirrors the backend's `CollectionListVerdict` — the list's STRUCTURAL verdict (buildability + chunk
+ *  count, no probe). `empty` is not a readiness claim: reachability is `CollectionHealthSummary.probe`. */
+export type CollectionListVerdictValue = "empty" | "operational" | "cannot_ingest";
+
+/** Provider reachability at a collection's last recorded probe. */
+export type ProbeOutcomeValue = "reachable" | "degraded" | "down";
+
+/** The last probe the server recorded for a collection's CURRENT blobs (after each blob write and
+ *  each on-demand check). */
+export interface RecordedProbe {
+  outcome: ProbeOutcomeValue;
+  checked_at: string;
+}
+
+/** The compact health a fleet-list row carries (`GET /collections` → `health`). */
+export interface CollectionHealthSummary {
+  verdict: CollectionListVerdictValue;
+  /** `null` when the current blobs were never probed — "Not checked", never "ready". */
+  probe: RecordedProbe | null;
+  doc_count: number;
+  chunk_count: number;
+  last_ingest_at: string | null;
+}
+
+/** Runs the on-demand provider reachability sweep — no job enqueued; its only write is the probe
+ *  record the fleet list reads. */
 export function getCollectionHealth(id: string): Promise<CollectionHealth> {
   return apiFetch(`${BASE}/${id}/health`);
 }

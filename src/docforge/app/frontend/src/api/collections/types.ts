@@ -4,6 +4,7 @@
 // models (see /openapi.json) — nothing invented.
 
 import type { EstimateOverrides } from "./estimate";
+import type { CollectionHealthSummary } from "./health";
 import type { FieldOp, FieldSpec, SchemaDiff } from "./schema";
 
 export interface Collection {
@@ -43,6 +44,11 @@ export interface Collection {
   trace_verbosity: "shape" | "full";
   /** Document-scope field whose value is shown as each document's title; null = use the parsed title. */
   title_field: string | null;
+}
+
+/** One fleet-list row (`GET /collections`): the contract plus its server-computed health summary. */
+export interface CollectionListItem extends Collection {
+  health: CollectionHealthSummary;
 }
 
 /** Stock ingestion pipeline a new collection starts on when no explicit `pipeline` is posted. */
