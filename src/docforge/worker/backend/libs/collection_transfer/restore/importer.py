@@ -10,8 +10,11 @@
 # id is REGENERATED and every foreign key rewritten
 # consistently, so a bundle restores anywhere — including back onto its origin server (id preservation
 # would collide on the global primary keys). The chunk's new UUID is reused as its Qdrant point id, so
-# chunk.id == point.id still holds. Any failure ROLLS BACK the whole new collection (Qdrant drop → PG
-# cascade → orphan-only blob purge), leaving pre-existing collections and shared blobs untouched. The
+# chunk.id == point.id still holds. Any failure — a cancellation or an arq timeout included — ROLLS
+# BACK the whole new collection (Qdrant drop → PG cascade → orphan-only blob purge), leaving
+# pre-existing collections and shared blobs untouched; the new id is reported the moment it exists
+# (``on_created``) so a hard kill leaves a collection the reaper can roll back. Provider secrets arrive
+# masked and are imported blank, each named in the result for re-entry (ImportedSecrets). The
 # row and blob writes live in RowRestorer, the point upserts in PointRestorer, and the importer
 # registry keyed on format_version (importer_registry.py) is the seam a future V2 migrator slots into.
 
@@ -38,7 +41,8 @@ from ..bundle import BundleReader
 from ..manifest import CollectionContractModel, TransferCounts
 from ..paths import BundlePaths
 from .content_sparse import ImportContentSparse
-from .import_result import CollectionImportError, ImportResult, ProgressFn
+from .import_result import CollectionImportError, CreatedFn, ImportResult, ProgressFn
+from .imported_secrets import ImportedSecrets
 from .point_restorer import PointRestorer
 from .remap import RemapBuilder, RemapContext
 from .row_restorer import RowRestorer
@@ -56,6 +60,7 @@ class CollectionImporterV1:
         reader: BundleReader,
         *,
         progress: ProgressFn | None = None,
+        on_created: CreatedFn | None = None,
         point_batch: int = 500,
         blob_batch_bytes: int = 64 * 1024 * 1024,
         blob_validator: BlobStructureValidator | None = None,
@@ -65,6 +70,8 @@ class CollectionImporterV1:
             facade (CollectionTransferFacade): The store gateway (id-remapped restore writes).
             reader (BundleReader): The validated bundle reader (call ``validate`` first).
             progress (ProgressFn | None): Optional ``(stage, percent)`` callback.
+            on_created (CreatedFn | None): Optional hook awaited with the new collection's id right
+                after it is created (the caller records it for a crash-time rollback).
             point_batch (int): How many points to accumulate before an upsert (bounds memory).
             blob_batch_bytes (int): Byte budget for the blob restore — accumulate blob bytes only up
                 to this many, then flush to S3 and release. Bounds peak resident memory to roughly one
@@ -76,6 +83,7 @@ class CollectionImporterV1:
         self._facade = facade
         self._reader = reader
         self._progress = progress or (lambda _stage, _pct: None)
+        self._on_created = on_created
         self._blob_validator = blob_validator or BlobStructureValidator()
         self._rows = RowRestorer(facade, reader, blob_batch_bytes=blob_batch_bytes)
         self._points = PointRestorer(
@@ -96,7 +104,8 @@ class CollectionImporterV1:
             ImportResult: The new collection id/name and the restored row counts.
         """
         manifest = self._reader.manifest
-        contract = self._reader.read_collection()
+        # A bundle carries masks, never keys: they are imported blank and named for re-entry.
+        contract, secrets_to_reenter = ImportedSecrets.clear(self._reader.read_collection())
         self._content_sparse_needed = ImportContentSparse.needed(contract)
 
         # Fail-fast BEFORE any write: a malformed/hostile bundle's graph blobs must be rejected here,
@@ -118,6 +127,8 @@ class CollectionImporterV1:
             created = await self._facade.create_collection(
                 self._collection_row(contract, name, fields), fields
             )
+            if self._on_created is not None:
+                await self._on_created(created.id)
             self._progress("collection", 5)
 
             # The bundle's collection.json can carry a (redacted) config-version history, but the
@@ -146,19 +157,30 @@ class CollectionImporterV1:
             #    checksums it) streams as an empty table while the manifest still claims a non-zero
             #    count — fail loudly here instead of reporting a false success with phantom counts.
             self._reconcile_counts(manifest.counts, restored)
-        except Exception as exc:
+        except BaseException as exc:
+            # BaseException: an arq timeout or a shutdown cancels the task (CancelledError), and the
+            # half-built collection must go then too; such an interruption propagates unchanged.
             if created is not None:
                 self.logger.exception(
                     f"Import failed for new collection {created.id}; rolling back"
                 )
                 await self._facade.rollback_collection(created.id)
+            if not isinstance(exc, Exception):
+                raise
             raise CollectionImportError(
                 f"import failed and was rolled back: {ValidationMessage.describe(exc)}"
             ) from exc
 
         self._progress("done", 100)
         self.logger.info(f"Imported bundle into new collection {created.id} ('{name}')")
-        return ImportResult(collection_id=created.id, collection_name=name, counts=restored)
+        if secrets_to_reenter:
+            self.logger.warning(f"Imported without their keys, to re-enter: {secrets_to_reenter}")
+        return ImportResult(
+            collection_id=created.id,
+            collection_name=name,
+            counts=restored,
+            secrets_to_reenter=secrets_to_reenter,
+        )
 
     def _validate_contract_blobs(self, contract: CollectionContractModel) -> None:
         """

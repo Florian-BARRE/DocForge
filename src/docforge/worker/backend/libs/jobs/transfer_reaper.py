@@ -7,7 +7,8 @@
 # transfer whose ``updated_at`` froze past WORKER_TRANSFER_REAP_STALE_SECONDS as FAILED (via the
 # TransferTrackerFacade), making it terminal + GC-reclaimable. Reuses WORKER_REAP_ENABLED as its
 # master switch; idempotent (a reaped row no longer matches RUNNING, so a re-run/second worker is a
-# no-op). See TransferTrackerFacade.reap_stale for the half-import residual it does NOT roll back.
+# no-op). A reaped IMPORT that had already created its collection left it half-imported: that
+# collection is rolled back (best-effort, logged), so it neither lingers nor holds the name.
 
 # ====== Standard Library Imports ======
 from typing import Any
@@ -32,14 +33,30 @@ async def reap_stuck_transfers(ctx: dict[str, Any]) -> list[str]:
     if not settings.enabled:
         return []
     reaped = await CONTEXT.database.transfer_tracker.reap_stale(settings.transfer_stale_seconds)
+    ids = [str(transfer.transfer_id) for transfer in reaped]
     if reaped:
         minutes = settings.transfer_stale_seconds // 60
         CONTEXT.logger.warning(
             f"Reaped {len(reaped)} stuck transfer(s) idle >{minutes}m "
-            f"(presumed orphaned by a worker crash/hard-kill): "
-            f"{[str(transfer_id) for transfer_id in reaped]}"
+            f"(presumed orphaned by a worker crash/hard-kill): {ids}"
         )
-    return [str(transfer_id) for transfer_id in reaped]
+
+    # A reaped import's half-built collection is rolled back; one failure never stops the others.
+    for transfer in reaped:
+        if transfer.orphan_collection_id is None:
+            continue
+        try:
+            await CONTEXT.database.transfer.rollback_collection(transfer.orphan_collection_id)
+            CONTEXT.logger.warning(
+                f"Rolled back collection {transfer.orphan_collection_id} left half-imported by "
+                f"reaped transfer {transfer.transfer_id}"
+            )
+        except Exception as exc:  # noqa: BLE001 — the next orphan must still be rolled back
+            CONTEXT.logger.error(
+                f"Could not roll back collection {transfer.orphan_collection_id} of reaped "
+                f"transfer {transfer.transfer_id}: {exc}"
+            )
+    return ids
 
 
 __all__ = ["reap_stuck_transfers"]

@@ -17,7 +17,7 @@ from unittest.mock import AsyncMock, MagicMock
 from shared_libs.services.db.facades import TransferTrackerFacade
 from shared_libs.services.db.facades import transfer_tracker_facade as facade_module
 from shared_libs.services.db.postgresql.apis import TransferApi
-from shared_libs.services.db.postgresql.tables import TransferStatus
+from shared_libs.services.db.postgresql.tables import TransferKind, TransferStatus
 
 
 def _postgres_yielding(session: MagicMock) -> MagicMock:
@@ -55,7 +55,10 @@ async def test_mark_done_stamps_collection_id_and_name(monkeypatch) -> None:
 
 
 async def test_reap_stale_marks_each_stale_running_transfer_failed(monkeypatch) -> None:
-    stale = [SimpleNamespace(id=uuid.uuid4()), SimpleNamespace(id=uuid.uuid4())]
+    stale = [
+        SimpleNamespace(id=uuid.uuid4(), kind=TransferKind.EXPORT, collection_id=None),
+        SimpleNamespace(id=uuid.uuid4(), kind=TransferKind.IMPORT, collection_id=None),
+    ]
     monkeypatch.setattr(facade_module.TransferApi, "list_stale", AsyncMock(return_value=stale))
     update = AsyncMock()
     monkeypatch.setattr(facade_module.TransferApi, "update", update)
@@ -64,13 +67,42 @@ async def test_reap_stale_marks_each_stale_running_transfer_failed(monkeypatch) 
     reaped = await facade.reap_stale(10800)
 
     # Every stale RUNNING transfer the query returned is driven to FAILED (terminal + GC-reclaimable).
-    assert reaped == [stale[0].id, stale[1].id]
+    assert [transfer.transfer_id for transfer in reaped] == [stale[0].id, stale[1].id]
     assert update.await_count == 2
     for call, row in zip(update.await_args_list, stale, strict=True):
         assert call.args[1] == row.id
         assert call.kwargs["status"] == TransferStatus.FAILED
         assert "reaped" in call.kwargs["error"]
         assert call.kwargs["finished_at"] is not None
+
+
+async def test_reap_stale_names_the_collection_a_reaped_import_left_behind(monkeypatch) -> None:
+    # Only an IMPORT's recorded collection is half-built; an export's is its intact source.
+    half_built, source = uuid.uuid4(), uuid.uuid4()
+    stale = [
+        SimpleNamespace(id=uuid.uuid4(), kind=TransferKind.IMPORT, collection_id=half_built),
+        SimpleNamespace(id=uuid.uuid4(), kind=TransferKind.EXPORT, collection_id=source),
+    ]
+    monkeypatch.setattr(facade_module.TransferApi, "list_stale", AsyncMock(return_value=stale))
+    monkeypatch.setattr(facade_module.TransferApi, "update", AsyncMock())
+    facade = TransferTrackerFacade(_postgres_yielding(MagicMock()))
+
+    reaped = await facade.reap_stale(10800)
+
+    assert [transfer.orphan_collection_id for transfer in reaped] == [half_built, None]
+
+
+async def test_attach_collection_records_the_new_collection_only(monkeypatch) -> None:
+    update = AsyncMock()
+    monkeypatch.setattr(facade_module.TransferApi, "update", update)
+    facade = TransferTrackerFacade(_postgres_yielding(MagicMock()))
+    transfer_id, collection_id = uuid.uuid4(), uuid.uuid4()
+
+    await facade.attach_collection(transfer_id, collection_id)
+
+    # Only the id is written: the status stays RUNNING, nothing terminal is stamped.
+    assert update.await_args.args[1] == transfer_id
+    assert update.await_args.kwargs == {"collection_id": collection_id}
 
 
 async def test_reap_stale_is_a_noop_when_nothing_is_stale(monkeypatch) -> None:

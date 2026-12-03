@@ -333,12 +333,13 @@ FACADE_SURFACE: dict[str, tuple[str, tuple[str, ...]]] = {
     "transfer_tracker": (
         "TransferTrackerFacade",
         (
+            "async attach_collection(transfer_id: UUID, collection_id: UUID) -> None",
             "async create(kind: TransferKind, *, collection_id: UUID | None = None, collection_name: str | None = None, s3_key: str | None = None, expires_at: datetime | None = None) -> CollectionTransfer",
             "async get(transfer_id: UUID) -> CollectionTransfer | None",
             "async mark_done(transfer_id: UUID, finished_at: datetime, *, collection_id: UUID | None = None, collection_name: str | None = None, counts: dict[str, Any] | None = None) -> None",
             "async mark_failed(transfer_id: UUID, error: str, finished_at: datetime) -> None",
             "async mark_running(transfer_id: UUID, started_at: datetime) -> None",
-            "async reap_stale(older_than_seconds: float) -> list[UUID]",
+            "async reap_stale(older_than_seconds: float) -> list[ReapedTransfer]",
             "async report_progress(transfer_id: UUID, stage: str, progress: int) -> None",
             "async set_artifact(transfer_id: UUID, *, s3_key: str, size_bytes: int, format_version: int, dense_dim: int, counts: dict[str, Any], expires_at: datetime | None = None) -> None",
         ),

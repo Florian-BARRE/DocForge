@@ -7,8 +7,13 @@
 # downloads a bundle, VALIDATES it (manifest + per-file checksums) before any write, then restores it
 # as a BRAND-NEW collection with ids preserved (chunk id == Qdrant point id) — rolling the whole new
 # collection back on any failure. Both drive their `collection_transfer` row RUNNING → DONE/FAILED.
+# An import records its new collection on the row as soon as it exists (for the reaper, should the
+# worker be hard-killed), is marked FAILED on a cancellation or an arq timeout too, and lists in its
+# counts (``secrets_to_reenter``) the provider keys the bundle carried masked and that were imported
+# blank.
 
 # ====== Standard Library Imports ======
+import asyncio
 import pathlib
 import shutil
 import tempfile
@@ -60,6 +65,21 @@ async def _grant_imported_collection(granting_key_id: str, collection_id: uuid.U
             f"Could not grant imported collection {collection_id} to key {granting_key_id}: "
             f"{grant_exc}"
         )
+
+
+async def _mark_import_interrupted(tid: uuid.UUID, exc: BaseException) -> None:
+    """Mark an import FAILED after a cancellation or an arq timeout (best-effort, never raises).
+
+    The importer has already rolled its collection back; without this the row would stay RUNNING
+    until the reaper.
+    """
+    reason = "cancelled" if isinstance(exc, asyncio.CancelledError) else type(exc).__name__
+    try:
+        await CONTEXT.database.transfer_tracker.mark_failed(
+            tid, f"import interrupted ({reason}); nothing was kept", datetime.now(UTC)
+        )
+    except Exception as mark_exc:  # noqa: BLE001 — the interruption itself must propagate
+        CONTEXT.logger.warning(f"Could not mark interrupted import {tid} failed: {mark_exc}")
 
 
 async def export_collection(
@@ -187,17 +207,29 @@ async def import_collection(
         await database.transfer_tracker.report_progress(tid, "restore", 10)
 
         # 2. Version-dispatched, transactional restore (rolls the new collection back on any failure).
+        #    The new collection's id is recorded on the row the moment it exists (reaper rollback).
+        async def _record_created(collection_id: uuid.UUID) -> None:
+            await database.transfer_tracker.attach_collection(tid, collection_id)
+
         importer = get_importer(
-            manifest.format_version, database.transfer, reader, progress=_log_progress
+            manifest.format_version,
+            database.transfer,
+            reader,
+            progress=_log_progress,
+            on_created=_record_created,
         )
         result = await importer.run(target_name)
 
+        # The counts snapshot also names the provider keys imported blank (only when there are any).
+        counts: dict[str, Any] = dict(result.counts)
+        if result.secrets_to_reenter:
+            counts["secrets_to_reenter"] = result.secrets_to_reenter
         await database.transfer_tracker.mark_done(
             tid,
             datetime.now(UTC),
             collection_id=result.collection_id,
             collection_name=result.collection_name,
-            counts=result.counts,
+            counts=counts,
         )
 
         # 3. Grant the creating key ownership of the imported collection (list-scoped CREATE keys;
@@ -223,13 +255,17 @@ async def import_collection(
         return {
             "collection_id": str(result.collection_id),
             "collection_name": result.collection_name,
-            "counts": result.counts,
+            "counts": counts,
         }
     except Exception as exc:
         CONTEXT.logger.exception(f"Import failed for bundle {s3_key}: {exc}")
         await database.transfer_tracker.mark_failed(
             tid, f"{type(exc).__name__}: {exc}", datetime.now(UTC)
         )
+        raise
+    except BaseException as exc:
+        CONTEXT.logger.warning(f"Import of bundle {s3_key} interrupted: {type(exc).__name__}")
+        await _mark_import_interrupted(tid, exc)
         raise
     finally:
         shutil.rmtree(workspace, ignore_errors=True)

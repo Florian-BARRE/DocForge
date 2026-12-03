@@ -4,9 +4,12 @@
 # FAILED, streaming progress and (for export) stamping the bundle artifact reference the download
 # endpoint later reads. Distinct from CollectionTransferFacade (which moves the actual data): this
 # façade only touches the one tracking row, so the status surface and the heavy engine stay decoupled.
+# An IMPORT records its new collection's id as soon as the collection exists (``attach_collection``),
+# so the reaper can name the half-imported collection a hard-killed import left behind.
 
 # ====== Standard Library Imports ======
 import uuid
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
@@ -20,6 +23,14 @@ from shared_libs.services.db.postgresql.tables import (
     TransferKind,
     TransferStatus,
 )
+
+
+@dataclass(frozen=True, slots=True)
+class ReapedTransfer:
+    """A transfer the reaper failed, and the half-imported collection it left (None if none)."""
+
+    transfer_id: uuid.UUID
+    orphan_collection_id: uuid.UUID | None
 
 
 class TransferTrackerFacade(LoggerClass):
@@ -72,6 +83,15 @@ class TransferTrackerFacade(LoggerClass):
         """Record the current stage + coarse percentage (best-effort live progress)."""
         async with self._postgres.session() as session:
             await TransferApi.update(session, transfer_id, stage=stage, progress=progress)
+
+    async def attach_collection(self, transfer_id: uuid.UUID, collection_id: uuid.UUID) -> None:
+        """Record an IMPORT's new collection the moment it exists (before the restore fills it).
+
+        The id is not served while the import is in flight (see the transfers router): it only lets
+        the reaper roll back the collection of an import killed mid-restore.
+        """
+        async with self._postgres.session() as session:
+            await TransferApi.update(session, transfer_id, collection_id=collection_id)
 
     async def set_artifact(
         self,
@@ -130,7 +150,7 @@ class TransferTrackerFacade(LoggerClass):
                 finished_at=finished_at,
             )
 
-    async def reap_stale(self, older_than_seconds: float) -> list[uuid.UUID]:
+    async def reap_stale(self, older_than_seconds: float) -> list[ReapedTransfer]:
         """
         Fail every RUNNING transfer whose progress froze past the staleness horizon — orphan recovery.
 
@@ -142,28 +162,29 @@ class TransferTrackerFacade(LoggerClass):
         each such row FAILED, which (a) makes it terminal + visible and (b) makes an IMPORT's staged
         bundle GC-reclaimable via its admission ``expires_at``.
 
-        RESIDUAL (documented, not fixed here): an IMPORT hard-killed mid-restore may leave a
-        half-imported collection. The importer's own try/except rolls back on any IN-PROCESS failure,
-        but a SIGKILL fires no handler, AND the row does not carry the new collection's id until
-        mark_done — so the reaper has no id to roll back. It marks the row FAILED (the must-fix) and
-        the partial collection remains as an orphan the operator can delete. A clean 2-phase rollback
-        would need the importer to stamp the created id onto the row early; out of scope here.
+        An IMPORT hard-killed mid-restore leaves a half-imported collection: the importer rolls back
+        on any in-process failure (a cancellation included), but a SIGKILL fires no handler. The
+        import records its new collection's id on the row as soon as it exists
+        (``attach_collection``), so each reaped IMPORT that carries one is returned with it as
+        ``orphan_collection_id``, for the caller to roll back.
 
         Args:
             older_than_seconds (float): The staleness horizon (see ``TransferApi.list_stale``); MUST
                 exceed arq's hard job_timeout ceiling so a healthy long transfer is never reaped.
 
         Returns:
-            list[uuid.UUID]: The reaped transfer ids (empty when nothing was stale).
+            list[ReapedTransfer]: The reaped transfers and their orphan collections (empty when
+            nothing was stale).
         """
         minutes = int(older_than_seconds // 60)
         error = (
             f"reaped: transfer stalled RUNNING for >{minutes}m beyond the reap horizon — "
             f"presumed orphaned by a worker crash/hard-kill (no transfer runs this long)"
         )
-        reaped: list[uuid.UUID] = []
+        reaped: list[ReapedTransfer] = []
         async with self._postgres.session() as session:
             for row in await TransferApi.list_stale(session, older_than_seconds):
+                orphan = row.collection_id if row.kind == TransferKind.IMPORT else None
                 await TransferApi.update(
                     session,
                     row.id,
@@ -171,10 +192,10 @@ class TransferTrackerFacade(LoggerClass):
                     error=error,
                     finished_at=datetime.now(UTC),
                 )
-                reaped.append(row.id)
+                reaped.append(ReapedTransfer(transfer_id=row.id, orphan_collection_id=orphan))
         if reaped:
             self.logger.warning(f"Reaped {len(reaped)} stuck transfer(s): {error}")
         return reaped
 
 
-__all__ = ["TransferTrackerFacade"]
+__all__ = ["ReapedTransfer", "TransferTrackerFacade"]
