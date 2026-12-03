@@ -205,36 +205,50 @@ class CollectionHealthResponse(BaseModel):
 
 class CollectionListVerdict(StrEnum):
     """
-    The LIGHTWEIGHT, structural-only verdict the fleet LIST carries — three states, derived from the
-    stored pipeline's buildability + cheap DB counters, WITHOUT any provider-reachability probe.
+    The verdict the fleet LIST carries — computed without probing anything on the list request: the
+    stored pipeline's buildability, cheap DB counters, and the LAST recorded probe of the collection's
+    current blobs (the server probes after each blob write and each on-demand health check). The list
+    never calls a collection ready without such a probe: no probe of the current blobs is ``unchecked``.
 
     Members:
-        EMPTY: The ingest pipeline builds, but nothing is chunked yet — NEUTRAL, ready to ingest.
-        OPERATIONAL: The ingest pipeline builds and the collection has indexed content.
+        EMPTY: The last probe found every provider reachable, and nothing is chunked yet — NEUTRAL.
+        OPERATIONAL: The last probe found every provider reachable, and content is indexed.
         CANNOT_INGEST: The stored ingest pipeline is structurally invalid — new documents cannot be
             ingested (the structural counterpart of the detail's ``ingest_unavailable``).
+        UNCHECKED: The current blobs were never probed (or the last probe was of older blobs).
+        DEGRADED: The last probe found an unreachable provider; search still serves.
+        DOWN: The last probe found that search cannot be served.
     """
 
     EMPTY = "empty"
     OPERATIONAL = "operational"
     CANNOT_INGEST = "cannot_ingest"
+    UNCHECKED = "unchecked"
+    DEGRADED = "degraded"
+    DOWN = "down"
 
 
 class CollectionHealthSummary(BaseModel):
     """
-    The compact per-collection health the fleet LIST carries — a cheap, structural verdict plus fresh
-    DB counters, computed server-side ONCE per list load (batched, no N+1, no provider probe).
+    The compact per-collection health the fleet LIST carries — a verdict plus fresh DB counters,
+    computed server-side ONCE per list load (batched, no N+1, no provider probe). Provider
+    reachability comes from the last RECORDED probe, served with its date so its age can be judged.
 
     Attributes:
-        verdict (CollectionListVerdict): The structural verdict.
+        verdict (CollectionListVerdict): The list verdict (``unchecked`` without a probe).
+        checked_at (datetime | None): When the probe behind the verdict ran (None when unprobed).
         doc_count (int): Number of documents in the collection (0 when none ingested yet).
         chunk_count (int): Number of chunks indexed for the collection, read from Postgres.
         last_ingest_at (datetime | None): Finish time of the most recent successful ingest.
     """
 
     verdict: CollectionListVerdict = Field(
-        description="The structural verdict: empty / operational / cannot_ingest (never the "
-        "network-dependent degraded/down — those live on the on-demand detail probe)."
+        description="cannot_ingest / unchecked / down / degraded / empty / operational — reachability "
+        "from the last recorded probe of the current blobs (unchecked when there is none)."
+    )
+    checked_at: datetime | None = Field(
+        default=None,
+        description="When the probe behind the verdict ran (None when the blobs were never probed).",
     )
     doc_count: int = Field(
         description="Number of documents in the collection (0 when none ingested yet)."

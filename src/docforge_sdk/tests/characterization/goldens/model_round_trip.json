@@ -1531,6 +1531,10 @@
   },
   "CollectionHealthSummary": {
     "fields": {
+      "checked_at": {
+        "annotation": "datetime.datetime | None",
+        "required": false
+      },
       "chunk_count": {
         "annotation": "int",
         "required": true
@@ -1549,12 +1553,14 @@
       }
     },
     "full": {
+      "checked_at": "2026-01-02T03:04:05Z",
       "chunk_count": 1,
       "doc_count": 1,
       "last_ingest_at": "2026-01-02T03:04:05Z",
       "verdict": "empty"
     },
     "minimal": {
+      "checked_at": null,
       "chunk_count": 1,
       "doc_count": 1,
       "last_ingest_at": null,
@@ -1686,6 +1692,7 @@
         }
       ],
       "health": {
+        "checked_at": "2026-01-02T03:04:05Z",
         "chunk_count": 1,
         "doc_count": 1,
         "last_ingest_at": "2026-01-02T03:04:05Z",
@@ -1720,6 +1727,7 @@
       "estimate_overrides": null,
       "fields": [],
       "health": {
+        "checked_at": null,
         "chunk_count": 1,
         "doc_count": 1,
         "last_ingest_at": null,

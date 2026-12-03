@@ -26,7 +26,7 @@ from shared_libs.services.db import Database
 if TYPE_CHECKING:
     from .libs.capabilities import CapabilitiesService
     from .libs.estimate import CostEstimateService
-    from .libs.health import CollectionHealthService
+    from .libs.health import CollectionHealthService, HealthProbeScheduler
     from .libs.metrics import MetricsService
     from .libs.preview import PreviewService
     from .libs.reading import DocumentReader
@@ -69,6 +69,8 @@ class CONTEXT:
     # ── Collection health (on-demand, zero-spend reachability + build probe) ──
     # Backs GET /collections/{id}/health — builds both graphs, sweeps their providers, rolls up.
     health_service: CollectionHealthService
+    # Probes a collection in the background after each blob write (the fleet list reads the result).
+    health_probes: HealthProbeScheduler
 
     # ── Cost estimate (on-demand, zero-spend pre-hoc token/$/volume preview of an ingestion) ──
     # Backs POST /collections/{id}/estimate — reads config + cheap doc stats, runs the pure estimator.

@@ -187,6 +187,35 @@ class CollectionApi:
         collection.title_field = title_field
 
     @staticmethod
+    async def set_health_probe(
+        session: AsyncSession,
+        collection_id: uuid.UUID,
+        probe: dict,
+        *,
+        pipeline: dict,
+        search: dict,
+    ) -> bool:
+        """Record the last health probe, ONLY while the collection still holds the probed blobs.
+
+        One conditional UPDATE: a probe that finishes after a newer blob write matches no row and is
+        dropped, so it can never overwrite the newer blobs' result. ``updated_at`` is written back to
+        itself: a probe is not a change of the collection's contract (the change stamp stays put).
+
+        Returns:
+            bool: Whether the probe was recorded (False: collection gone or blobs changed since).
+        """
+        result = await session.execute(
+            update(Collection)
+            .where(
+                Collection.id == collection_id,
+                Collection.pipeline == pipeline,
+                Collection.search == search,
+            )
+            .values(health_probe=probe, updated_at=Collection.updated_at)
+        )
+        return bool(result.rowcount)
+
+    @staticmethod
     async def delete(session: AsyncSession, collection_id: uuid.UUID) -> bool:
         """Delete a collection (cascading its schema, documents, jobs); return whether it existed."""
         collection = await session.get(Collection, collection_id)

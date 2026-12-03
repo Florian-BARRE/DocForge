@@ -6462,7 +6462,20 @@
                 "properties": {
                     "verdict": {
                         "$ref": "#/components/schemas/CollectionListVerdict",
-                        "description": "The structural verdict: empty / operational / cannot_ingest (never the network-dependent degraded/down \u2014 those live on the on-demand detail probe)."
+                        "description": "cannot_ingest / unchecked / down / degraded / empty / operational \u2014 reachability from the last recorded probe of the current blobs (unchecked when there is none)."
+                    },
+                    "checked_at": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "format": "date-time"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Checked At",
+                        "description": "When the probe behind the verdict ran (None when the blobs were never probed)."
                     },
                     "doc_count": {
                         "type": "integer",
@@ -6495,7 +6508,7 @@
                     "chunk_count"
                 ],
                 "title": "CollectionHealthSummary",
-                "description": "The compact per-collection health the fleet LIST carries \u2014 a cheap, structural verdict plus fresh\nDB counters, computed server-side ONCE per list load (batched, no N+1, no provider probe, no\nQdrant round-trip). It replaces the old N independent client-side ``/health`` probes that raced\nunder concurrent load: the card now shows the SAME structural determination + the SAME counters as\nthe collection's own overview, while the live provider sweep stays on the on-demand detail probe."
+                "description": "The compact per-collection health the fleet LIST carries \u2014 a verdict plus fresh DB counters,\ncomputed server-side ONCE per list load (batched, no N+1, no provider probe, no Qdrant\nround-trip). Provider reachability comes from the last RECORDED probe, served with its date\n(``checked_at``) so a reader can judge its age; the live sweep stays on the detail probe."
             },
             "CollectionListItem": {
                 "properties": {
@@ -6660,7 +6673,7 @@
                     },
                     "health": {
                         "$ref": "#/components/schemas/CollectionHealthSummary",
-                        "description": "The collection's rolled-up health verdict + index/doc stats (list-consistent with the detail probe)."
+                        "description": "The collection's health from its last recorded probe (with its date) + index/doc stats; unchecked when its current blobs were never probed."
                     }
                 },
                 "type": "object",
@@ -6675,17 +6688,20 @@
                     "health"
                 ],
                 "title": "CollectionListItem",
-                "description": "One fleet-list row: the full collection contract PLUS its server-computed health summary.\n\nThe list endpoint attaches ``health`` so the dashboard cards render verdict + doc/vector counts +\nlast-ingest from the SAME server-side roll-up the collection's own overview (`GET /{id}/health`)\nuses \u2014 the two can no longer disagree, and the front no longer fans out N live probes per load."
+                "description": "One fleet-list row: the full collection contract PLUS its server-computed health summary.\n\nThe list endpoint attaches ``health``: fresh doc/chunk counts and last ingest, plus the verdict\nof the last probe RECORDED for the collection's current blobs (``unchecked`` when there is none),\nwith its date \u2014 the list itself never probes a provider."
             },
             "CollectionListVerdict": {
                 "type": "string",
                 "enum": [
                     "empty",
                     "operational",
-                    "cannot_ingest"
+                    "cannot_ingest",
+                    "unchecked",
+                    "degraded",
+                    "down"
                 ],
                 "title": "CollectionListVerdict",
-                "description": "The LIGHTWEIGHT, structural-only verdict the fleet LIST carries \u2014 three states, derived from the\nstored pipeline's buildability + cheap DB counters, WITHOUT any provider-reachability probe.\n\nDeliberately narrower than the detail's live ``HealthVerdict``: the network-dependent states\n(``degraded`` / ``down``) require probing every provider and stay EXCLUSIVELY on the on-demand\ndetail endpoint (`GET /collections/{id}/health`). The list must be cheap and deterministic \u2014\nrendering it must never sweep every provider of every collection on each page load.\n\nMembers:\n    EMPTY: The ingest pipeline builds, but nothing is chunked yet \u2014 NEUTRAL, ready to ingest.\n    OPERATIONAL: The ingest pipeline builds and the collection has indexed content.\n    CANNOT_INGEST: The stored ingest pipeline is structurally invalid \u2014 new documents cannot be\n        ingested (the structural counterpart of the detail's ``ingest_unavailable``)."
+                "description": "The verdict the fleet LIST carries \u2014 computed WITHOUT probing anything on the list request: the\nstored pipeline's buildability, cheap DB counters, and the LAST recorded probe of the collection's\ncurrent blobs (run after each blob write and each on-demand health check). The list never calls a\ncollection ready without such a probe: no probe of the current blobs reads ``unchecked``.\n\nMembers:\n    EMPTY: The last probe found every provider reachable, and nothing is chunked yet \u2014 NEUTRAL.\n    OPERATIONAL: The last probe found every provider reachable, and content is indexed.\n    CANNOT_INGEST: The stored ingest pipeline is structurally invalid \u2014 new documents cannot be\n        ingested (the structural counterpart of the detail's ``ingest_unavailable``).\n    UNCHECKED: The current blobs were never probed (or the last probe was of older blobs).\n    DEGRADED: The last probe found an unreachable provider; search still serves.\n    DOWN: The last probe found that search cannot be served."
             },
             "CollectionModel": {
                 "properties": {

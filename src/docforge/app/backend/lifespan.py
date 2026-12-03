@@ -92,6 +92,9 @@ def lifespan() -> Any:
             # Shutdown in reverse order. Each teardown is hasattr-guarded because the app can boot
             # with only a subset of services wired (design surface serves without stores/queue).
             CONTEXT.logger.info(f"Shutting down...")
+            # 0. Stop the background health probes BEFORE the stores they write to close.
+            if hasattr(CONTEXT, "health_probes"):
+                await CONTEXT.health_probes.aclose()
             # 1. Drain the enqueue-only Redis pool.
             if hasattr(CONTEXT, "queue"):
                 await CONTEXT.queue.close()

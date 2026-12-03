@@ -98,14 +98,14 @@ class CollectionListItem(CollectionModel):
     """
     One fleet-list row: the full collection contract PLUS its server-computed health summary.
 
-    The list endpoint attaches ``health`` so the dashboard cards render verdict + doc/vector counts +
-    last-ingest from the SAME server-side roll-up the collection's own overview (`GET /{id}/health`)
-    uses — the two can no longer disagree, and the front no longer fans out N live probes per load.
+    The list endpoint attaches ``health``: fresh doc/chunk counts and last ingest, plus the verdict
+    of the last probe RECORDED for the collection's current blobs (``unchecked`` when there is none),
+    with its date — the list itself never probes a provider.
     """
 
     health: CollectionHealthSummary = Field(
-        description="The collection's rolled-up health verdict + index/doc stats (list-consistent "
-        "with the detail probe)."
+        description="The collection's health from its last recorded probe (with its date) + "
+        "index/doc stats; unchecked when its current blobs were never probed."
     )
 
 

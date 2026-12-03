@@ -4,10 +4,13 @@
 # estimate overrides, config blobs + CAS head) and delegates the cohesive multi-step operations:
 # CollectionCreator (fail-fast create + snapshot), CollectionUpdateApplier (schema diff + atomic PATCH),
 # CollectionStoreReconciler (Qdrant ↔ schema) and CollectionDeleter (coherent cross-store delete). The
-# Qdrant collection itself is created lazily at first indexing (ensure is idempotent).
+# Qdrant collection itself is created lazily at first indexing (ensure is idempotent). After every
+# committed blob write (create, config update, PATCH touching a blob) it notifies the registered
+# config listeners — the app hooks its background health probe there, so no write path can skip it.
 
 # ====== Standard Library Imports ======
 import uuid
+from collections.abc import Callable
 
 # ====== Third-Party Library Imports ======
 from loggerplusplus import LoggerClass
@@ -42,6 +45,25 @@ class CollectionsFacade(LoggerClass):
         self._updater = CollectionUpdateApplier(postgres)
         self._store = CollectionStoreReconciler(postgres, qdrant)
         self._deleter = CollectionDeleter(postgres, qdrant, s3)
+        self._config_listeners: list[Callable[[uuid.UUID], None]] = []
+
+    def add_config_listener(self, listener: Callable[[uuid.UUID], None]) -> None:
+        """Register a callback run with the collection id after each committed blob write.
+
+        The callback must be quick and non-blocking (schedule work, never await it); an exception it
+        raises is logged and swallowed, so a listener can never fail the write that triggered it.
+        """
+        self._config_listeners.append(listener)
+
+    def __notify_config_written(self, collection_id: uuid.UUID) -> None:
+        """Run every config listener for a committed blob write, isolating their failures."""
+        for listener in self._config_listeners:
+            try:
+                listener(collection_id)
+            except Exception as exc:  # noqa: BLE001 — a listener never fails the committed write.
+                self.logger.warning(
+                    f"Config listener failed (collection_id={collection_id}): {type(exc).__name__}"
+                )
 
     async def create(
         self,
@@ -55,7 +77,9 @@ class CollectionsFacade(LoggerClass):
             ValueError: If two searchable fields collide on a vector slug (fail-fast, C4 guard).
             DuplicateCollectionNameError: If this create lost the collection-name UNIQUE race.
         """
-        return await self._creator.create(collection, fields, author=author)
+        created = await self._creator.create(collection, fields, author=author)
+        self.__notify_config_written(created.id)
+        return created
 
     async def get(self, collection_id: uuid.UUID) -> Collection | None:
         """Fetch a collection by id."""
@@ -170,7 +194,9 @@ class CollectionsFacade(LoggerClass):
                 expected_version=expected_version,
                 author=author,
             )
-            return await CollectionConfigWriter.sync_needs_reindex(session, collection_id)
+            needs_reindex = await CollectionConfigWriter.sync_needs_reindex(session, collection_id)
+        self.__notify_config_written(collection_id)
+        return needs_reindex
 
     async def config_head(self, collection_id: uuid.UUID) -> tuple[Collection | None, int]:
         """Read the head config version THEN the row — the CAS base of a read-modify-write.
@@ -191,7 +217,23 @@ class CollectionsFacade(LoggerClass):
             ValueError: On a vector-slug collision in the desired schema (fail-fast, before any write).
             DuplicateCollectionNameError: A rename lost the collection-name UNIQUE race.
         """
-        return await self._updater.apply_update(collection_id, spec)
+        result = await self._updater.apply_update(collection_id, spec)
+        if spec.config_touched:
+            self.__notify_config_written(collection_id)
+        return result
+
+    async def record_health_probe(
+        self, collection_id: uuid.UUID, probe: dict, *, pipeline: dict, search: dict
+    ) -> bool:
+        """Record the last health probe while the collection still holds the probed blobs.
+
+        Returns:
+            bool: Whether it was recorded (False: the collection is gone or its blobs changed since).
+        """
+        async with self._postgres.session() as session:
+            return await CollectionApi.set_health_probe(
+                session, collection_id, probe, pipeline=pipeline, search=search
+            )
 
     async def delete(self, collection_id: uuid.UUID) -> bool:
         """Delete a collection everywhere — see ``CollectionDeleter.delete``.

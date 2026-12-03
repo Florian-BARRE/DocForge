@@ -1036,8 +1036,11 @@
         "kind": "enum",
         "members": {
           "CANNOT_INGEST": "cannot_ingest",
+          "DEGRADED": "degraded",
+          "DOWN": "down",
           "EMPTY": "empty",
-          "OPERATIONAL": "operational"
+          "OPERATIONAL": "operational",
+          "UNCHECKED": "unchecked"
         },
         "qualified_name": "docforge_sdk.models.health.CollectionListVerdict"
       },
@@ -2113,8 +2116,11 @@
         "kind": "enum",
         "members": {
           "CANNOT_INGEST": "cannot_ingest",
+          "DEGRADED": "degraded",
+          "DOWN": "down",
           "EMPTY": "empty",
-          "OPERATIONAL": "operational"
+          "OPERATIONAL": "operational",
+          "UNCHECKED": "unchecked"
         },
         "qualified_name": "docforge_sdk.models.health.CollectionListVerdict"
       },

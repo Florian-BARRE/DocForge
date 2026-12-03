@@ -7,8 +7,10 @@
 #   - DETAIL (``CollectionHealthService.check``, behind GET /collections/{id}/health): the golden
 #     records the verdict, the reason and every provider result (status, endpoint, detail), plus the
 #     URLs probed. It pins today's served text, including what the transport error carries.
-#   - LIST (``summarize_structural``, behind the collection cards): the golden records the verdict
-#     and that NO provider is probed: the list says ``empty`` / ``operational`` whatever the providers.
+#   - LIST (``summarize_structural``, behind the collection list): the golden records the verdict
+#     and that NO provider is probed by the list itself. Never probed, the list says ``unchecked``
+#     (it no longer calls an unprobed collection ready); after a detail probe, the list reads the
+#     outcome that probe recorded on the row, so unreachable providers show as ``down``/``degraded``.
 # Nothing is contacted: httpx and the database are doubles (support/health_doubles.py). A drifted
 # golden is a behaviour decision to review (see the pipelines suite's support/golden_file.py), never a
 # test to fix.
@@ -51,9 +53,11 @@ def _collections() -> dict[str, SimpleNamespace]:
     standard = IngestPipeline.preset_blob("standard").model_dump(mode="json")
     rerank = SearchPipeline.preset_blob("hybrid_rerank").model_dump(mode="json")
     return {
-        "stock_default": SimpleNamespace(id=COLLECTION_ID, pipeline=None, search=None),
+        "stock_default": SimpleNamespace(
+            id=COLLECTION_ID, pipeline=None, search=None, health_probe=None
+        ),
         "standard_hybrid_rerank": SimpleNamespace(
-            id=COLLECTION_ID, pipeline=standard, search=rerank
+            id=COLLECTION_ID, pipeline=standard, search=rerank, health_probe=None
         ),
     }
 
@@ -128,5 +132,38 @@ def test_health_list_matches_its_golden(
         {
             "summary": summaries[COLLECTION_ID].model_dump(mode="json"),
             "probed_urls": providers.probed,
+        },
+    )
+
+
+@pytest.mark.parametrize("chunk_count", VECTOR_COUNTS)
+@pytest.mark.parametrize("answer", PROBE_ANSWERS, ids=lambda answer: answer.name)
+@pytest.mark.parametrize("collection_name", list(_collections()))
+def test_health_list_after_a_probe_matches_its_golden(
+    monkeypatch: pytest.MonkeyPatch, collection_name: str, answer: ProbeAnswer, chunk_count: int
+) -> None:
+    # A detail probe records its outcome on the row; the list then serves it without probing.
+    providers = ProbingProviders(answer)
+    providers.install(monkeypatch)
+    collection = _collections()[collection_name]
+    service = _service(FakeHealthDatabase(collection, vector_count=chunk_count))
+    asyncio.run(service.check(COLLECTION_ID))
+    probed_by_detail = len(providers.probed)
+
+    summary = service.summarize_structural(
+        [collection],
+        doc_counts={COLLECTION_ID: 3 if chunk_count else 0},
+        chunk_counts={COLLECTION_ID: chunk_count},
+        last_ingests={},
+    )[COLLECTION_ID]
+
+    served = summary.model_dump(mode="json")
+    served["checked_at"] = served["checked_at"] is not None  # the wall clock, only its presence
+    HEALTH_GOLDEN.check(
+        f"list_after_probe.{collection_name}.{answer.name}.chunks={chunk_count}",
+        {
+            "summary": served,
+            "stored_probe_outcome": collection.health_probe["outcome"],
+            "probed_by_list": len(providers.probed) - probed_by_detail,
         },
     )

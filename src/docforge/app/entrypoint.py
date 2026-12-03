@@ -12,7 +12,7 @@ from loggerplusplus import loggerplusplus
 from backend import CONTEXT, create_app
 from backend.libs.capabilities import CapabilitiesService, SidecarProbe
 from backend.libs.estimate import CostEstimateService
-from backend.libs.health import CollectionHealthService
+from backend.libs.health import CollectionHealthService, HealthProbeScheduler
 from backend.libs.logbridge import UvicornLogBridge
 from backend.libs.metrics import MetricsService
 from backend.libs.preview import PreviewService
@@ -101,7 +101,8 @@ def _build_app() -> FastAPI:
     CONTEXT.chunk_browser = ChunkBrowser(CONTEXT.database)
     CONTEXT.document_reader = DocumentReader(CONTEXT.database)
 
-    # 3c. Collection health — on-demand, zero-spend build + reachability probe (no job, no write).
+    # 3c. Collection health — on-demand, zero-spend build + reachability probe (no job; its one write
+    #     is the probe record the fleet list reads).
     #     Reuses the shared builder/validator so "does it build?" is answered exactly as a real run.
     #     The egress allowlist (OFF by default) gates the READ-scoped sweep: a base_url whose host is
     #     not allowed is reported ``blocked`` instead of probed, so this endpoint cannot scan the net.
@@ -111,6 +112,11 @@ def _build_app() -> FastAPI:
         CONTEXT.graph_validator,
         egress_policy=ProviderEgressPolicy.from_spec(RUNTIME_CONFIG.PROVIDER_EGRESS_ALLOWLIST),
     )
+    # 3c-0. Probe again in the background after every committed blob write (create, PATCH, pipeline
+    #       edit, restore, snippet, import), so the fleet list shows a recorded, dated result instead
+    #       of an unprobed "ready". Bounded and fire-and-forget: a write never waits on it.
+    CONTEXT.health_probes = HealthProbeScheduler(CONTEXT.health_service)
+    CONTEXT.database.collections.add_config_listener(CONTEXT.health_probes.schedule)
 
     # 3c-bis. Pre-hoc cost estimate — on-demand token/$/volume preview of an ingestion (no job, no
     #         spend). Reads the collection's config + cheap document stats and runs the pure estimator.

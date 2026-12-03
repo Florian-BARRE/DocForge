@@ -56,6 +56,7 @@ FACADE_SURFACE: dict[str, tuple[str, tuple[str, ...]]] = {
     "collections": (
         "CollectionsFacade",
         (
+            "sync add_config_listener(listener: Callable[[UUID], None]) -> None",
             "async apply_update(collection_id: UUID, spec: CollectionUpdateSpec) -> CollectionUpdateResult",
             "async change_stamp(collection_id: UUID) -> tuple[object, int, object] | None",
             "async config_head(collection_id: UUID) -> tuple[Collection | None, int]",
@@ -67,6 +68,7 @@ FACADE_SURFACE: dict[str, tuple[str, tuple[str, ...]]] = {
             "async get_schemas_by_collections(collection_ids: list[UUID]) -> dict[UUID, list[MetadataField]]",
             "async list_all() -> list[Collection]",
             "async reconcile_store(collection_id: UUID) -> set[str]",
+            "async record_health_probe(collection_id: UUID, probe: dict, *, pipeline: dict, search: dict) -> bool",
             "async set_estimate_overrides(collection_id: UUID, overrides: dict | None) -> None",
             "async update_config(collection_id: UUID, *, pipeline: dict | None = None, search: dict | None = None, note: str | None = None, expected_version: int | None = None, author: ConfigAuthor | None = None) -> bool",
             "async update_schema(collection_id: UUID, desired: list[MetadataField]) -> bool",

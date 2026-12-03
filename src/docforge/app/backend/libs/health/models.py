@@ -2,8 +2,10 @@
 # The collection-health API contract — the response shape of GET /collections/{id}/health. It is the
 # honest, on-demand operational picture of one collection: whether each of its two graphs (ingest,
 # search) builds + structurally validates, the per-provider reachability sweep over both, the index
-# size + last successful ingest, and the rolled-up verdict / search-operational signal. Pure data
-# models — the CollectionHealthService fills them; the router exposes them as its response_model.
+# size + last successful ingest, and the rolled-up verdict / search-operational signal. It also holds
+# the fleet LIST's summary and the probe record stored on the collection (outcome, date, blob
+# fingerprint) that the list reads instead of probing. Pure data models — the CollectionHealthService
+# fills them; the routers expose them as their response_model.
 
 # ====== Standard Library Imports ======
 from datetime import datetime
@@ -106,40 +108,74 @@ class CollectionHealthResponse(BaseModel):
     search: SearchHealth = Field(description="The search graph's buildability + provider sweep.")
 
 
-class CollectionListVerdict(StrEnum):
+class ProbeOutcome(StrEnum):
     """
-    The LIGHTWEIGHT, structural-only verdict the fleet LIST carries — three states, derived from the
-    stored pipeline's buildability + cheap DB counters, WITHOUT any provider-reachability probe.
-
-    Deliberately narrower than the detail's live ``HealthVerdict``: the network-dependent states
-    (``degraded`` / ``down``) require probing every provider and stay EXCLUSIVELY on the on-demand
-    detail endpoint (`GET /collections/{id}/health`). The list must be cheap and deterministic —
-    rendering it must never sweep every provider of every collection on each page load.
+    The provider-reachability outcome of one probe, recorded on the collection so the fleet LIST can
+    show it later without probing again. A closed category only: never a provider message or address.
 
     Members:
-        EMPTY: The ingest pipeline builds, but nothing is chunked yet — NEUTRAL, ready to ingest.
-        OPERATIONAL: The ingest pipeline builds and the collection has indexed content.
+        REACHABLE: Every provider the collection uses answered.
+        DEGRADED: A provider is unreachable, but a query can still be served (an ingest provider or
+            the reranker).
+        DOWN: Search cannot be served (broken search graph, or the query embedder is unreachable).
+    """
+
+    REACHABLE = "reachable"
+    DEGRADED = "degraded"
+    DOWN = "down"
+
+
+class StoredHealthProbe(BaseModel):
+    """The last probe recorded on a collection row (``collection.health_probe``)."""
+
+    outcome: ProbeOutcome = Field(description="The probe's provider-reachability outcome.")
+    checked_at: datetime = Field(description="When the probe ran (server time, UTC).")
+    blob_hash: str = Field(
+        description="Fingerprint of the pipeline + search blobs the probe ran on: a mismatch with "
+        "the stored blobs means the result no longer applies."
+    )
+
+
+class CollectionListVerdict(StrEnum):
+    """
+    The verdict the fleet LIST carries — computed WITHOUT probing anything on the list request: the
+    stored pipeline's buildability, cheap DB counters, and the LAST recorded probe of the collection's
+    current blobs (run after each blob write and each on-demand health check). The list never calls a
+    collection ready without such a probe: no probe of the current blobs reads ``unchecked``.
+
+    Members:
+        EMPTY: The last probe found every provider reachable, and nothing is chunked yet — NEUTRAL.
+        OPERATIONAL: The last probe found every provider reachable, and content is indexed.
         CANNOT_INGEST: The stored ingest pipeline is structurally invalid — new documents cannot be
             ingested (the structural counterpart of the detail's ``ingest_unavailable``).
+        UNCHECKED: The current blobs were never probed (or the last probe was of older blobs).
+        DEGRADED: The last probe found an unreachable provider; search still serves.
+        DOWN: The last probe found that search cannot be served.
     """
 
     EMPTY = "empty"
     OPERATIONAL = "operational"
     CANNOT_INGEST = "cannot_ingest"
+    UNCHECKED = "unchecked"
+    DEGRADED = "degraded"
+    DOWN = "down"
 
 
 class CollectionHealthSummary(BaseModel):
     """
-    The compact per-collection health the fleet LIST carries — a cheap, structural verdict plus fresh
-    DB counters, computed server-side ONCE per list load (batched, no N+1, no provider probe, no
-    Qdrant round-trip). It replaces the old N independent client-side ``/health`` probes that raced
-    under concurrent load: the card now shows the SAME structural determination + the SAME counters as
-    the collection's own overview, while the live provider sweep stays on the on-demand detail probe.
+    The compact per-collection health the fleet LIST carries — a verdict plus fresh DB counters,
+    computed server-side ONCE per list load (batched, no N+1, no provider probe, no Qdrant
+    round-trip). Provider reachability comes from the last RECORDED probe, served with its date
+    (``checked_at``) so a reader can judge its age; the live sweep stays on the detail probe.
     """
 
     verdict: CollectionListVerdict = Field(
-        description="The structural verdict: empty / operational / cannot_ingest (never the "
-        "network-dependent degraded/down — those live on the on-demand detail probe)."
+        description="cannot_ingest / unchecked / down / degraded / empty / operational — reachability "
+        "from the last recorded probe of the current blobs (unchecked when there is none)."
+    )
+    checked_at: datetime | None = Field(
+        default=None,
+        description="When the probe behind the verdict ran (None when the blobs were never probed).",
     )
     doc_count: int = Field(
         description="Number of documents in the collection (0 when none ingested yet)."
@@ -160,6 +196,8 @@ __all__ = [
     "SearchIndex",
     "SearchHealth",
     "CollectionHealthResponse",
+    "ProbeOutcome",
+    "StoredHealthProbe",
     "CollectionListVerdict",
     "CollectionHealthSummary",
 ]

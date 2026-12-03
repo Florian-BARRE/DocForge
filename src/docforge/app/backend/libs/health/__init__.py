@@ -1,6 +1,12 @@
 # ---------------------- Health composition service ---------------------- #
 from .service import CollectionHealthService
 
+# ---------------------- Background probe after a blob write ---------------------- #
+from .probe_scheduler import HealthProbeScheduler
+
+# ---------------------- Recorded probe (stored on the collection) ---------------------- #
+from .probe_record import HealthProbeRecord
+
 # ---------------------- Graph-build (failure-captured) ---------------------- #
 from .graph_builds import CollectionGraphBuilder, GraphBuildOutcome
 
@@ -17,14 +23,18 @@ from .models import (
     CollectionListVerdict,
     HealthVerdict,
     IngestHealth,
+    ProbeOutcome,
     SearchHealth,
     SearchIndex,
     SearchOperational,
+    StoredHealthProbe,
 )
 
 # ------------------- Public API ------------------- #
 __all__ = [
     "CollectionHealthService",
+    "HealthProbeScheduler",
+    "HealthProbeRecord",
     "CollectionGraphBuilder",
     "GraphBuildOutcome",
     "BuildabilityCache",
@@ -35,7 +45,9 @@ __all__ = [
     "CollectionListVerdict",
     "HealthVerdict",
     "IngestHealth",
+    "ProbeOutcome",
     "SearchHealth",
     "SearchIndex",
     "SearchOperational",
+    "StoredHealthProbe",
 ]
