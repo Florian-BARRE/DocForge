@@ -11,9 +11,6 @@ from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import StreamingResponse
 
-# ====== Internal Project Imports ======
-from config import RUNTIME_CONFIG
-
 # ====== Local Project Imports ======
 from ...context import CONTEXT
 from ...libs.auth import AuthPrincipal, AuthzGuard, Capability, require
@@ -84,7 +81,7 @@ async def get_event_payload(
     # 3. Fetch the slot's full payload through the façade (never touches S3 from the router). The read
     #    is capped: an over-cap object comes back flagged truncated with no body.
     result = await CONTEXT.database.trace_payloads.read_payload(
-        job_id, event_id, slot, RUNTIME_CONFIG.TRACE_PAYLOAD_READ_MAX_BYTES
+        job_id, event_id, slot, CONTEXT.route_settings.jobs.trace_payload_read_max_bytes
     )
 
     # 4. Two typed 404s (not a 500): an unknown row id, and a row that has only a shape summary — no
@@ -140,7 +137,7 @@ async def stream_job(
         stream_job_events(
             CONTEXT.database.jobs,
             job_id,
-            poll_interval=RUNTIME_CONFIG.SSE_POLL_INTERVAL_SECONDS,
+            poll_interval=CONTEXT.route_settings.jobs.sse_poll_interval_seconds,
         ),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},

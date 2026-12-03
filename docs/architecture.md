@@ -359,7 +359,8 @@ The gate covers **every package**:
   - `test_layer_ratchet.py` (same folder) and `characterization/pipelines/test_import_graph.py` — the
     layer edges above;
   - `test_config_reads_ratchet.py` + `config_reads_allowlist.json` — `RUNTIME_CONFIG` is read only at
-    entry points and composition roots, plus the per-file ceilings still recorded;
+    entry points and composition roots, plus the per-file ceilings still recorded (the routers read
+    `CONTEXT.route_settings`; what is left are OpenAPI contract values read when a route is declared);
   - `test_file_size_ratchet.py` + `file_size_allowlist.json` — 400 lines per Python or frontend source
     file, with per-file ceilings for the files still above it;
   - `test_ir_canonical_ratchet.py` — the IR is the only source of truth: its classes are defined once,

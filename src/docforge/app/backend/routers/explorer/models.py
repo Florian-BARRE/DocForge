@@ -187,6 +187,8 @@ class BulkChunkEnabledPatch(BaseModel):
 
     chunk_ids: list[uuid.UUID] = Field(
         min_length=1,
+        # Read at import, not injected: this bound is part of the OpenAPI contract, fixed when the
+        # model class is declared (before the composition root runs).
         max_length=RUNTIME_CONFIG.EXPLORER_MAX_BULK_CHUNK_IDS,
         description="The chunks to toggle (at least one; capped at the server bulk-selection ceiling).",
     )

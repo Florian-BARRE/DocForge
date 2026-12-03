@@ -28,6 +28,8 @@ from backend.routers.jobs.monitoring_routes import live_workers
 # Two stable collection ids — the "owned" (A) and the "foreign" (B) tenant.
 COLL_A = "11111111-1111-1111-1111-111111111111"
 COLL_B = "22222222-2222-2222-2222-222222222222"
+# The liveness threshold the live-workers route injects (the deployment default).
+ALIVE_THRESHOLD_SECONDS = 30
 
 
 def _principal(*, permissions):
@@ -112,7 +114,12 @@ def test_assemble_scoped_strips_foreign_jobs(fastapi_app) -> None:
     heartbeats = [_heartbeat("w1")]
     running = [_running_job(COLL_A, "w1"), _running_job(COLL_B, "w1")]
 
-    view = WorkersLiveHelpers.assemble(heartbeats, running, allowed_collections={COLL_A})
+    view = WorkersLiveHelpers.assemble(
+        heartbeats,
+        running,
+        allowed_collections={COLL_A},
+        alive_threshold_seconds=ALIVE_THRESHOLD_SECONDS,
+    )
 
     worker = view.workers[0]
     # Only the owned-collection job is attached; busy reflects the filtered set.
@@ -124,7 +131,12 @@ def test_assemble_unrestricted_shows_every_job(fastapi_app) -> None:
     heartbeats = [_heartbeat("w1")]
     running = [_running_job(COLL_A, "w1"), _running_job(COLL_B, "w1")]
 
-    view = WorkersLiveHelpers.assemble(heartbeats, running, allowed_collections=None)
+    view = WorkersLiveHelpers.assemble(
+        heartbeats,
+        running,
+        allowed_collections=None,
+        alive_threshold_seconds=ALIVE_THRESHOLD_SECONDS,
+    )
 
     assert {job.collection_id for job in view.workers[0].jobs} == {COLL_A, COLL_B}
 
@@ -135,7 +147,12 @@ def test_assemble_scoped_keeps_worker_liveness_with_no_visible_jobs(fastapi_app)
     heartbeats = [_heartbeat("w1")]
     running = [_running_job(COLL_B, "w1")]
 
-    view = WorkersLiveHelpers.assemble(heartbeats, running, allowed_collections={COLL_A})
+    view = WorkersLiveHelpers.assemble(
+        heartbeats,
+        running,
+        allowed_collections={COLL_A},
+        alive_threshold_seconds=ALIVE_THRESHOLD_SECONDS,
+    )
 
     worker = view.workers[0]
     assert worker.alive is True

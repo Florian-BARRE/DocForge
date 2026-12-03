@@ -36,7 +36,7 @@ def _error_detail(exc: Exception, function_name: str, tb: str) -> Any:
         enabled, otherwise a generic opaque string.
     """
     # 1. Only surface internals when the app is explicitly running in debug mode.
-    if CONTEXT.RUNTIME_CONFIG.FASTAPI_DEBUG_MODE:
+    if CONTEXT.route_settings.service.debug_mode:
         return {"error": str(exc), "traceback": tb, "function": function_name}
     # 2. Production default — leak nothing about the failure to the caller.
     return _GENERIC_DETAIL

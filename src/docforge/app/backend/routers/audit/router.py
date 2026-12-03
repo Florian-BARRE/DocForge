@@ -29,6 +29,8 @@ router = APIRouter(prefix="/audit", tags=["audit"])
 @auto_handle_errors
 async def list_audit(
     limit: int = Query(
+        # Read at import, not injected: this default is part of the OpenAPI contract, fixed when the
+        # route is declared (before the composition root runs); the per-request clamp is injected.
         default=RUNTIME_CONFIG.AUDIT_MAX_PAGE_SIZE,
         ge=1,
         description="Page size, clamped down to AUDIT_MAX_PAGE_SIZE. Defaults to that ceiling.",
@@ -74,7 +76,7 @@ async def list_audit(
         )
 
     # 2. Clamp the page size so a client can never demand an unbounded scan of the append-only table.
-    page_size = min(limit, RUNTIME_CONFIG.AUDIT_MAX_PAGE_SIZE)
+    page_size = min(limit, CONTEXT.route_settings.paging.audit_max_page_size)
 
     # 3. Decode the keyset cursor (a malformed token is a 400, not a crash).
     cursor_created_at, cursor_id = (None, None)

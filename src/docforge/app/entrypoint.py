@@ -21,6 +21,15 @@ from backend.libs.metrics import MetricsService
 from backend.libs.preview import PreviewService
 from backend.libs.ratelimit import RateLimitSettings
 from backend.libs.reading import DocumentReader
+from backend.libs.route_settings import (
+    BulkSettings,
+    JobsReadSettings,
+    PagingSettings,
+    PreviewSettings,
+    RouteSettings,
+    ServiceSettings,
+    TransferSettings,
+)
 from backend.libs.search import ChunkBrowser, QueryEmbedderProbe, SearchService
 from backend.utils.queue import QueueClient
 from config import RUNTIME_CONFIG  # MUST be first — registers backend/libs/ on sys.path
@@ -82,6 +91,43 @@ def _build_app() -> FastAPI:
     CONTEXT.audit_settings = AuditSettings(enabled=RUNTIME_CONFIG.AUDIT_ENABLED)
     CONTEXT.authenticator = Authenticator(
         CONTEXT.auth_settings, AuthKeyCache(CONTEXT.auth_settings)
+    )
+
+    # 1e. Route settings — the per-request limits and identity values the routers and the error
+    #     handler read, read ONCE here so no router reaches for the global configuration.
+    CONTEXT.route_settings = RouteSettings(
+        paging=PagingSettings(
+            audit_max_page_size=RUNTIME_CONFIG.AUDIT_MAX_PAGE_SIZE,
+            jobs_max_page_size=RUNTIME_CONFIG.JOBS_MAX_PAGE_SIZE,
+            corpus_max_page_size=RUNTIME_CONFIG.CORPUS_MAX_PAGE_SIZE,
+        ),
+        bulk=BulkSettings(
+            max_delete_selection=RUNTIME_CONFIG.CORPUS_MAX_DELETE_SELECTION,
+            reingest_confirm_threshold=RUNTIME_CONFIG.CORPUS_REINGEST_CONFIRM_THRESHOLD,
+            max_reingest_fanout=RUNTIME_CONFIG.CORPUS_MAX_REINGEST_FANOUT,
+            queue_max_depth=RUNTIME_CONFIG.QUEUE_MAX_DEPTH,
+            queue_retry_after_seconds=RUNTIME_CONFIG.QUEUE_RETRY_AFTER_SECONDS,
+        ),
+        preview=PreviewSettings(
+            max_chunks=RUNTIME_CONFIG.PREVIEW_MAX_CHUNKS,
+            max_bytes=RUNTIME_CONFIG.PREVIEW_MAX_BYTES,
+        ),
+        jobs=JobsReadSettings(
+            worker_alive_threshold_seconds=RUNTIME_CONFIG.WORKER_ALIVE_THRESHOLD_SECONDS,
+            trace_payload_read_max_bytes=RUNTIME_CONFIG.TRACE_PAYLOAD_READ_MAX_BYTES,
+            sse_poll_interval_seconds=RUNTIME_CONFIG.SSE_POLL_INTERVAL_SECONDS,
+        ),
+        transfers=TransferSettings(
+            import_staging_prefix=RUNTIME_CONFIG.IMPORT_STAGING_PREFIX,
+            import_max_bundle_bytes=RUNTIME_CONFIG.IMPORT_MAX_BUNDLE_BYTES,
+            import_staging_ttl_seconds=RUNTIME_CONFIG.IMPORT_STAGING_TTL_SECONDS,
+        ),
+        service=ServiceSettings(
+            app_name=RUNTIME_CONFIG.FASTAPI_APP_NAME,
+            app_version=RUNTIME_CONFIG.FASTAPI_APP_VERSION,
+            debug_mode=RUNTIME_CONFIG.FASTAPI_DEBUG_MODE,
+            metrics_enabled=RUNTIME_CONFIG.METRICS_ENABLED,
+        ),
     )
 
     # 2. Pipeline design services (stateless — one instance for the app's lifetime).

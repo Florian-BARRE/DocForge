@@ -36,6 +36,8 @@ catalogue_router = APIRouter(tags=["explorer"])
 async def list_documents(
     collection_id: CollectionRef,
     limit: int = Query(
+        # Read at import, not injected: this default is part of the OpenAPI contract, fixed when the
+        # route is declared (before the composition root runs); the per-request clamp is injected.
         default=RUNTIME_CONFIG.CORPUS_MAX_PAGE_SIZE,
         ge=1,
         description="Max documents to return (clamped to the server page ceiling). Returning exactly "
@@ -62,7 +64,7 @@ async def list_documents(
         raise HTTPException(status_code=404, detail=f"Collection {collection_id} not found.")
 
     # 2. Clamp the page size to the server ceiling, then read one bounded page.
-    bounded_limit = min(limit, RUNTIME_CONFIG.CORPUS_MAX_PAGE_SIZE)
+    bounded_limit = min(limit, CONTEXT.route_settings.paging.corpus_max_page_size)
     documents = await CONTEXT.database.documents.list_for_collection(
         collection_id, limit=bounded_limit, offset=offset
     )

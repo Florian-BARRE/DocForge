@@ -22,7 +22,6 @@ from backend.libs.audit import AuditHelpers, AuditMiddleware, AuditReadExclusion
 from backend.libs.auth.principal import AuthPrincipal
 from backend.routers.audit.helpers import AuditReadHelpers
 from backend.routers.audit.router import list_audit
-from config import RUNTIME_CONFIG
 from shared_libs.observability import CorrelationContext
 
 COLL = "11111111-1111-1111-1111-111111111111"
@@ -456,7 +455,7 @@ async def test_endpoint_threads_filters_and_cursor(fastapi_app, monkeypatch) -> 
 async def test_endpoint_clamps_limit(fastapi_app, monkeypatch) -> None:
     """A limit above AUDIT_MAX_PAGE_SIZE is clamped down (never an unbounded scan)."""
 
-    monkeypatch.setattr(RUNTIME_CONFIG, "AUDIT_MAX_PAGE_SIZE", 25)
+    monkeypatch.setattr(CONTEXT.route_settings.paging, "audit_max_page_size", 25)
     list_mock = AsyncMock(return_value=[])
     monkeypatch.setattr(CONTEXT, "database", SimpleNamespace(audit=SimpleNamespace(list=list_mock)))
 

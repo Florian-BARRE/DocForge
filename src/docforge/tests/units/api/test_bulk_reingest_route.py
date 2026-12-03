@@ -248,10 +248,9 @@ def test_collection_reingest_above_threshold_is_409_then_confirm_proceeds(
     client, monkeypatch
 ) -> None:
     from backend.context import CONTEXT
-    from config import RUNTIME_CONFIG
 
     _patch_pipeline_validation(monkeypatch)
-    monkeypatch.setattr(RUNTIME_CONFIG, "CORPUS_REINGEST_CONFIRM_THRESHOLD", 1)
+    monkeypatch.setattr(CONTEXT.route_settings.bulk, "reingest_confirm_threshold", 1)
     docs = [SimpleNamespace(id=uuid.uuid4(), collection_id=COLLECTION_ID) for _ in range(2)]
     jobs = [SimpleNamespace(id=uuid.uuid4()) for _ in docs]
     monkeypatch.setattr(CONTEXT.database.collections, "get", AsyncMock(return_value=_collection()))
@@ -281,10 +280,9 @@ def test_collection_reingest_above_threshold_is_409_then_confirm_proceeds(
 
 def test_collection_reingest_saturated_queue_is_429(client, monkeypatch) -> None:
     from backend.context import CONTEXT
-    from config import RUNTIME_CONFIG
 
     _patch_pipeline_validation(monkeypatch)
-    monkeypatch.setattr(RUNTIME_CONFIG, "QUEUE_MAX_DEPTH", 1)
+    monkeypatch.setattr(CONTEXT.route_settings.bulk, "queue_max_depth", 1)
     docs = [SimpleNamespace(id=uuid.uuid4(), collection_id=COLLECTION_ID) for _ in range(2)]
     monkeypatch.setattr(CONTEXT.database.collections, "get", AsyncMock(return_value=_collection()))
     monkeypatch.setattr(CONTEXT.database.collections, "get_schema", AsyncMock(return_value=[]))

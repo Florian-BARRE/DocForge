@@ -1,20 +1,9 @@
 {
-  "_comment": "Ceiling of RUNTIME_CONFIG reads per file outside the entry points, recorded before the config-injection refactor, which shrinks it: lower a count or drop a file as reads are removed; never raise or add one.",
+  "_comment": "Ceiling of RUNTIME_CONFIG reads per file outside the entry points, recorded before the config-injection refactor, which shrinks it: lower a count or drop a file as reads are removed; never raise or add one. The entries left are OpenAPI-contract values read when a route or a model is declared, before the composition root runs (each read carries a comment saying so).",
   "reads": {
-    "app/backend/routers/audit/router.py": 2,
-    "app/backend/routers/collections/maintenance_routes.py": 4,
-    "app/backend/routers/collections/preview_routes.py": 3,
-    "app/backend/routers/corpus/router.py": 6,
+    "app/backend/routers/audit/router.py": 1,
     "app/backend/routers/explorer/models.py": 1,
-    "app/backend/routers/explorer/router.py": 2,
-    "app/backend/routers/jobs/helpers.py": 1,
-    "app/backend/routers/jobs/job_routes.py": 1,
-    "app/backend/routers/jobs/router.py": 2,
-    "app/backend/routers/jobs/trace_routes.py": 2,
-    "app/backend/routers/metrics/router.py": 1,
-    "app/backend/routers/scalar/router.py": 1,
-    "app/backend/routers/snippets/router.py": 1,
-    "app/backend/routers/transfers/router.py": 3,
-    "app/backend/utils/error_handling.py": 1
+    "app/backend/routers/explorer/router.py": 1,
+    "app/backend/routers/jobs/router.py": 1
   }
 }

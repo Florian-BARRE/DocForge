@@ -12,9 +12,6 @@
 # ====== Third-Party Library Imports ======
 from fastapi import APIRouter, Depends, HTTPException
 
-# ====== Internal Project Imports ======
-from config import RUNTIME_CONFIG
-
 # ====== Local Project Imports ======
 from ...context import CONTEXT
 from ...libs.auth import AuthPrincipal, AuthzGuard, Capability, require
@@ -54,7 +51,9 @@ async def export_snippet(collection_id: CollectionRef, kind: SnippetKind) -> Col
 
     # 2. Shape the requested slice into a masked, versioned snippet (schema read only for ``schema``).
     schema = await CONTEXT.database.collections.get_schema(collection_id)
-    return SnippetHelpers.build(kind, collection, schema, RUNTIME_CONFIG.FASTAPI_APP_VERSION)
+    return SnippetHelpers.build(
+        kind, collection, schema, CONTEXT.route_settings.service.app_version
+    )
 
 
 @router.post(
