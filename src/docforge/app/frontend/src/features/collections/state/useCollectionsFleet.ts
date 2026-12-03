@@ -7,7 +7,7 @@
 // health-status filter, a tag filter (OR semantics — see `matchesTagFilter`), and a sort key.
 
 import { useEffect, useMemo, useState } from "react";
-import { getCollectionHealth, listCollections, type Collection, type CollectionHealth } from "../../../api/collections";
+import { getCollectionHealth, listCollections, type CollectionHealth, type CollectionListItem } from "../../../api/collections";
 import { queryDocuments } from "../../../api/corpus";
 import { getQueueDepth } from "../../../api/jobs";
 
@@ -25,7 +25,8 @@ const HEALTH_RANK: Record<CollectionHealth["verdict"] | "unknown", number> = {
 };
 
 interface FleetEntry {
-  collection: Collection;
+  /** The list row — its `health` is the last RECORDED probe, shown until the live one answers. */
+  collection: CollectionListItem;
   health: CollectionHealth | null;
   healthError: string | null;
   docCount: number | null;
@@ -61,7 +62,7 @@ function matchesTagFilter(selectedTags: string[], tags: string[]): boolean {
  *   different preset.
  */
 export function useCollectionsFleet(initialHealthFilter: FleetHealthFilter = "all") {
-  const [collections, setCollections] = useState<Collection[] | null>(null);
+  const [collections, setCollections] = useState<CollectionListItem[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [healthById, setHealthById] = useState<Record<string, CollectionHealth>>({});
   const [healthErrorById, setHealthErrorById] = useState<Record<string, string>>({});

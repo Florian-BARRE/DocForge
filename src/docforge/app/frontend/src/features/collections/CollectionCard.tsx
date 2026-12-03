@@ -1,9 +1,11 @@
 // ====== Code Summary ======
 // One collection summary card in the fleet grid — an operating dashboard row, not a format-chip
-// wall: name (lead) + a live health dot/label + doc/chunk counts + last-ingest recency + a parser
-// badge, with the supported-format list collapsed to a compact "+N formats" summary. Health, chunk
-// count and parser all come from the collection's on-demand `GET .../health` probe (fetched by the
-// parent list so every card in the grid can also be sorted/filtered by it); doc count comes from a
+// wall: name (lead) + a health dot/label with its age + doc/chunk counts + last-ingest recency + a
+// parser badge, with the supported-format list collapsed to a compact "+N formats" summary. The health
+// label shows the server's last RECORDED probe (list row, with its date) at once, then the live
+// on-demand `GET .../health` probe once it answers (see fleetVerdict); chunk count and parser come
+// from that live probe (fetched by the parent list so every card in the grid can also be
+// sorted/filtered by it); doc count comes from a
 // cheap `documents/query` count. Both are fetched independently per card by the parent, so a slow
 // probe on one collection never blocks the rest of the grid — this component only renders what it's
 // handed, showing "…" while its own slice hasn't resolved yet. An overflow menu in the header row
@@ -12,20 +14,22 @@
 
 import type { ReactNode } from "react";
 import { useState } from "react";
-import type { Collection, CollectionHealth } from "../../api/collections";
+import type { CollectionHealth, CollectionListItem } from "../../api/collections";
 import { Chip, type ChipTone } from "../../components/Chip";
 import { OverflowMenu } from "../../components/OverflowMenu";
 import { OverflowMenuItem } from "../../components/OverflowMenuItem";
 import { theme as t } from "../../theme";
-import { lastIngestLabel, parserBadge, probeVerdict } from "./collectionHealth";
+import { lastIngestLabel, parserBadge } from "./collectionHealth";
 import { CollectionAliasChips } from "./CollectionAliasChips";
 import { CollectionTagChips } from "./CollectionTagChips";
 import { DeleteCollectionDialog } from "./DeleteCollectionDialog";
+import { fleetVerdict } from "./fleetVerdict";
 import { humanizeProviderLabel } from "./providerKindLabels";
 import { useDeleteCollection } from "./state/useDeleteCollection";
 
 interface CollectionCardProps {
-  collection: Collection;
+  /** The fleet-list row — its `health` summary is the last recorded probe, shown until the live one answers. */
+  collection: CollectionListItem;
   health: CollectionHealth | null;
   healthError: string | null;
   docCount: number | null;
@@ -94,7 +98,7 @@ export function CollectionCard({ collection, health, healthError, docCount, jobR
   const [hover, setHover] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const { deleting, error: deleteError, remove } = useDeleteCollection();
-  const verdict = probeVerdict(health, healthError);
+  const verdict = fleetVerdict(collection.health, health, healthError);
   const parser = parserBadge(health);
   const chunkCount = health?.search.index.vector_count;
   const lastIngest = lastIngestLabel(health, collection.created_at);
@@ -152,7 +156,7 @@ export function CollectionCard({ collection, health, healthError, docCount, jobR
               <CollectionAliasChips collectionId={collection.id} aliases={aliases} />
             </div>
           )}
-          <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 4 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 4, flexWrap: "wrap" }}>
             <span style={{ width: 7, height: 7, borderRadius: t.radius.pill, background: TONE_DOT[verdict.tone] ?? t.color.mute, flexShrink: 0 }} />
             {/* Parser engine name folded into this tooltip rather than its own permanent chip — a
                 technical engine label (e.g. "Parser · Docling") isn't the business-default vocabulary
@@ -164,6 +168,7 @@ export function CollectionCard({ collection, health, healthError, docCount, jobR
             >
               {verdict.label}
             </span>
+            <span style={{ color: t.color.mute, fontSize: t.font.size.xs, whiteSpace: "nowrap" }}>· {verdict.checkedLabel}</span>
           </div>
         </div>
         <OverflowMenu label={`Actions for ${collection.name}`}>

@@ -5,7 +5,7 @@
 
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import type { Collection } from "../../../api/collections";
+import type { CollectionListItem } from "../../../api/collections";
 import { useCollectionsFleet } from "./useCollectionsFleet";
 
 vi.mock("../../../api/collections", async (importOriginal) => ({
@@ -26,7 +26,7 @@ vi.mock("../../../api/jobs", async (importOriginal) => ({
 
 const { listCollections } = await import("../../../api/collections");
 
-function collectionFixture(id: string, name: string, tags: string[]): Collection {
+function collectionFixture(id: string, name: string, tags: string[]): CollectionListItem {
   return {
     id, name, tags,
     supported_formats: ["pdf"],
@@ -39,6 +39,7 @@ function collectionFixture(id: string, name: string, tags: string[]): Collection
     fields: [],
     estimate_overrides: null,
     trace_verbosity: "shape", title_field: null,
+    health: { verdict: "unchecked", checked_at: null, doc_count: 0, chunk_count: 0, last_ingest_at: null },
   };
 }
 

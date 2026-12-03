@@ -3555,13 +3555,17 @@ export interface components {
         };
         /**
          * CollectionHealthSummary
-         * @description The compact per-collection health the fleet LIST carries — a cheap, structural verdict plus fresh
-         *     DB counters, computed server-side ONCE per list load (batched, no N+1, no provider probe, no
-         *     Qdrant round-trip). It replaces the old N independent client-side ``/health`` probes that raced
-         *     under concurrent load: the card now shows the SAME structural determination + the SAME counters as
-         *     the collection's own overview, while the live provider sweep stays on the on-demand detail probe.
+         * @description The compact per-collection health the fleet LIST carries — a verdict plus fresh DB counters,
+         *     computed server-side ONCE per list load (batched, no N+1, no provider probe, no Qdrant
+         *     round-trip). Provider reachability comes from the last RECORDED probe, served with its date
+         *     (``checked_at``) so a reader can judge its age; the live sweep stays on the detail probe.
          */
         CollectionHealthSummary: {
+            /**
+             * Checked At
+             * @description When the probe behind the verdict ran (None when the blobs were never probed).
+             */
+            checked_at?: string | null;
             /**
              * Chunk Count
              * @description Number of chunks indexed for the collection, read from Postgres (0 when none).
@@ -3577,16 +3581,16 @@ export interface components {
              * @description Finish time of the most recent successful ingest (None when there is none).
              */
             last_ingest_at?: string | null;
-            /** @description The structural verdict: empty / operational / cannot_ingest (never the network-dependent degraded/down — those live on the on-demand detail probe). */
+            /** @description cannot_ingest / unchecked / down / degraded / empty / operational — reachability from the last recorded probe of the current blobs (unchecked when there is none). */
             verdict: components["schemas"]["CollectionListVerdict"];
         };
         /**
          * CollectionListItem
          * @description One fleet-list row: the full collection contract PLUS its server-computed health summary.
          *
-         *     The list endpoint attaches ``health`` so the dashboard cards render verdict + doc/vector counts +
-         *     last-ingest from the SAME server-side roll-up the collection's own overview (`GET /{id}/health`)
-         *     uses — the two can no longer disagree, and the front no longer fans out N live probes per load.
+         *     The list endpoint attaches ``health``: fresh doc/chunk counts and last ingest, plus the verdict
+         *     of the last probe RECORDED for the collection's current blobs (``unchecked`` when there is none),
+         *     with its date — the list itself never probes a provider.
          */
         CollectionListItem: {
             /**
@@ -3606,7 +3610,7 @@ export interface components {
              * @description The metadata schema.
              */
             fields?: components["schemas"]["FieldSpecModel"][];
-            /** @description The collection's rolled-up health verdict + index/doc stats (list-consistent with the detail probe). */
+            /** @description The collection's health from its last recorded probe (with its date) + index/doc stats; unchecked when its current blobs were never probed. */
             health: components["schemas"]["CollectionHealthSummary"];
             /**
              * Id
@@ -3677,19 +3681,19 @@ export interface components {
         };
         /**
          * CollectionListVerdict
-         * @description The LIGHTWEIGHT, structural-only verdict the fleet LIST carries — three states, derived from the
-         *     stored pipeline's buildability + cheap DB counters, WITHOUT any provider-reachability probe.
-         *
-         *     Deliberately narrower than the detail's live ``HealthVerdict``: the network-dependent states
-         *     (``degraded`` / ``down``) require probing every provider and stay EXCLUSIVELY on the on-demand
-         *     detail endpoint (`GET /collections/{id}/health`). The list must be cheap and deterministic —
-         *     rendering it must never sweep every provider of every collection on each page load.
+         * @description The verdict the fleet LIST carries — computed WITHOUT probing anything on the list request: the
+         *     stored pipeline's buildability, cheap DB counters, and the LAST recorded probe of the collection's
+         *     current blobs (run after each blob write and each on-demand health check). The list never calls a
+         *     collection ready without such a probe: no probe of the current blobs reads ``unchecked``.
          *
          *     Members:
-         *         EMPTY: The ingest pipeline builds, but nothing is chunked yet — NEUTRAL, ready to ingest.
-         *         OPERATIONAL: The ingest pipeline builds and the collection has indexed content.
+         *         EMPTY: The last probe found every provider reachable, and nothing is chunked yet — NEUTRAL.
+         *         OPERATIONAL: The last probe found every provider reachable, and content is indexed.
          *         CANNOT_INGEST: The stored ingest pipeline is structurally invalid — new documents cannot be
          *             ingested (the structural counterpart of the detail's ``ingest_unavailable``).
+         *         UNCHECKED: The current blobs were never probed (or the last probe was of older blobs).
+         *         DEGRADED: The last probe found an unreachable provider; search still serves.
+         *         DOWN: The last probe found that search cannot be served.
          * @enum {string}
          */
         CollectionListVerdict: CollectionListVerdict;
@@ -12301,7 +12305,10 @@ export enum CollectionListItemTrace_verbosity {
 export enum CollectionListVerdict {
     empty = "empty",
     operational = "operational",
-    cannot_ingest = "cannot_ingest"
+    cannot_ingest = "cannot_ingest",
+    unchecked = "unchecked",
+    degraded = "degraded",
+    down = "down"
 }
 export enum CollectionModelTrace_verbosity {
     shape = "shape",

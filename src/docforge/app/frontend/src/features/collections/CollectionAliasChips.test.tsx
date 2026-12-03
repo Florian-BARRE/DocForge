@@ -5,7 +5,7 @@
 
 import { fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import type { Collection } from "../../api/collections";
+import type { CollectionListItem } from "../../api/collections";
 import { ToastProvider } from "../../shell/toast";
 import { NavigateProvider } from "../../shell/navigation";
 import { CollectionAliasChips } from "./CollectionAliasChips";
@@ -15,11 +15,12 @@ import { useCollectionAliases } from "./state/useCollectionAliases";
 vi.mock("../../api/collectionAliases", () => ({ listCollectionAliases: vi.fn() }));
 const { listCollectionAliases } = await import("../../api/collectionAliases");
 
-const COLLECTION: Collection = {
+const COLLECTION: CollectionListItem = {
   id: "c1", name: "Contracts", supported_formats: ["pdf"], max_file_size_bytes: 1000,
   job_timeout_seconds: null, needs_reindex: false, created_at: "2026-01-01T00:00:00Z",
   pipeline: {}, search: {}, estimate_overrides: null, trace_verbosity: "shape", title_field: null, tags: [],
   fields: [],
+  health: { verdict: "unchecked", checked_at: null, doc_count: 0, chunk_count: 0, last_ingest_at: null },
 };
 
 describe("collection alias chips", () => {
