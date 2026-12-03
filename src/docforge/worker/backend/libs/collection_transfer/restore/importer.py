@@ -11,8 +11,9 @@
 # consistently, so a bundle restores anywhere — including back onto its origin server (id preservation
 # would collide on the global primary keys). The chunk's new UUID is reused as its Qdrant point id, so
 # chunk.id == point.id still holds. Any failure ROLLS BACK the whole new collection (Qdrant drop → PG
-# cascade → orphan-only blob purge), leaving pre-existing collections and shared blobs untouched. A
-# tiny importer registry keyed on format_version is the seam a future V2 migrator slots into.
+# cascade → orphan-only blob purge), leaving pre-existing collections and shared blobs untouched. The
+# row and blob writes live in RowRestorer, the point upserts in PointRestorer, and the importer
+# registry keyed on format_version (importer_registry.py) is the seam a future V2 migrator slots into.
 
 # ====== Standard Library Imports ======
 from __future__ import annotations
