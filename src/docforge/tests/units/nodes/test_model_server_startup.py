@@ -121,7 +121,8 @@ def test_a_failed_build_is_not_a_start_and_fails_as_before(monkeypatch: pytest.M
         _parse()
 
     assert ("GET", "/health") not in server.requests  # no wait was started
-    assert server.sleeps == [1.0, 2.0]  # only NetworkRetry's own schedule
+    assert server.count("POST", ParserPpStructureNode.ENDPOINT) == 1  # no resend: never recovers
+    assert server.sleeps == []
 
 
 def test_an_unhealthy_answer_during_the_wait_stops_it_at_once(

@@ -5,10 +5,11 @@
 # Retry-After on its work routes) until it can serve; an older image keeps its port closed meanwhile,
 # so a call is refused. A node's short transient retry (seconds) cannot outlast that, so a call that
 # fails with one of those two "starting" signals waits here, polling /health until a 200 or the
-# configured bound, then is made once more. One instance waits AT MOST ONCE: concurrent callers (the
-# crops of an OCR node, the batches of an embedder) share that one wait, and once it has run (ready or
-# given up) a later failure is never waited for again, so a server that never comes back costs the
-# bound once per node run, not once per call. A server that answers "unhealthy" (failed build) or
+# configured bound, then is made once more. A 503 "server overloaded" (a busy server: same status,
+# same Retry-After) is NOT a start: only the loading gate's own body says "loading". One instance
+# waits AT MOST ONCE: concurrent callers (the crops of an OCR node, the batches of an embedder) share
+# that one wait, and once it has run (ready or given up) a later failure is never waited for again,
+# so a server that never comes back costs the bound once per node run, not once per call. A server that answers "unhealthy" (failed build) or
 # rejects the credentials fails at once: waiting cannot fix either. ``poll`` is the reusable core: the
 # worker's preflight sweep uses it to wait out a node whose preflight reports "loading". It runs
 # INSIDE a node's run() (or the sweep), reading config values only — no DB/S3, the pure invariant holds.
@@ -41,6 +42,10 @@ _MIN_POLL_SECONDS = 1.0
 # The longest Retry-After honoured between two polls: a misbehaving header must never make one sleep
 # swallow the whole bound.
 _RETRY_AFTER_CAP_SECONDS = 30.0
+# The error text of the 503 a model server's loading gate answers while its model builds
+# (model_server_core's LOADING_MESSAGE, pinned by its own tests). It is what tells "still loading" from
+# "server overloaded", whose 503 carries the same Retry-After.
+LOADING_ERROR = "model is still loading — try again shortly"
 
 
 class ModelServerUnavailableError(EndpointUnreachableError):
@@ -89,18 +94,28 @@ class ModelServerStartup:
         """Whether a call failed because its model server is still starting.
 
         Two signals: the connection was refused (an older image keeps its port closed while it
-        loads), or a 503 carrying ``Retry-After`` (a current image's loading gate; its 503 after a
-        failed build has no ``Retry-After`` and is not a start). A full request queue answers the
-        same 503 + ``Retry-After`` (bge_server's "server overloaded"), so it reads as a start too:
-        harmless, the wait then sleeps that ``Retry-After``, finds /health at 200 and calls once more.
+        loads), or the loading gate's 503 (a current image: ``Retry-After`` and the "loading" error
+        text). Its 503 after a failed build has no ``Retry-After``, and a busy server's 503 "server
+        overloaded" (paddle_server's lock wait, bge_server's full queue) says nothing of loading:
+        neither is a start. A busy server is still computing an earlier request, so waiting for its
+        /health and calling again would only queue the same work behind it.
         """
         if isinstance(error, httpx.ConnectError):
             return True
-        return (
-            isinstance(error, httpx.HTTPStatusError)
-            and error.response.status_code == 503
-            and "Retry-After" in error.response.headers
+        return isinstance(error, httpx.HTTPStatusError) and ModelServerStartup.is_loading(
+            error.response
         )
+
+    @staticmethod
+    def is_loading(response: httpx.Response) -> bool:
+        """Whether a response is the loading gate's 503 (503, ``Retry-After``, the loading text)."""
+        if response.status_code != 503 or "Retry-After" not in response.headers:
+            return False
+        try:
+            detail = response.json().get("detail")
+        except (ValueError, AttributeError, httpx.ResponseNotRead):  # not the gate's JSON object
+            return False
+        return isinstance(detail, dict) and detail.get("error") == LOADING_ERROR
 
     @staticmethod
     def _retry_after(error: Exception) -> float | None:
@@ -273,4 +288,4 @@ class ModelServerStartup:
         return await operation()
 
 
-__all__ = ["ModelServerStartup", "ModelServerUnavailableError"]
+__all__ = ["LOADING_ERROR", "ModelServerStartup", "ModelServerUnavailableError"]

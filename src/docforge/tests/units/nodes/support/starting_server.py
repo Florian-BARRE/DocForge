@@ -13,6 +13,9 @@ import json
 import httpx
 import pytest
 
+# ====== Internal Project Imports ======
+from shared_libs.pipelines.nodes.model_server import LOADING_ERROR
+
 _REAL_ASYNC_CLIENT = httpx.AsyncClient
 # More requests than any bounded wait makes: a runaway retry loop fails the test instead of hanging it.
 _RUNAWAY_REQUESTS = 2000
@@ -23,9 +26,10 @@ class StartingServer:
 
     Before that, ``mode`` sets its work routes and ``health`` its /health (default: same as mode):
     "refuse" (an older image, port closed), "loading" (a current image: /health 503 "loading", work
-    routes 503 + Retry-After), "unhealthy" (failed build: /health 503 "unhealthy", work routes 503
-    without Retry-After) or "auth" (401 everywhere); ``health="ready"`` answers /health 200 at once
-    (a server that is up but whose work routes stay busy).
+    routes the loading gate's 503 + Retry-After), "busy" (work routes 503 "server overloaded" +
+    Retry-After), "unhealthy" (failed build: /health 503 "unhealthy", work routes 503 without
+    Retry-After) or "auth" (401 everywhere); ``health="ready"`` answers /health 200 at once (a server
+    that is up but whose work routes stay busy).
     """
 
     def __init__(
@@ -73,8 +77,19 @@ class StartingServer:
             return httpx.Response(401)
         if is_health:
             return httpx.Response(503, json={"status": state, "detail": "http://internal/x"})
-        headers = {"Retry-After": self.retry_after} if state == "loading" else {}
-        return httpx.Response(503, json={"detail": {"error": "busy"}}, headers=headers)
+        if state == "loading":  # the loading gate's own answer
+            return httpx.Response(
+                503,
+                json={"detail": {"error": LOADING_ERROR}},
+                headers={"Retry-After": self.retry_after},
+            )
+        if state == "busy":  # a full queue or a held model lock: same status, same Retry-After
+            return httpx.Response(
+                503,
+                json={"detail": {"error": "server overloaded — try again shortly"}},
+                headers={"Retry-After": self.retry_after},
+            )
+        return httpx.Response(503, json={"detail": {"error": "model failed to load"}})
 
     @staticmethod
     def __work(request: httpx.Request) -> object:

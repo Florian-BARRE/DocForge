@@ -4,7 +4,7 @@
 #      joins that one wait, and a sidecar that never comes back costs the bound once per node run,
 #      not once per crop; its preflight waits too (startup_wait_seconds);
 #   2. the bge_server embed slot (one call per batch): waited for on ingest, also with
-#      max_retries = 0, once per node run, and never on the search query path;
+#      max_retries = 0, once per node run, never for a busy server, and never on the search query path;
 #   3. cold_start_wait_seconds is bounded (0 to 3600) at blob validation.
 # No network and no real sleep: support/starting_server.py answers on a simulated clock.
 
@@ -144,6 +144,18 @@ def test_a_server_that_stays_busy_after_its_wait_spends_the_retry_budget(
         _embed(_embedder())
 
     assert server.count("POST", "/embed_all") <= 2 * (1 + 3)  # per frame: the budget + one rejoin
+
+
+def test_a_busy_server_is_not_a_start_for_the_embedder(monkeypatch: pytest.MonkeyPatch) -> None:
+    # bge_server's full queue (503 "server overloaded" + Retry-After) is retried as an overload,
+    # within the budget, and never joins the startup wait.
+    server = StartingServer("busy", ready_after=36000.0, health="ready").install(monkeypatch)
+
+    with pytest.raises(httpx.HTTPStatusError):
+        _embed(_embedder())
+
+    assert ("GET", "/health") not in server.requests
+    assert server.count("POST", "/embed_all") == 1 + 3  # the retry budget, no rejoin
 
 
 def test_the_search_query_path_never_waits(monkeypatch: pytest.MonkeyPatch) -> None:

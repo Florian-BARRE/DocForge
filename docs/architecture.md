@@ -222,10 +222,15 @@ Every network node inherits a **shared timeout/retry surface** (`TimeoutConfig`:
 retrying nodes), tuned **per collection in the blob**. A node that calls a model server and waits for
 it (the sidecar parsers, `ocr.paddle`, the bge_server embed slot) adds `cold_start_wait_seconds` (300 s
 by default, 0 disables it, at most 3600): a call refused (an older image keeps its port closed while it
-loads) or answered 503 + `Retry-After` (the loading gate; a full queue's 503 reads the same and costs
-one `/health` probe) polls `/health`, honouring `Retry-After` within [1 s, 30 s], until a 200 or that
-bound, then is made once more; a failed build (`unhealthy`, a 503 without `Retry-After`) or rejected
-credentials fail at once (`ModelServerStartup`, `shared_libs.pipelines.nodes.model_server`). A node
+loads) or answered the loading gate's 503 (`Retry-After` and the "loading" error text; a busy server's
+503 "server overloaded" is not a start) polls `/health`, honouring `Retry-After` within [1 s, 30 s],
+until a 200 or that bound, then is made once more; a failed build (`unhealthy`, a 503 without
+`Retry-After`) or rejected credentials fail at once (`ModelServerStartup`,
+`shared_libs.pipelines.nodes.model_server`). A document (a PDF, an OCR crop) goes to a model server
+through `ModelServerCall`: it is resent only when it never reached the server's work (connection
+refused or timed out, the loading gate's 503); a read timeout, a connection cut mid-request (a server
+killed while it computes), a 5xx or a busy 503 fail the node at once, so the server computes a
+document at most once per node run and the graph's escalation takes over. A node
 waits at most once per run: its calls (OCR crops, embed batches) share that one wait, and once it
 gave up they fail at once. The worker's preflight waits the same way for a server answering `/health`
 "loading", never for a refused connection (a wrong URL keeps failing fast); the on-demand collection

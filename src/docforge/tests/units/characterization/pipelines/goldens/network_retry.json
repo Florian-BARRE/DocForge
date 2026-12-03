@@ -300,19 +300,13 @@
   "raised": "httpx.ConnectTimeout"
  },
  "refusal.ocr.paddle.read_timeout": {
-  "pauses": [
-   1.0,
-   2.0
-  ],
-  "posts": 3,
+  "pauses": [],
+  "posts": 1,
   "raised": "httpx.ReadTimeout"
  },
  "refusal.ocr.paddle.remote_protocol_error": {
-  "pauses": [
-   1.0,
-   2.0
-  ],
-  "posts": 3,
+  "pauses": [],
+  "posts": 1,
   "raised": "httpx.RemoteProtocolError"
  },
  "refusal.ocr.paddle.status_400": {
@@ -331,27 +325,18 @@
   "raised": "httpx.HTTPStatusError"
  },
  "refusal.ocr.paddle.status_429": {
-  "pauses": [
-   1.0,
-   2.0
-  ],
-  "posts": 3,
+  "pauses": [],
+  "posts": 1,
   "raised": "httpx.HTTPStatusError"
  },
  "refusal.ocr.paddle.status_500": {
-  "pauses": [
-   1.0,
-   2.0
-  ],
-  "posts": 3,
+  "pauses": [],
+  "posts": 1,
   "raised": "httpx.HTTPStatusError"
  },
  "refusal.ocr.paddle.status_503": {
-  "pauses": [
-   1.0,
-   2.0
-  ],
-  "posts": 3,
+  "pauses": [],
+  "posts": 1,
   "raised": "httpx.HTTPStatusError"
  },
  "refusal.parser.dots_ocr.connect_refused": {
@@ -431,19 +416,13 @@
   "raised": "httpx.ConnectTimeout"
  },
  "refusal.parser.dots_ocr.read_timeout": {
-  "pauses": [
-   1.0,
-   2.0
-  ],
-  "posts": 3,
+  "pauses": [],
+  "posts": 1,
   "raised": "httpx.ReadTimeout"
  },
  "refusal.parser.dots_ocr.remote_protocol_error": {
-  "pauses": [
-   1.0,
-   2.0
-  ],
-  "posts": 3,
+  "pauses": [],
+  "posts": 1,
   "raised": "httpx.RemoteProtocolError"
  },
  "refusal.parser.dots_ocr.status_400": {
@@ -462,27 +441,18 @@
   "raised": "httpx.HTTPStatusError"
  },
  "refusal.parser.dots_ocr.status_429": {
-  "pauses": [
-   1.0,
-   2.0
-  ],
-  "posts": 3,
+  "pauses": [],
+  "posts": 1,
   "raised": "httpx.HTTPStatusError"
  },
  "refusal.parser.dots_ocr.status_500": {
-  "pauses": [
-   1.0,
-   2.0
-  ],
-  "posts": 3,
+  "pauses": [],
+  "posts": 1,
   "raised": "httpx.HTTPStatusError"
  },
  "refusal.parser.dots_ocr.status_503": {
-  "pauses": [
-   1.0,
-   2.0
-  ],
-  "posts": 3,
+  "pauses": [],
+  "posts": 1,
   "raised": "httpx.HTTPStatusError"
  },
  "refusal.parser.mineru.connect_refused": {
@@ -562,19 +532,13 @@
   "raised": "httpx.ConnectTimeout"
  },
  "refusal.parser.mineru.read_timeout": {
-  "pauses": [
-   1.0,
-   2.0
-  ],
-  "posts": 3,
+  "pauses": [],
+  "posts": 1,
   "raised": "httpx.ReadTimeout"
  },
  "refusal.parser.mineru.remote_protocol_error": {
-  "pauses": [
-   1.0,
-   2.0
-  ],
-  "posts": 3,
+  "pauses": [],
+  "posts": 1,
   "raised": "httpx.RemoteProtocolError"
  },
  "refusal.parser.mineru.status_400": {
@@ -593,27 +557,18 @@
   "raised": "httpx.HTTPStatusError"
  },
  "refusal.parser.mineru.status_429": {
-  "pauses": [
-   1.0,
-   2.0
-  ],
-  "posts": 3,
+  "pauses": [],
+  "posts": 1,
   "raised": "httpx.HTTPStatusError"
  },
  "refusal.parser.mineru.status_500": {
-  "pauses": [
-   1.0,
-   2.0
-  ],
-  "posts": 3,
+  "pauses": [],
+  "posts": 1,
   "raised": "httpx.HTTPStatusError"
  },
  "refusal.parser.mineru.status_503": {
-  "pauses": [
-   1.0,
-   2.0
-  ],
-  "posts": 3,
+  "pauses": [],
+  "posts": 1,
   "raised": "httpx.HTTPStatusError"
  },
  "refusal.parser.paddleocr_vl.connect_refused": {
@@ -693,19 +648,13 @@
   "raised": "httpx.ConnectTimeout"
  },
  "refusal.parser.paddleocr_vl.read_timeout": {
-  "pauses": [
-   1.0,
-   2.0
-  ],
-  "posts": 3,
+  "pauses": [],
+  "posts": 1,
   "raised": "httpx.ReadTimeout"
  },
  "refusal.parser.paddleocr_vl.remote_protocol_error": {
-  "pauses": [
-   1.0,
-   2.0
-  ],
-  "posts": 3,
+  "pauses": [],
+  "posts": 1,
   "raised": "httpx.RemoteProtocolError"
  },
  "refusal.parser.paddleocr_vl.status_400": {
@@ -724,27 +673,18 @@
   "raised": "httpx.HTTPStatusError"
  },
  "refusal.parser.paddleocr_vl.status_429": {
-  "pauses": [
-   1.0,
-   2.0
-  ],
-  "posts": 3,
+  "pauses": [],
+  "posts": 1,
   "raised": "httpx.HTTPStatusError"
  },
  "refusal.parser.paddleocr_vl.status_500": {
-  "pauses": [
-   1.0,
-   2.0
-  ],
-  "posts": 3,
+  "pauses": [],
+  "posts": 1,
   "raised": "httpx.HTTPStatusError"
  },
  "refusal.parser.paddleocr_vl.status_503": {
-  "pauses": [
-   1.0,
-   2.0
-  ],
-  "posts": 3,
+  "pauses": [],
+  "posts": 1,
   "raised": "httpx.HTTPStatusError"
  },
  "refusal.parser.pp_structure.connect_refused": {
@@ -824,19 +764,13 @@
   "raised": "httpx.ConnectTimeout"
  },
  "refusal.parser.pp_structure.read_timeout": {
-  "pauses": [
-   1.0,
-   2.0
-  ],
-  "posts": 3,
+  "pauses": [],
+  "posts": 1,
   "raised": "httpx.ReadTimeout"
  },
  "refusal.parser.pp_structure.remote_protocol_error": {
-  "pauses": [
-   1.0,
-   2.0
-  ],
-  "posts": 3,
+  "pauses": [],
+  "posts": 1,
   "raised": "httpx.RemoteProtocolError"
  },
  "refusal.parser.pp_structure.status_400": {
@@ -855,27 +789,18 @@
   "raised": "httpx.HTTPStatusError"
  },
  "refusal.parser.pp_structure.status_429": {
-  "pauses": [
-   1.0,
-   2.0
-  ],
-  "posts": 3,
+  "pauses": [],
+  "posts": 1,
   "raised": "httpx.HTTPStatusError"
  },
  "refusal.parser.pp_structure.status_500": {
-  "pauses": [
-   1.0,
-   2.0
-  ],
-  "posts": 3,
+  "pauses": [],
+  "posts": 1,
   "raised": "httpx.HTTPStatusError"
  },
  "refusal.parser.pp_structure.status_503": {
-  "pauses": [
-   1.0,
-   2.0
-  ],
-  "posts": 3,
+  "pauses": [],
+  "posts": 1,
   "raised": "httpx.HTTPStatusError"
  },
  "schedule.max_retries=0.backoff=1.0": {

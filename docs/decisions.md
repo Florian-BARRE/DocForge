@@ -6,6 +6,15 @@ decision for the maintainer.
 
 ## 03/12/2026
 
+- **A document is resent to a model server only when it never reached the server's work**: a model
+  server is one process that can die on a large document (out of memory) and keeps computing a request
+  its caller abandoned, so the sidecar parsers and `ocr.paddle` (`ModelServerCall`) resend only after a
+  refused or timed-out connection or the loading gate's 503. A read timeout, a connection cut
+  mid-request, a 5xx or a busy server's 503 fail the node at once and the graph's escalation decides:
+  before, the transient retry and the startup wait together could send the same document up to six
+  times to a server that had just died on it. A busy server's 503 ("server overloaded", same
+  `Retry-After`) is no longer read as a start; the loading gate's error text tells them apart. The
+  embedder keeps its own retry and split (a batch of texts, not a document).
 - **An upload route's size ceiling is enforced on the request stream, before the multipart body is
   parsed**: FastAPI receives and spools a whole multipart body to disk before the handler runs, so a
   handler-side cap protected neither the disk nor the bandwidth. `BodyLimitMiddleware`

@@ -67,3 +67,10 @@ def test_an_app_whose_lifespan_never_ran_is_not_gated() -> None:
     response = TestClient(server.create_app()).post("/echo", content=b"x")
 
     assert response.status_code == 200
+
+
+def test_the_loading_text_is_the_one_clients_tell_a_start_by() -> None:
+    # DocForge tells this 503 ("still loading": wait, then send) from a busy server's 503 ("server
+    # overloaded": never resend) by this exact text (its LOADING_ERROR, nodes/model_server): changing
+    # it turns every start into a failure on the client side.
+    assert LOADING_MESSAGE == "model is still loading — try again shortly"
