@@ -13,7 +13,6 @@ from typing import Any
 # ====== Internal Project Imports ======
 from shared_libs.pipelines.engine import TraceLevel
 from shared_libs.pipelines.ingest.estimate import RateTable
-from shared_libs.pipelines.reachability import ProviderEgressPolicy
 from shared_libs.public_models import CollectionContract, SourceDocument
 
 # ====== Local Project Imports ======
@@ -28,7 +27,7 @@ class RunExecutor:
     def __init__(self, services: IngestServices, cache_hook_factory: Callable[..., Any]) -> None:
         """
         Args:
-            services (IngestServices): The run's services (runner, config, logger, database).
+            services (IngestServices): The run's services (runner, settings, logger, database).
             cache_hook_factory (Callable[..., Any]): ``StageCacheHook`` — called as
                 ``(blob, collection_id, doc_uuid, database)`` to build the stage-cache hook.
         """
@@ -79,7 +78,7 @@ class RunExecutor:
         engine runs byte-for-byte as if the cache did not exist. A cacheable stage (parse) is served
         from / stored into the per-collection cache; the report surfaces hit/miss/stored.
         """
-        if self._services.config.WORKER_CACHE_ENABLED and not force:
+        if self._services.settings.cache_enabled and not force:
             return self._cache_hook_factory(blob, collection_id, doc_uuid, self._services.database)
         return None
 
@@ -87,13 +86,13 @@ class RunExecutor:
         self, timeout_seconds: float, progress_callback: Any, trace_level: TraceLevel
     ) -> dict[str, Any]:
         """The runner settings both run modes share (preflight, egress policy, trace level)."""
-        config = self._services.config
+        settings = self._services.settings
         return {
             "timeout_seconds": timeout_seconds,
             "progress_callback": progress_callback,
-            "preflight_enabled": config.WORKER_PREFLIGHT_ENABLED,
-            "preflight_cache_ttl_seconds": config.WORKER_PREFLIGHT_CACHE_TTL_SECONDS,
-            "egress_policy": ProviderEgressPolicy.from_spec(config.PROVIDER_EGRESS_ALLOWLIST),
+            "preflight_enabled": settings.preflight_enabled,
+            "preflight_cache_ttl_seconds": settings.preflight_cache_ttl_seconds,
+            "egress_policy": settings.egress_policy,
             "trace_level": trace_level,
         }
 

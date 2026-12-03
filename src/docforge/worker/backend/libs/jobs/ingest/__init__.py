@@ -4,6 +4,7 @@ from .ingest_job import IngestJob
 # ---------------------- Collaborators ---------------------- #
 from .failure_handler import FailureHandler
 from .ingest_services import IngestServices
+from .ingest_settings import IngestSettings
 from .persister import Persister
 from .rehydrated_job import RehydratedJob, ReplayInputs
 from .rehydrator import Rehydrator
@@ -15,6 +16,7 @@ __all__ = [
     "IngestJob",
     "FailureHandler",
     "IngestServices",
+    "IngestSettings",
     "Persister",
     "RehydratedJob",
     "ReplayInputs",

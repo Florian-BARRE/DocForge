@@ -26,7 +26,7 @@ class Rehydrator:
     def __init__(self, services: IngestServices) -> None:
         """
         Args:
-            services (IngestServices): The run's services (database, config, default timeout).
+            services (IngestServices): The run's services (database, settings, default timeout).
         """
         self._services = services
 
@@ -72,7 +72,7 @@ class Rehydrator:
             ValueError: The collection's job timeout exceeds the worker's hard ceiling.
         """
         database = self._services.database
-        config = self._services.config
+        settings = self._services.settings
         document = await database.documents.get(doc_uuid)
         if document is None:
             raise RuntimeError(f"document {document_id} not found")
@@ -110,10 +110,10 @@ class Rehydrator:
         timeout_seconds = RunLimits.resolve_job_timeout(
             collection.job_timeout_seconds,
             self._services.job_timeout_seconds,
-            config.WORKER_JOB_TIMEOUT_MAX_SECONDS,
+            settings.job_timeout_max_seconds,
         )
         trace_level = RunLimits.resolve_trace_level(
-            collection.trace_verbosity, config.WORKER_TRACE_MAX_VERBOSITY
+            collection.trace_verbosity, settings.trace_max_verbosity
         )
         return RehydratedJob(
             document=document,

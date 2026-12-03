@@ -142,7 +142,7 @@ def _gc_module(worker_jobs_modules):
 
 def _fake_context(*, enabled: bool, gc: AsyncMock) -> SimpleNamespace:
     return SimpleNamespace(
-        RUNTIME_CONFIG=SimpleNamespace(WORKER_TRANSFER_GC_ENABLED=enabled),
+        jobs_settings=SimpleNamespace(retention=SimpleNamespace(transfer_gc_enabled=enabled)),
         database=SimpleNamespace(transfer=SimpleNamespace(gc_expired_bundles=gc)),
         logger=MagicMock(),
     )

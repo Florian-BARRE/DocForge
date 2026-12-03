@@ -13,9 +13,14 @@ from types import SimpleNamespace
 from typing import Any
 from unittest.mock import MagicMock
 
+# ====== Local Project Imports ======
+from persistence import RunTranslator
+
 # ====== Internal Project Imports ======
+from shared_libs.pipelines.ingest import BlobNormalizer
 from shared_libs.pipelines.ingest.replay import ReplayPlan, SeedNeed
 from shared_libs.pipelines.ingest.stages import StageKey
+from shared_libs.pipelines.reachability import ProviderEgressPolicy
 from shared_libs.services.db.postgresql.tables import JobStatus
 
 # The facade calls that move a row to a terminal/lifecycle status, and the transition each one is.
@@ -104,14 +109,16 @@ class IngestHarness:
             runner=SimpleNamespace(run=self._runner_run),
             worker_id="w1",
             job_timeout_seconds=30.0,
-            RUNTIME_CONFIG=SimpleNamespace(
-                WORKER_PREFLIGHT_ENABLED=True,
-                WORKER_PREFLIGHT_CACHE_TTL_SECONDS=0.0,
-                WORKER_JOB_TIMEOUT_MAX_SECONDS=7200.0,
-                WORKER_CACHE_ENABLED=cache_enabled,
-                PROVIDER_EGRESS_ALLOWLIST="",
-                WORKER_TRACE_MAX_VERBOSITY=trace_ceiling,
-                WORKER_TRACE_PAYLOAD_MAX_BYTES=1048576,
+            jobs_settings=SimpleNamespace(
+                ingest=SimpleNamespace(
+                    preflight_enabled=True,
+                    preflight_cache_ttl_seconds=0.0,
+                    egress_policy=ProviderEgressPolicy.from_spec(""),
+                    cache_enabled=cache_enabled,
+                    job_timeout_max_seconds=7200.0,
+                    trace_max_verbosity=trace_ceiling,
+                    trace_payload_max_bytes=1048576,
+                )
             ),
             logger=MagicMock(),
         )
@@ -255,9 +262,9 @@ class IngestHarness:
             monkeypatch.setattr(module, "CONTEXT", self.context)
         # Blob normalization is characterized elsewhere: pass the stub blob through as-is.
         blob = {"nodes": [{"id": node_id, "kind": "intake"} for node_id in root_node_ids]}
-        monkeypatch.setattr(jobs_core.BlobNormalizer, "normalize", lambda _stored: dict(blob))
+        monkeypatch.setattr(BlobNormalizer, "normalize", lambda _stored: dict(blob))
         monkeypatch.setattr(
-            jobs_core.RunTranslator,
+            RunTranslator,
             "translate",
             self._sync("RunTranslator.translate", self.translated),
         )

@@ -13,18 +13,6 @@
     "app/backend/routers/scalar/router.py": 1,
     "app/backend/routers/snippets/router.py": 1,
     "app/backend/routers/transfers/router.py": 3,
-    "app/backend/utils/error_handling.py": 1,
-    "worker/backend/libs/jobs/artifact_cache_gc.py": 1,
-    "worker/backend/libs/jobs/audit_gc.py": 1,
-    "worker/backend/libs/jobs/history_gc.py": 1,
-    "worker/backend/libs/jobs/idempotency_gc.py": 1,
-    "worker/backend/libs/jobs/ingest/ingest_services.py": 1,
-    "worker/backend/libs/jobs/preview.py": 1,
-    "worker/backend/libs/jobs/reaper.py": 1,
-    "worker/backend/libs/jobs/rebuild_index.py": 2,
-    "worker/backend/libs/jobs/trace_gc.py": 1,
-    "worker/backend/libs/jobs/transfer.py": 2,
-    "worker/backend/libs/jobs/transfer_gc.py": 1,
-    "worker/backend/libs/jobs/transfer_reaper.py": 1
+    "app/backend/utils/error_handling.py": 1
   }
 }

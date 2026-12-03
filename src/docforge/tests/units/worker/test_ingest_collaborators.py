@@ -9,18 +9,20 @@ import uuid
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
+from shared_libs.pipelines.reachability import ProviderEgressPolicy
+
 
 def _services(ingest, **config):
-    runtime = SimpleNamespace(
-        WORKER_CACHE_ENABLED=config.get("cache", True),
-        WORKER_PREFLIGHT_ENABLED=True,
-        WORKER_PREFLIGHT_CACHE_TTL_SECONDS=0.0,
-        PROVIDER_EGRESS_ALLOWLIST="",
+    settings = SimpleNamespace(
+        cache_enabled=config.get("cache", True),
+        preflight_enabled=True,
+        preflight_cache_ttl_seconds=0.0,
+        egress_policy=ProviderEgressPolicy.from_spec(""),
     )
     return ingest.IngestServices(
         database=SimpleNamespace(),
         runner=SimpleNamespace(run=AsyncMock(return_value=("bundle", "record"))),
-        config=runtime,
+        settings=settings,
         logger=MagicMock(),
         worker_id="w1",
         job_timeout_seconds=30.0,
@@ -33,7 +35,7 @@ def test_services_are_read_off_the_context(jobs_core) -> None:
     context = SimpleNamespace(
         database="db",
         runner="runner",
-        RUNTIME_CONFIG="config",
+        jobs_settings=SimpleNamespace(ingest="settings"),
         logger="log",
         worker_id="w9",
         job_timeout_seconds=12.0,
@@ -41,7 +43,7 @@ def test_services_are_read_off_the_context(jobs_core) -> None:
 
     services = IngestServices.from_context(context)
 
-    assert (services.database, services.config, services.worker_id) == ("db", "config", "w9")
+    assert (services.database, services.settings, services.worker_id) == ("db", "settings", "w9")
 
 
 def test_cache_hook_is_built_only_when_enabled_and_not_forced(jobs_core) -> None:

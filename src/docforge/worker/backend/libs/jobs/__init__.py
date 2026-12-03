@@ -39,6 +39,17 @@ from .cancellation import CancellationGuard, JobCancelledError
 # ---------------------- Correlation binding ---------------------- #
 from .correlation import with_correlation
 
+# ---------------------- Settings (built by the composition root) ---------------------- #
+from .ingest import IngestSettings
+from .settings import (
+    JobsSettings,
+    PreviewSettings,
+    ReaperSettings,
+    RebuildIndexSettings,
+    RetentionSettings,
+    TransferSettings,
+)
+
 # ------------------- Public API ------------------- #
 __all__ = [
     "ingest_document",
@@ -61,4 +72,11 @@ __all__ = [
     "JobProgressRecorder",
     "CancellationGuard",
     "JobCancelledError",
+    "JobsSettings",
+    "IngestSettings",
+    "PreviewSettings",
+    "ReaperSettings",
+    "RebuildIndexSettings",
+    "RetentionSettings",
+    "TransferSettings",
 ]

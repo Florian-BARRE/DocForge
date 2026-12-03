@@ -35,13 +35,13 @@ def _abort_probe(job_uuid: uuid.UUID) -> AbortProbe:
 
 async def _run(collection_uuid: uuid.UUID, job_uuid: uuid.UUID) -> dict[str, Any]:
     """Run the rebuild steps in order and return the summary (raises on any failure)."""
-    database = CONTEXT.database
+    database, settings = CONTEXT.database, CONTEXT.jobs_settings.rebuild_index
     should_abort = _abort_probe(job_uuid)
     # 1. Never copy a moving store: wait for the jobs that were live when this one started.
     await database.index_rebuild.wait_for_idle(
         collection_uuid,
         job_uuid,
-        CONTEXT.RUNTIME_CONFIG.WORKER_REBUILD_INDEX_WAIT_SECONDS,
+        settings.wait_seconds,
         should_abort=should_abort,
     )
     # 2. Copy into a schema-derived store and swap it in (drops the temp on a pre-swap failure or
@@ -49,7 +49,7 @@ async def _run(collection_uuid: uuid.UUID, job_uuid: uuid.UUID) -> dict[str, Any
     await database.jobs.set_progress(job_uuid, "copy", 10)
     copy = await database.store_rebuild.rebuild(
         collection_uuid,
-        CONTEXT.RUNTIME_CONFIG.WORKER_REBUILD_INDEX_BATCH_SIZE,
+        settings.batch_size,
         should_abort=should_abort,
     )
     # 3. Refill the denormalised metadata from Postgres (meta BM25 vectors were dropped on copy).

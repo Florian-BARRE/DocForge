@@ -29,10 +29,10 @@ async def reap_stuck_jobs(ctx: dict[str, Any]) -> list[str]:
     Returns:
         list[str]: The reaped job ids (empty when reaping is disabled or nothing was stale).
     """
-    config = CONTEXT.RUNTIME_CONFIG
+    settings = CONTEXT.jobs_settings.reaper
     # Belt-and-suspenders: the cron is not even registered when reaping is disabled (see app.py),
     # but a direct/scheduled call must still be a no-op rather than reaping behind the flag.
-    if not config.WORKER_REAP_ENABLED:
+    if not settings.enabled:
         return []
     # Two independent reap conditions, disjoint by worker-heartbeat freshness on the SAME cutoff
     # (WORKER_PRUNE_STALE_SECONDS), so a job lands in at most one:
@@ -45,22 +45,22 @@ async def reap_stuck_jobs(ctx: dict[str, Any]) -> list[str]:
     #    a hung / runaway native stage arq's async cancel cannot kill. This is the job-LEVEL watchdog that
     #    closes the heartbeat veto's blind spot (an alive worker holding a dead-wedged slot forever).
     reaped: list[uuid.UUID] = await CONTEXT.database.jobs.reap_stale(
-        config.WORKER_REAP_STALE_SECONDS, config.WORKER_PRUNE_STALE_SECONDS
+        settings.job_stale_seconds, settings.heartbeat_stale_seconds
     )
     if reaped:
-        minutes = config.WORKER_REAP_STALE_SECONDS // 60
+        minutes = settings.job_stale_seconds // 60
         CONTEXT.logger.warning(
             f"Reaped {len(reaped)} stuck job(s) idle >{minutes}m on a lost worker "
             f"(worker_killed): {[str(job_id) for job_id in reaped]}"
         )
 
     over_job_timeout: list[uuid.UUID] = await CONTEXT.database.jobs.reap_over_job_timeout(
-        config.WORKER_JOB_TIMEOUT_SECONDS,
-        config.WORKER_OVER_JOB_TIMEOUT_GRACE_SECONDS,
-        config.WORKER_PRUNE_STALE_SECONDS,
+        settings.job_timeout_seconds,
+        settings.over_job_timeout_grace_seconds,
+        settings.heartbeat_stale_seconds,
         # A rebuild copies the whole collection: its budget is arq's hard per-job ceiling, not an
         # ingest timeout (reaping it early would lift its upload/reingest guards mid-copy).
-        rebuild_job_timeout_seconds=config.WORKER_JOB_TIMEOUT_MAX_SECONDS,
+        rebuild_job_timeout_seconds=settings.job_timeout_max_seconds,
     )
     if over_job_timeout:
         CONTEXT.logger.warning(
@@ -72,7 +72,7 @@ async def reap_stuck_jobs(ctx: dict[str, Any]) -> list[str]:
     # Prune crashed workers' stale heartbeats here (moved off the GET /jobs/workers/live read path, so
     # a poll never triggers a fleet-wide DELETE). A cleanly-stopped worker already de-registered
     # itself; this clears the rest so the fleet view is not a graveyard.
-    pruned = await CONTEXT.database.jobs.prune_stale_heartbeats(config.WORKER_PRUNE_STALE_SECONDS)
+    pruned = await CONTEXT.database.jobs.prune_stale_heartbeats(settings.heartbeat_stale_seconds)
     if pruned:
         CONTEXT.logger.info(f"Pruned {len(pruned)} stale worker heartbeat(s): {pruned}")
 

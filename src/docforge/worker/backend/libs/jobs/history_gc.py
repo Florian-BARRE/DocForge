@@ -26,17 +26,17 @@ async def gc_job_history(ctx: dict[str, Any]) -> int:
     Returns:
         int: The number of job rows pruned (0 when disabled or nothing was old enough).
     """
-    config = CONTEXT.RUNTIME_CONFIG
+    settings = CONTEXT.jobs_settings.retention
     # Belt-and-suspenders: the cron is not registered when GC is off or retention is keep-forever
     # (see app.py), but a direct/scheduled call must still be a no-op rather than pruning behind it.
-    if not config.WORKER_JOB_HISTORY_GC_ENABLED or config.JOB_HISTORY_RETENTION_DAYS <= 0:
+    if not settings.job_history_gc_enabled or settings.job_history_retention_days <= 0:
         return 0
-    cutoff = datetime.now(UTC) - timedelta(days=config.JOB_HISTORY_RETENTION_DAYS)
+    cutoff = datetime.now(UTC) - timedelta(days=settings.job_history_retention_days)
     pruned = await CONTEXT.database.jobs.prune_history(cutoff)
     if pruned:
         CONTEXT.logger.info(
             f"Job-history retention pruned {pruned} terminal job(s) older than "
-            f"{config.JOB_HISTORY_RETENTION_DAYS}d (cutoff {cutoff.isoformat()})"
+            f"{settings.job_history_retention_days}d (cutoff {cutoff.isoformat()})"
         )
     return pruned
 
