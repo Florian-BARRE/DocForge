@@ -1,20 +1,20 @@
-"""THE COMBINATORIAL HEART: every one of the 2^5 = 32 toggle combinations of the five optional
-ingestion stages {render, enrich, metagen_chunk, metagen_document, embed}.
-
-Each combo is built directly from a PipelineState (bypassing the compiler's dependency cascade,
-which would collapse "enrich on / render off" back to a reachable state) — this is the strongest
-form of the check: it proves the ASSEMBLER emits a buildable, 0-issue blob for literally any of
-the 32 boolean vectors, not just the ones the compiler's cascade would ever produce on its own.
-The cascade's own correctness (enabling enrich pulls render back, disabling render cascades
-enrich off) is covered separately in test_view_reader.py.
-
-For every combo we assert:
-  1. the assembled blob builds and validates with ZERO issues,
-  2. StateReader.read() round-trips the five toggles back exactly (reader/assembler agree),
-  3. re-assembling the read-back state reproduces an identical stage view (idempotent),
-  4. the IR spine (chunk.ir) and the bundle's optional slots are wired to the RIGHT producer
-     for that combo (a spot-check of the rebinding rules, not just "no issues").
-"""
+# ====== Code Summary ======
+# THE COMBINATORIAL HEART: every one of the 2^5 = 32 toggle combinations of the five optional
+# ingestion stages {render, enrich, metagen_chunk, metagen_document, embed}.
+#
+# Each combo is built directly from a PipelineState (bypassing the compiler's dependency cascade,
+# which would collapse "enrich on / render off" back to a reachable state) — this is the strongest
+# form of the check: it proves the ASSEMBLER emits a buildable, 0-issue blob for literally any of
+# the 32 boolean vectors, not just the ones the compiler's cascade would ever produce on its own.
+# The cascade's own correctness (enabling enrich pulls render back, disabling render cascades
+# enrich off) is covered separately in test_view_reader.py.
+#
+# For every combo we assert:
+#   1. the assembled blob builds and validates with ZERO issues,
+#   2. StateReader.read() round-trips the five toggles back exactly (reader/assembler agree),
+#   3. re-assembling the read-back state reproduces an identical stage view (idempotent),
+#   4. the IR spine (chunk.ir) and the bundle's optional slots are wired to the RIGHT producer
+#      for that combo (a spot-check of the rebinding rules, not just "no issues").
 
 import itertools
 

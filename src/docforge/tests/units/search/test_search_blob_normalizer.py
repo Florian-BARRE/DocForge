@@ -1,10 +1,10 @@
-"""SearchBlobNormalizer — the read-side auto-heal of a stored search blob (the search analog of the
-ingest BlobNormalizer). It reconciles each action node's stored config to its CURRENT registered
-model: a clean blob passes through byte-identical, registry drift (a stale config field the model no
-longer declares) is stripped so the extra='forbid' build no longer bricks, and a config broken beyond
-drift — or a kind the registry no longer knows — raises a clear SearchBlobNormalizationError. A {}
-sentinel is a no-op. No engine execution, no store.
-"""
+# ====== Code Summary ======
+# SearchBlobNormalizer — the read-side auto-heal of a stored search blob (the search analog of the
+# ingest BlobNormalizer). It reconciles each action node's stored config to its CURRENT registered
+# model: a clean blob passes through byte-identical, registry drift (a stale config field the model no
+# longer declares) is stripped so the extra='forbid' build no longer bricks, and a config broken beyond
+# drift — or a kind the registry no longer knows — raises a clear SearchBlobNormalizationError. A {}
+# sentinel is a no-op. No engine execution, no store.
 
 import pytest
 

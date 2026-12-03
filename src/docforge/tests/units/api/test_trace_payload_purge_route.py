@@ -1,15 +1,21 @@
-"""Trace-payload purge routes: reclaim the stored full execution-trace payloads of a whole collection
-or a single document. The scope target must exist (404 for an unknown collection/document), the purge
-itself is idempotent (a scope that stored nothing returns zeros, never a 404) and best-effort (the
-façade never raises). No live stack — the façade is mocked.
-"""
+# ====== Code Summary ======
+# Trace-payload purge routes: reclaim the stored full execution-trace payloads of a whole collection
+# or a single document. The scope target must exist (404 for an unknown collection/document), the purge
+# itself is idempotent (a scope that stored nothing returns zeros, never a 404) and best-effort (the
+# façade never raises). No live stack — the façade is mocked.
 
 import uuid
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
-from fastapi import HTTPException
+from fastapi import HTTPException, routing
+
+from backend.context import CONTEXT
+from backend.libs.auth.permissions import Capability
+from backend.libs.auth.principal import AuthPrincipal
+from backend.routers.collections.maintenance_routes import purge_collection_trace_payloads
+from backend.routers.documents.maintenance_routes import purge_document_trace_payloads
 
 COLLECTION_ID = uuid.uuid4()
 DOCUMENT_ID = uuid.uuid4()
@@ -21,7 +27,6 @@ COLL_B = "22222222-2222-2222-2222-222222222222"
 
 def _scoped(collection_id: str):
     """An AuthPrincipal scoped to exactly one collection (read+write, not full access)."""
-    from backend.libs.auth.principal import AuthPrincipal  # noqa: PLC0415
 
     key = SimpleNamespace(
         permissions={"capabilities": ["read", "write"], "collections": [collection_id]},
@@ -124,10 +129,6 @@ def test_document_purge_unknown_document_is_404(client, monkeypatch) -> None:
 
 async def test_collection_purge_cross_tenant_is_403(fastapi_app, monkeypatch) -> None:
     """A key scoped to collection B calling A's purge is 403 — and never reaches the reclaim."""
-    from backend.context import CONTEXT  # noqa: PLC0415
-    from backend.routers.collections.maintenance_routes import (
-        purge_collection_trace_payloads,  # noqa: PLC0415
-    )
 
     monkeypatch.setattr(
         CONTEXT.database.collections,
@@ -148,8 +149,6 @@ async def test_collection_purge_cross_tenant_is_403(fastapi_app, monkeypatch) ->
 
 async def test_document_purge_cross_tenant_is_403(fastapi_app, monkeypatch) -> None:
     """A key scoped to B calling the purge of a document that lives in A is 403 — no reclaim runs."""
-    from backend.context import CONTEXT  # noqa: PLC0415
-    from backend.routers.documents.router import purge_document_trace_payloads  # noqa: PLC0415
 
     monkeypatch.setattr(
         CONTEXT.database.documents,
@@ -175,7 +174,6 @@ async def test_document_purge_cross_tenant_is_403(fastapi_app, monkeypatch) -> N
 
 def _authorize_capabilities(dependant) -> list:
     """Collect the ``capability`` captured by every ``require(...)._authorize`` in a dependant tree."""
-    from backend.libs.auth.permissions import Capability  # noqa: PLC0415
 
     found: list[Capability] = []
     for sub in dependant.dependencies:
@@ -191,9 +189,6 @@ def _authorize_capabilities(dependant) -> list:
 
 def test_purge_routes_require_write_capability(fastapi_app) -> None:
     """Both purge routes are gated by ``require(Capability.WRITE)`` (the guard is actually wired)."""
-    from fastapi import routing  # noqa: PLC0415
-
-    from backend.libs.auth.permissions import Capability  # noqa: PLC0415
 
     targets = {
         "/api/v1/collections/{collection_id}/trace-payloads/purge",

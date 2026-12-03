@@ -1,10 +1,10 @@
-"""Figure taxonomy single-source guard: FigureKind ⇄ FIGURE_ROUTING ⇄ enrich branches never drift.
-
-FigureKind is the single source of the figure taxonomy. FIGURE_ROUTING hangs the routing off each
-member; FIGURE_BRANCHES, DECORATIVE_KINDS and the classifier prompt all derive from it. These tests
-lock the coupling so that adding a FigureKind without wiring its branch fails HERE (and at build),
-never in production as a document that stalls on the classifier.
-"""
+# ====== Code Summary ======
+# Figure taxonomy single-source guard: FigureKind ⇄ FIGURE_ROUTING ⇄ enrich branches never drift.
+#
+# FigureKind is the single source of the figure taxonomy. FIGURE_ROUTING hangs the routing off each
+# member; FIGURE_BRANCHES, DECORATIVE_KINDS and the classifier prompt all derive from it. These tests
+# lock the coupling so that adding a FigureKind without wiring its branch fails HERE (and at build),
+# never in production as a document that stalls on the classifier.
 
 import pytest
 
@@ -93,7 +93,7 @@ def test_every_chain_tail_fails_soft_to_the_classified_terminal(
         ), f"chain tail '{tail}' has no fail-soft edge to the classified fail-soft terminal"
 
     # The classified fail-soft terminal reads the classifier's stamped figure (kind preserved), NOT
-    # the raw ForEach item — that is the whole point of PIPELINE.md's "VLM KO → kind conservé".
+    # the raw ForEach item — that is the whole point of PIPELINE.md's "VLM failure → kind kept".
     failsoft_binding = body.bindings[EnrichBodyBuilder.FAILSOFT_ID]["figure"]
     assert failsoft_binding.node_id == EnrichBodyBuilder.CLASSIFY_ID
 

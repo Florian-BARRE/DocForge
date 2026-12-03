@@ -1,22 +1,29 @@
-"""Documents router: an UN-MIGRATABLE stored pipeline blob fails fast + clear at upload time.
+# ====== Code Summary ======
+# Documents router: an UN-MIGRATABLE stored pipeline blob fails fast + clear at upload time.
+#
+# A stored blob is auto-healed to the current engine (BlobNormalizer round-trip) — a merely
+# stale-but-readable blob is normalized, never rejected. But a blob that references something the
+# current engine no longer knows — here a metagen node with the removed ``kind="chunk"`` (the real
+# DemoCollection incident) — cannot be migrated: it is rejected with a 422 BEFORE any spend (no
+# dedup lookup, no bytes stored, no document/job admitted, no job enqueued), carrying a clear,
+# actionable message (the cause + the one recovery: re-save from the default). This guards DocForge
+# invariant of structural fail-fast before spend (docs/architecture.md §3) and eliminates the cryptic
+# foreach_invalid_body.
+#
+# CONTEXT is patched with recording fakes so the endpoint runs without a store — the point is
+# exactly that the downstream (store/admit/enqueue) is never reached.
 
-A stored blob is auto-healed to the current engine (BlobNormalizer round-trip) — a merely
-stale-but-readable blob is normalized, never rejected. But a blob that references something the
-current engine no longer knows — here a metagen node with the removed ``kind="chunk"`` (the real
-DemoCollection incident) — cannot be migrated: it is rejected with a 422 BEFORE any spend (no
-dedup lookup, no bytes stored, no document/job admitted, no job enqueued), carrying a clear,
-actionable message (the cause + the one recovery: re-save from the default). This guards DocForge
-invariant of structural fail-fast before spend (docs/architecture.md §3) and eliminates the cryptic
-foreach_invalid_body.
-
-CONTEXT is patched with recording fakes so the endpoint runs without a store — the point is
-exactly that the downstream (store/admit/enqueue) is never reached. ``from backend...`` imports
-are deferred to inside the test, after the ``fastapi_app`` fixture has registered app/ on sys.path.
-"""
-
+import io
 import uuid
+import zipfile
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
+
+import pytest
+
+from backend.context import CONTEXT
+from shared_libs.pipelines.ingest import IngestPipeline
+from shared_libs.services.db.facades import AdmissionResult
 
 # A metagen node with kind "chunk" — a kind the P5 restructure removed from the registry, so the
 # builder raises BuildError("... No node registered for family 'metagen', kind 'chunk' ...").
@@ -30,8 +37,6 @@ STALE_PIPELINE_BLOB = {
 
 def _install_recording_context(monkeypatch, fastapi_app) -> SimpleNamespace:
     """Patch CONTEXT with a collection returning the stale blob + recording spend fakes."""
-    # 1. Deferred import — app/ is on sys.path only after fastapi_app booted.
-    from backend.context import CONTEXT  # noqa: PLC0415
 
     # 2. The collection exists and carries the stale blob (step 1 of the handler succeeds).
     collection = SimpleNamespace(pipeline=STALE_PIPELINE_BLOB)
@@ -88,8 +93,6 @@ def test_upload_with_out_of_enum_metadata_value_is_422_at_the_boundary(
 ) -> None:
     """An out-of-enum declared value fails fast (422) at upload — enum membership is structural, so
     the caller does not have to poll a job to discover it. Nothing is stored/admitted/enqueued."""
-    from backend.context import CONTEXT  # noqa: PLC0415
-    from shared_libs.pipelines.ingest import IngestPipeline  # noqa: PLC0415
 
     collection = SimpleNamespace(
         pipeline=IngestPipeline.default_blob().model_dump(mode="json"),
@@ -128,9 +131,6 @@ def test_upload_with_out_of_enum_metadata_value_is_422_at_the_boundary(
 
 def _install_format_context(monkeypatch, fastapi_app, supported_formats: list[str]):
     """Patch CONTEXT with a healthy collection accepting ``supported_formats`` + spend spies."""
-    from backend.context import CONTEXT  # noqa: PLC0415
-    from shared_libs.pipelines.ingest import IngestPipeline  # noqa: PLC0415
-    from shared_libs.services.db.facades import AdmissionResult  # noqa: PLC0415
 
     collection = SimpleNamespace(
         pipeline=IngestPipeline.default_blob().model_dump(mode="json"),
@@ -170,8 +170,6 @@ def test_upload_with_unsupported_format_is_422_and_spends_nothing(
     """A format outside the collection's supported_formats is rejected FAST (422) at the upload
     endpoint — on the DETECTED format (a zip-container xlsx here), before any blob is stored or job
     enqueued — instead of failing minutes later inside the queued run's admit node."""
-    import io  # noqa: PLC0415
-    import zipfile  # noqa: PLC0415
 
     spies = _install_format_context(monkeypatch, fastapi_app, supported_formats=["pdf", "txt"])
 
@@ -226,9 +224,6 @@ def test_upload_concurrent_duplicate_admission_is_idempotent_not_500(
     for both); the loser hits the document UNIQUE constraint at admit. The façade resolves it to the
     incumbent document (AdmissionResult.created=False), so the endpoint returns the SAME idempotent
     duplicate response — 202 + duplicate=True + empty job — never a 500, and no second job is queued."""
-    from backend.context import CONTEXT  # noqa: PLC0415
-    from shared_libs.pipelines.ingest import IngestPipeline  # noqa: PLC0415
-    from shared_libs.services.db.facades import AdmissionResult  # noqa: PLC0415
 
     existing_id = uuid.uuid4()
     collection = SimpleNamespace(
@@ -269,3 +264,25 @@ def test_upload_concurrent_duplicate_admission_is_idempotent_not_500(
     assert body["document_id"] == str(existing_id)
     assert body["job_id"] == ""
     queue.enqueue_ingest.assert_not_called()  # the loser never queues a second run
+
+
+@pytest.mark.parametrize("metadata", ["null", "5", "[[1]]", '"abc"', "true"])
+def test_upload_with_non_object_metadata_is_422_and_spends_nothing(
+    client, fastapi_app, monkeypatch, metadata
+) -> None:
+    """Valid JSON that is not an object has no field names to resolve: a clear 422 at the boundary
+    (never a 500 from iterating it, nor a misleading 'unknown field' list built from a string)."""
+
+    spies = _install_format_context(monkeypatch, fastapi_app, supported_formats=["pdf"])
+
+    response = client.post(
+        "/api/v1/documents",
+        data={"collection_id": str(uuid.uuid4()), "metadata": metadata},
+        files={"file": ("doc.pdf", b"%PDF-1.4 hello", "application/pdf")},
+    )
+
+    assert response.status_code == 422, response.text
+    assert response.json()["detail"] == "metadata must be a JSON object."
+    spies.ingestion.store_blobs.assert_not_called()
+    spies.ingestion.admit.assert_not_called()
+    spies.queue.enqueue_ingest.assert_not_called()

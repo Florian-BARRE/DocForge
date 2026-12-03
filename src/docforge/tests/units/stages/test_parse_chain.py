@@ -1,13 +1,13 @@
-"""Parse as a scored fallback chain (docling → a stronger parser): a >1-step parse chain
-build/validates with 0 issues, wires ScoreBelow + OnFailure escalation with a best-first join,
-and round-trips through the reader; SetProvider(parse) stays 1-step sugar; the compiler surfaces
-the required-empty and duplicate-unique chain rules as notices.
-
-Registers a FAKE second parser kind under family ``parser`` (only ``docling`` is real), mirroring
-``tests/units/nodes/test_embed_stage.py::FakeEmbed`` — the registration is process-global, so the
-fake also shows up in NodeRegistry.kinds("parser") for the shared provider tests (harmless: a valid
-1-step parser builds cleanly).
-"""
+# ====== Code Summary ======
+# Parse as a scored fallback chain (docling → a stronger parser): a >1-step parse chain
+# build/validates with 0 issues, wires ScoreBelow + OnFailure escalation with a best-first join,
+# and round-trips through the reader; SetProvider(parse) stays 1-step sugar; the compiler surfaces
+# the required-empty and duplicate-unique chain rules as notices.
+#
+# Registers a FAKE second parser kind under family ``parser`` (only ``docling`` is real), mirroring
+# ``tests/units/nodes/test_embed_stage.py::FakeEmbed`` — the registration is process-global, so the
+# fake also shows up in NodeRegistry.kinds("parser") for the shared provider tests (harmless: a valid
+# 1-step parser builds cleanly).
 
 from shared_libs.pipelines.base import (
     FromFirst,

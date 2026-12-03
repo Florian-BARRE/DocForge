@@ -1,6 +1,7 @@
 // ====== Code Summary ======
 // Render smoke-test for the fleet card's tag chips: renders nothing for an untagged collection,
-// shows every tag up to the cap, and collapses the rest into a "+N" overflow pill.
+// shows every tag up to the cap, and collapses the rest into a "+N" overflow pill. The
+// `incomplete-import` tag of a collection an unfinished import left is always shown, first.
 
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
@@ -25,5 +26,12 @@ describe("CollectionTagChips", () => {
     expect(screen.getByText("c")).toBeInTheDocument();
     expect(screen.getByText("+2")).toBeInTheDocument();
     expect(screen.queryByText("d")).not.toBeInTheDocument();
+  });
+
+  it("always shows the incomplete-import flag first, even past the cap", () => {
+    render(<CollectionTagChips tags={["a", "b", "c", "d", "incomplete-import"]} />);
+    const flag = screen.getByText("incomplete-import");
+    expect(flag).toHaveAttribute("title", expect.stringMatching(/did not finish/));
+    expect(screen.getByText("+1")).toBeInTheDocument();
   });
 });

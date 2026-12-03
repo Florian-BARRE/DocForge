@@ -1,8 +1,10 @@
-"""sync_document_metadata — the per-document metadata re-embed arq task drives its PRE-CREATED tracked
-job row through the lifecycle so the UI can watch it complete: RUNNING at start, DONE on success,
-FAILED (and re-raised) on error. The sync facades themselves are covered elsewhere; here we assert the
-job-lifecycle contract only (serviceless — every facade is mocked)."""
+# ====== Code Summary ======
+# sync_document_metadata — the per-document metadata re-embed arq task drives its PRE-CREATED tracked
+# job row through the lifecycle so the UI can watch it complete: RUNNING at start, DONE on success,
+# FAILED (and re-raised) on error. The sync facades themselves are covered elsewhere; here we assert the
+# job-lifecycle contract only (serviceless — every facade is mocked).
 
+import asyncio
 import uuid
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
@@ -10,7 +12,7 @@ from unittest.mock import AsyncMock
 import pytest
 
 
-def _fake_context(*, meta_points=5, filter_points=5, meta_error: Exception | None = None):
+def _fake_context(*, meta_points=5, filter_points=5, meta_error: BaseException | None = None):
     """A worker CONTEXT whose jobs/meta_vectors/filters facades are AsyncMocks."""
     meta_sync = (
         AsyncMock(side_effect=meta_error)
@@ -19,10 +21,10 @@ def _fake_context(*, meta_points=5, filter_points=5, meta_error: Exception | Non
     )
     return SimpleNamespace(
         worker_id="worker-1",
-        logger=SimpleNamespace(info=lambda *a, **k: None),
+        logger=SimpleNamespace(info=lambda *a, **k: None, warning=lambda *a, **k: None),
         database=SimpleNamespace(
             jobs=SimpleNamespace(
-                mark_running=AsyncMock(),
+                mark_running=AsyncMock(return_value=True),
                 mark_done=AsyncMock(),
                 mark_failed=AsyncMock(),
             ),
@@ -61,6 +63,25 @@ async def test_failure_fails_the_tracked_job_and_reraises(jobs_metadata_sync, mo
     # Marked FAILED with the error type, never DONE; the raise lets arq account the attempt.
     context.database.jobs.mark_failed.assert_awaited_once()
     assert context.database.jobs.mark_failed.await_args.kwargs["error_type"] == "RuntimeError"
+    context.database.jobs.mark_done.assert_not_awaited()
+
+
+async def test_hard_cancel_fails_the_tracked_job_and_propagates(
+    jobs_metadata_sync, monkeypatch
+) -> None:
+    # A hard cancel (arq job_timeout, worker SIGTERM) is a BaseException: without its own branch the
+    # row stayed RUNNING and kept the document's active-job lock.
+    context = _fake_context(meta_error=asyncio.CancelledError())
+    monkeypatch.setattr(jobs_metadata_sync, "CONTEXT", context)
+    job_id = str(uuid.uuid4())
+
+    with pytest.raises(asyncio.CancelledError):
+        await jobs_metadata_sync.sync_document_metadata({}, str(uuid.uuid4()), job_id)
+
+    context.database.jobs.mark_failed.assert_awaited_once()
+    failed = context.database.jobs.mark_failed.await_args
+    assert failed.args == (uuid.UUID(job_id),)
+    assert failed.kwargs["error_type"] == "CancelledError"
     context.database.jobs.mark_done.assert_not_awaited()
 
 
@@ -121,6 +142,24 @@ async def test_claim_failure_propagates_without_marking_failed(
 
     context.database.jobs.mark_failed.assert_not_awaited()
     context.database.meta_vectors.sync_document_meta_vectors.assert_not_awaited()
+
+
+async def test_refused_claim_skips_the_sync(jobs_metadata_sync, monkeypatch) -> None:
+    """A row no longer pending (cancelled or abandoned before the claim) is refused: nothing runs and
+    no terminal write lands on it."""
+    context = _fake_context()
+    context.database.jobs.mark_running = AsyncMock(return_value=False)
+    monkeypatch.setattr(jobs_metadata_sync, "CONTEXT", context)
+
+    result = await jobs_metadata_sync.sync_document_metadata(
+        {}, str(uuid.uuid4()), str(uuid.uuid4())
+    )
+
+    assert result == {"meta_points": 0, "filter_points": 0}
+    context.database.meta_vectors.sync_document_meta_vectors.assert_not_awaited()
+    context.database.filters.sync_document_filter_payloads.assert_not_awaited()
+    context.database.jobs.mark_done.assert_not_awaited()
+    context.database.jobs.mark_failed.assert_not_awaited()
 
 
 async def test_invalid_job_id_raises_before_any_lifecycle_call(

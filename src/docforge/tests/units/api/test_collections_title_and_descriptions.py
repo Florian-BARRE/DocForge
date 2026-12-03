@@ -1,15 +1,15 @@
-"""Agent-UX schema settings on the collections surface (wave A).
-
-Pins:
-  1. field ``description`` — accepted on FieldSpecModel (bounded), NUL-stripped/blank→None on write,
-     read back on the contract, applied by the schema diff, and NEVER a reindex trigger (the index
-     signature ignores it);
-  2. ``title_field`` — validated against the post-write schema's DOCUMENT-scope fields (422 naming the
-     valid choices), explicit null clears, omitted leaves it alone, and a schema diff that orphans it
-     clears it in the same transaction;
-  3. the constant secret mask — no key character leaks, and BOTH the new constant and the legacy
-     ``__redacted__<last4>`` form round-trip to the stored key.
-"""
+# ====== Code Summary ======
+# Agent-UX schema settings on the collections surface (wave A).
+#
+# Pins:
+#   1. field ``description`` — accepted on FieldSpecModel (bounded), NUL-stripped/blank→None on write,
+#      read back on the contract, applied by the schema diff, and NEVER a reindex trigger (the index
+#      signature ignores it);
+#   2. ``title_field`` — validated against the post-write schema's DOCUMENT-scope fields (422 naming the
+#      valid choices), explicit null clears, omitted leaves it alone, and a schema diff that orphans it
+#      clears it in the same transaction;
+#   3. the constant secret mask — no key character leaks, and BOTH the new constant and the legacy
+#      ``__redacted__<last4>`` form round-trip to the stored key.
 
 import uuid
 from contextlib import asynccontextmanager
@@ -19,14 +19,12 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from pydantic import ValidationError
 
-from shared_libs.pipelines.blob_secrets import (
-    MASK,
-    MASK_PREFIX,
-    redact_blob_secrets,
-    restore_blob_secrets,
-)
+from backend.context import CONTEXT
+from backend.routers.collections.helpers import CollectionHelpers
+from backend.routers.collections.models import FieldSpecModel
+from shared_libs.pipelines.secrets import MASK, MASK_PREFIX, BlobSecrets
 from shared_libs.public_models import FieldOrigin, FieldScope, FieldType
-from shared_libs.services.db.facades import CollectionUpdateResult
+from shared_libs.services.db.facades import CollectionUpdateResult, CollectionUpdateSpec
 from shared_libs.services.db.facades import collections_facade as cf_module
 from shared_libs.services.db.facades.collection_schema_diff import CollectionSchemaDiff
 from shared_libs.services.db.facades.collections_facade import CollectionsFacade
@@ -71,8 +69,6 @@ def _fake_collection(**overrides) -> SimpleNamespace:
 
 
 def _mock_db(monkeypatch, **methods) -> SimpleNamespace:
-    from backend.context import CONTEXT  # noqa: PLC0415
-
     facade = SimpleNamespace(**methods)
     schema_changes = SimpleNamespace(
         count_field_values=AsyncMock(return_value={}), purge_departed_fields=AsyncMock()
@@ -98,17 +94,12 @@ def _mock_db(monkeypatch, **methods) -> SimpleNamespace:
 
 
 def test_field_spec_description_is_bounded(fastapi_app) -> None:
-    from backend.routers.collections.models import FieldSpecModel  # noqa: PLC0415
-
     FieldSpecModel(field_name="a", field_type="string", description="x" * 1000)
     with pytest.raises(ValidationError):
         FieldSpecModel(field_name="a", field_type="string", description="x" * 1001)
 
 
 def test_description_write_is_nul_stripped_and_blank_is_none(fastapi_app) -> None:
-    from backend.routers.collections.helpers import CollectionHelpers  # noqa: PLC0415
-    from backend.routers.collections.models import FieldSpecModel  # noqa: PLC0415
-
     rows = CollectionHelpers.to_field_rows(
         [
             FieldSpecModel(field_name="a", field_type="string", description=" Au\x00thor "),
@@ -213,7 +204,6 @@ def test_patch_title_field_validates_against_the_new_fields(client, monkeypatch)
         apply_update=apply_update,
         reconcile_store=AsyncMock(return_value=set()),
     )
-    from backend.context import CONTEXT  # noqa: PLC0415
 
     monkeypatch.setattr(
         CONTEXT, "queue", SimpleNamespace(enqueue_backfill=AsyncMock()), raising=False
@@ -276,8 +266,6 @@ async def test_orphaned_title_field_is_cleared(monkeypatch, schema, expected_cle
 
 
 async def test_schema_patch_runs_the_orphan_clear(monkeypatch) -> None:
-    from shared_libs.services.db.facades import CollectionUpdateSpec  # noqa: PLC0415
-
     monkeypatch.setattr(cf_module.DatabaseHelpers, "validate_vector_slugs", lambda _f: None)
     monkeypatch.setattr(cf_module.CollectionApi, "get_schema", AsyncMock(return_value=[]))
     monkeypatch.setattr(cf_module.CollectionApi, "touch", AsyncMock())
@@ -292,7 +280,6 @@ async def test_schema_patch_runs_the_orphan_clear(monkeypatch) -> None:
 async def test_title_field_write_runs_the_orphan_clear_in_the_same_transaction(monkeypatch) -> None:
     """The router validates title_field OUTSIDE the write transaction; a concurrent schema PATCH can
     drop the field in between — the title write itself must re-check it inside the transaction."""
-    from shared_libs.services.db.facades import CollectionUpdateSpec  # noqa: PLC0415
 
     collection = SimpleNamespace(title_field=None)
 
@@ -322,7 +309,7 @@ def _blob(api_key: str) -> dict:
 
 
 def test_mask_is_a_constant_with_no_key_character() -> None:
-    masked = redact_blob_secrets(_blob(SECRET))["nodes"][0]["config"]["api_key"]
+    masked = BlobSecrets.redact(_blob(SECRET))["nodes"][0]["config"]["api_key"]
     assert masked == MASK == MASK_PREFIX
     assert SECRET[-4:] not in masked
 
@@ -331,7 +318,7 @@ def test_mask_is_a_constant_with_no_key_character() -> None:
     "echoed", [MASK, f"{MASK_PREFIX}{SECRET[-4:]}"], ids=["constant", "legacy"]
 )
 def test_both_mask_forms_round_trip_to_the_stored_key(echoed: str) -> None:
-    healed = restore_blob_secrets(_blob(echoed), _blob(SECRET))
+    healed = BlobSecrets.restore(_blob(echoed), _blob(SECRET))
     assert healed["nodes"][0]["config"]["api_key"] == SECRET
 
 

@@ -1,9 +1,9 @@
-"""The cross-encoder rerank node: given a fake read port + a mocked /rerank HTTP call, it re-scores
-the fused candidate pool by the returned index, stamps the cross-encoder provenance, and emits a
-plain CandidateSet the hydrate node consumes unchanged. Also proves the fusion+rerank blob builds +
-validates and that the rerank node re-orders a pool the fusion score ranked differently — all with
-NO Qdrant, NO Postgres, NO network.
-"""
+# ====== Code Summary ======
+# The cross-encoder rerank node: given a fake read port + a mocked /rerank HTTP call, it re-scores
+# the fused candidate pool by the returned index, stamps the cross-encoder provenance, and emits a
+# plain CandidateSet the hydrate node consumes unchanged. Also proves the fusion+rerank blob builds +
+# validates and that the rerank node re-orders a pool the fusion score ranked differently — all with
+# NO Qdrant, NO Postgres, NO network.
 
 import asyncio
 

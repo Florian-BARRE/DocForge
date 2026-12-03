@@ -1,6 +1,6 @@
 # ====== Code Summary ======
-# Root pytest bootstrap — registers the ``shared_libs`` package alias and the worker's
-# backend/libs import root ONCE for the whole test session, mirroring the sys.path wiring each
+# Root pytest bootstrap — registers the ``shared_libs`` package alias, the worker's backend/libs
+# import root and the app root ONCE for the whole test session, mirroring the sys.path wiring each
 # app's own config package performs at import time (see app/config/helpers.py and
 # worker/config/helpers.py: RuntimePathHelpers.register_package_alias / add_to_python_path).
 #
@@ -10,10 +10,14 @@
 # independent module OBJECTS both claiming the name "shared_libs" would not be — so the alias
 # must be installed before anything imports it, and only once.
 #
-# Only ``shared_libs`` + the worker's backend/libs are added at collection time. The app's own
-# root (needed for ``from entrypoint import app``) is added lazily by the ``fastapi_app`` fixture
-# in tests/units/api/conftest.py — importing it eagerly here would pull FastAPI/CORS/DB-client
-# construction into every test run, including pure pipeline unit tests that never need it.
+# All three are registered at collection time, so a test module imports what it tests at module
+# level (``from backend...``, ``from config...``) instead of deferring the import into each test.
+# Only the app root's PATH is added: nothing of the app is imported here (the ``fastapi_app``
+# fixture of tests/units/api/conftest.py boots it), so a pure pipeline run never constructs
+# FastAPI/CORS/DB clients. The worker ROOT is never added (only worker/backend/libs, whose modules
+# import ``shared_libs`` alone): app/ is the one tree that owns the top-level ``backend`` and
+# ``config`` names in the test session, and the worker suites import ``jobs`` under a throwaway
+# ``backend.context`` (tests/units/worker/conftest.py).
 
 # ====== Standard Library Imports ======
 import pathlib
@@ -52,5 +56,17 @@ def _add_worker_libs_to_path() -> None:
         sys.path.insert(0, path_str)
 
 
+def _add_app_root_to_path() -> None:
+    """Expose app/'s packages (``backend``, ``config``, ``entrypoint``) as top-level imports.
+
+    Inserted ahead of worker/backend/libs, as the ``fastapi_app`` fixture did before: the two roots
+    share no top-level name, so the order only matters for the app's own ``backend``/``config``.
+    """
+    path_str = str(APP_DIR)
+    if path_str not in sys.path:
+        sys.path.insert(0, path_str)
+
+
 _register_shared_libs_alias()
 _add_worker_libs_to_path()
+_add_app_root_to_path()

@@ -1,8 +1,9 @@
-"""QdrantIndexApi write batching: every whole-document write path splits into byte-bounded batches so
-no single request crosses Qdrant's ~32 MB body limit. upsert already did; update_vectors (the post-hoc
-meta-vector sync) previously sent ALL points in one request and 400'd on a large document, silently
-breaking the sync; set_payload chunks its per-point operations by count. A fake client records the
-batches — no Qdrant."""
+# ====== Code Summary ======
+# QdrantIndexApi write batching: every whole-document write path splits into byte-bounded batches so
+# no single request crosses Qdrant's ~32 MB body limit. upsert already did; update_vectors (the post-hoc
+# meta-vector sync) previously sent ALL points in one request and 400'd on a large document, silently
+# breaking the sync; set_payload chunks its per-point operations by count. A fake client records the
+# batches — no Qdrant.
 
 import uuid
 from types import SimpleNamespace

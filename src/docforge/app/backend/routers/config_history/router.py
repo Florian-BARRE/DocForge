@@ -13,7 +13,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 # ====== Internal Project Imports ======
-from shared_libs.pipelines.blob_secrets import SecretReentryRequired
+from shared_libs.pipelines.secrets import SecretReentryRequired
 
 # ====== Local Project Imports ======
 from ...libs.auth import AuthPrincipal, AuthzGuard, Capability, require

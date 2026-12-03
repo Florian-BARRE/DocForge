@@ -1,11 +1,11 @@
-"""BaseVlmNode bounded retry — transient-only, cost-sober, BELOW the graph's escalation.
-
-A VLM call is PAID, so the retry is narrow: a timeout/connection/429/5xx is transient and repeated
-up to ``max_retries`` times; a 4xx (auth/bad request) or any non-transient error re-raises at once
-(no wasted calls); after the retries are exhausted the error re-raises so the existing
-ScoreBelow/OnFailure chaining to the next provider still takes over. ``_describe`` is mocked;
-``asyncio.sleep`` is stubbed so the backoff costs no wall-clock time.
-"""
+# ====== Code Summary ======
+# BaseVlmNode bounded retry — transient-only, cost-sober, BELOW the graph's escalation.
+#
+# A VLM call is PAID, so the retry is narrow: a timeout/connection/429/5xx is transient and repeated
+# up to ``max_retries`` times; a 4xx (auth/bad request) or any non-transient error re-raises at once
+# (no wasted calls); after the retries are exhausted the error re-raises so the existing
+# ScoreBelow/OnFailure chaining to the next provider still takes over. ``_describe`` is mocked;
+# ``asyncio.sleep`` is stubbed so the backoff costs no wall-clock time.
 
 from unittest.mock import AsyncMock
 
@@ -15,6 +15,7 @@ import pytest
 from shared_libs.pipelines.nodes.openai_compat import UsageAccumulator
 from shared_libs.pipelines.nodes.vlm.base import BaseVlmConfig, BaseVlmNode
 from shared_libs.pipelines.nodes.vlm.base import node as node_module
+from shared_libs.pipelines.nodes.vlm.base.io import VlmConsumes
 from shared_libs.public_models import FigureItem
 
 
@@ -41,8 +42,6 @@ def _node(max_retries: int) -> _FakeVlm:
 
 
 def _data() -> object:
-    from shared_libs.pipelines.nodes.vlm.base.io import VlmConsumes  # noqa: PLC0415
-
     return VlmConsumes(figure=FigureItem(block_id="b", image=b"img", read_text=""))
 
 

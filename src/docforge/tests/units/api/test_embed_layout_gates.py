@@ -1,8 +1,8 @@
-"""The config-derived vector layout (embed dense/sparse slots) and the gates it drives: the layout read
-off the embed config, the store schema (content axes + the all-or-none sparse IDF modifier), the
-missing/mismatched vector rule (``needs_reindex``), and the sparse-only search gates (semantic target
-→ 422, dense_only search blob → 422, a sparse vector declared for another encoder → rebuild hint).
-``from backend...`` deferred until fastapi_app registered app/."""
+# ====== Code Summary ======
+# The config-derived vector layout (embed dense/sparse slots) and the gates it drives: the layout read
+# off the embed config, the store schema (content axes + the all-or-none sparse IDF modifier), the
+# missing/mismatched vector rule (``needs_reindex``), and the sparse-only search gates (semantic target
+# → 422, dense_only search blob → 422, a sparse vector declared for another encoder → rebuild hint).
 
 import uuid
 from types import SimpleNamespace
@@ -12,9 +12,14 @@ import pytest
 from fastapi import HTTPException
 from qdrant_client import models
 
+from backend.libs.search import SearchTargetValidator
+from backend.routers.collections.helpers import CollectionHelpers
+from backend.routers.search.models import SearchTargetModel
 from shared_libs.pipelines.nodes.embed.blob import EmbedBlobResolver
+from shared_libs.pipelines.search import SearchPipeline
 from shared_libs.public_models import VectorLayout
 from shared_libs.services.db.facades import IndexStateFacade
+from shared_libs.services.db.facades import index_state_facade as module
 from shared_libs.services.db.qdrant import DeclaredVectors, QdrantCollectionApi
 
 _SPARSE_ONLY = VectorLayout(dense=False, sparse=True, sparse_idf=True)
@@ -85,8 +90,6 @@ def test_missing_skips_fields_of_an_axis_the_embedder_lacks() -> None:
 
 
 async def test_index_state_missing_reads_the_layout_from_the_stored_config(monkeypatch) -> None:
-    from shared_libs.services.db.facades import index_state_facade as module  # noqa: PLC0415
-
     qdrant = MagicMock()
     qdrant.raw.collection_exists = AsyncMock(return_value=True)
     params = SimpleNamespace(
@@ -130,14 +133,10 @@ async def test_ensure_creates_a_sparse_only_idf_store() -> None:
 # Sparse-only search gates
 # --------------------------------------------------------------------------- #
 def _target(**kwargs):
-    from backend.routers.search.models import SearchTargetModel  # noqa: PLC0415
-
     return SearchTargetModel(**kwargs)
 
 
 def test_semantic_target_on_a_sparse_only_collection_is_an_error(fastapi_app) -> None:
-    from backend.libs.search import SearchTargetValidator  # noqa: PLC0415
-
     errors = SearchTargetValidator.validate_search_targets(
         [_target(field="content", semantic=True)], [], None, _SPARSE_ONLY
     )
@@ -149,8 +148,6 @@ def test_semantic_target_on_a_sparse_only_collection_is_an_error(fastapi_app) ->
 
 
 def test_lexical_target_on_a_dense_only_collection_is_an_error(fastapi_app) -> None:
-    from backend.libs.search import SearchTargetValidator  # noqa: PLC0415
-
     errors = SearchTargetValidator.validate_search_targets(
         [_target(field="content", lexical=True)], [], None, VectorLayout(sparse=False)
     )
@@ -158,8 +155,6 @@ def test_lexical_target_on_a_dense_only_collection_is_an_error(fastapi_app) -> N
 
 
 def test_a_mismatched_content_sparse_vector_carries_the_rebuild_hint(fastapi_app) -> None:
-    from backend.libs.search import SearchTargetValidator  # noqa: PLC0415
-
     declared = DeclaredVectors(sparse=frozenset({"content_bm25"}))  # declared without IDF
     errors = SearchTargetValidator.validate_search_targets(
         [_target(field="content", lexical=True)], [], declared, _SPARSE_ONLY
@@ -169,16 +164,11 @@ def test_a_mismatched_content_sparse_vector_carries_the_rebuild_hint(fastapi_app
 
 
 def test_a_lexical_content_target_needs_the_store_check(fastapi_app) -> None:
-    from backend.libs.search import SearchTargetValidator  # noqa: PLC0415
-
     assert SearchTargetValidator.needs_store_check([_target(field="content", lexical=True)])
     assert not SearchTargetValidator.needs_store_check([_target(field="content", semantic=True)])
 
 
 def test_dense_only_search_blob_on_a_sparse_only_collection_is_422(fastapi_app) -> None:
-    from backend.routers.collections.helpers import CollectionHelpers  # noqa: PLC0415
-    from shared_libs.pipelines.search import SearchPipeline  # noqa: PLC0415
-
     dense_only = SearchPipeline.dense_only_blob().model_dump(mode="json")
     sparse_only = _pipeline({"dense": None, "sparse": {"kind": "bm25_local"}})
 
@@ -191,8 +181,6 @@ def test_dense_only_search_blob_on_a_sparse_only_collection_is_422(fastapi_app) 
 
 
 def test_detail_needs_reindex_is_stored_or_missing(fastapi_app) -> None:
-    from backend.routers.collections.helpers import CollectionHelpers  # noqa: PLC0415
-
     collection = SimpleNamespace(
         id=uuid.uuid4(),
         name="c",

@@ -117,13 +117,14 @@ What the core provides (see `src/model_server_core/README.md` for the full table
 | Brick | Role |
 |---|---|
 | `ServerConfig` | env-driven configuration base (`DEV_MODE`, logging, host/port, `MAX_BODY_BYTES`, lock timeout, gzip, `DEVICE`, `NUM_THREADS`); subclassed per server as `<Name>ServerConfig`, keeping each server's historical env var names. |
-| `ModelServer` | abstract facade: builds the FastAPI app, drives the lifespan (model load at startup, unload at shutdown), mounts the error handler, gzip, `GET /health` and the server's routes. |
+| `ModelServer` | abstract facade: builds the FastAPI app, drives the lifespan (config validated at once, then the model built **in the background** so the port opens first; unload at shutdown), mounts the loading gate, the error handler, gzip, `GET /health` and the server's routes. |
 | `ServerEntrypoint` | thin glue for `entrypoint.py`: logging bootstrap, the ASGI `app`, `run()`. |
-| `ModelService` | the per-server model contract: `ready`, `load()`, `unload()`. |
+| `ModelService` | the per-server model contract: `ready`, `components()` (its parts, in build order, for `GET /health`), `load()`, `unload()`. |
+| `ModelLoader`, `LoadingGate`, `ProcessExit` | the background model build (a daemon thread, then the server's async `after_load`) and its phase; the middleware that answers 503 + `Retry-After` on the work routes while it runs; after a failed build, the cause logged and the process exited with code 1, so the container's restart policy retries it. |
 | `ServerErrorHandler` | every unexpected exception becomes a typed 500 `{"detail": {"error": "Internal server error. The details were logged.", "correlation_id": "…"}}` plus an `X-Correlation-ID` header; the full exception is logged with the **same** `correlation_id`, and `str(exc)` never reaches the client. |
 | `RequestBodyGuard`, `InputValidator` | body-size cap (413) and pre-model input checks (empty or undecodable body: 422). |
 | `DeviceProbe`, `CpuFeatureProbe` | `cuda`/`cpu` from an injected chain of CUDA detectors, and an AVX-style CPU-flag probe; both torch-free. |
-| `HealthRoute`, `HealthResponse`, `HealthStatus`, `HealthSource` | the shared `GET /health` (503 while unhealthy): the route, its response model and status enum, and the port (`HealthSource`, implemented structurally by `ModelServer`) the route reads from. |
+| `HealthRoute`, `HealthResponse`, `HealthStatus`, `HealthSource` | the shared `GET /health` (503 while loading or unhealthy), answered from the moment the port opens: the route, its response model (with `load`, the build's phase and duration, and `components`, each part `pending`, `loading`, `ready`, `failed` or `lazy`) and status enum, and the port (`HealthSource`, implemented structurally by `ModelServer`) the route reads from. |
 
 The device chain is the one per-family difference: `mineru_server` and `dots_ocr_server` ask the NVIDIA
 driver nodes first (`NvidiaDriverDetector`) and then torch; `bge_server` and `paddle_server` ship dual
@@ -150,8 +151,8 @@ A fifth model host is a subclass of `ServerConfig` and `ModelServer`, a `ModelSe
 
 Build and run notes: `bge_server` and `paddle_server` must be synced with `--extra cpu` and run with
 `uv run --no-sync`, otherwise uv re-resolves torch/paddle to the multi-GB CUDA build. The core's own
-checks run from `src/model_server_core` (`uv run --frozen pytest`, `mypy --strict model_server_core`,
-`ruff check .`).
+checks run from `src/model_server_core` (`uv run --frozen pytest`, `mypy .`, `ruff check .`), in the
+gate's `sidecar-servers` job.
 
 ---
 
@@ -209,13 +210,34 @@ build rather than being silently ignored. A broken blob comes back as **data** (
 
 Validation is honestly scoped: it checks topology and config shape, **not connectivity**. A wrong or
 unreachable `base_url`/`api_key` builds cleanly and fails at **run** (surfaced by `job.error` naming
-the offending node). A per-provider `preflight()` (`WORKER_PREFLIGHT_ENABLED`, **on by default** —
-safe because the stock pipeline ships its provider-hosted stages OFF) checks reachability before the
-first spend.
+the offending node). A per-provider `preflight()` (`WORKER_PREFLIGHT_ENABLED`, **on by default**)
+checks reachability before the first spend. The stock pipeline ships its external-provider stages
+(figure enrich, metagen) OFF, but keeps gotenberg and bge_server ON with fixed compose-internal default
+addresses (`http://gotenberg:3000`, `http://bge_server:80`): on a deployment where those services
+answer elsewhere, preflight fails a collection created from the default preset until its endpoints
+are edited.
 
 Every network node inherits a **shared timeout/retry surface** (`TimeoutConfig`: `timeout_seconds`,
 `preflight_timeout_seconds` — plus `TimeoutRetryConfig`: `max_retries`, `retry_backoff_seconds` for
-retrying nodes), tuned **per collection in the blob**. The whole ingest job is additionally bounded by
+retrying nodes), tuned **per collection in the blob**. A node that calls a model server and waits for
+it (the sidecar parsers, `ocr.paddle`, the bge_server embed slot) adds `cold_start_wait_seconds` (300 s
+by default, 0 disables it, at most 3600): a call refused (an older image keeps its port closed while it
+loads) or answered the loading gate's 503 (`Retry-After` and the "loading" error text; a busy server's
+503 "server overloaded" is not a start) polls `/health`, honouring `Retry-After` within [1 s, 30 s],
+until a 200 or that bound, then is made once more; a failed build (`unhealthy`, a 503 without
+`Retry-After`) or rejected credentials fail at once (`ModelServerStartup`,
+`shared_libs.pipelines.nodes.model_server`). A document (a PDF, an OCR crop) goes to a model server
+through `ModelServerCall`: it is resent only when it never reached the server's work (connection
+refused or timed out, the loading gate's 503); a read timeout, a connection cut mid-request (a server
+killed while it computes), a 5xx or a busy 503 fail the node at once, so the server computes a
+document at most once per node run and the graph's escalation takes over. A node
+waits at most once per run: its calls (OCR crops, embed batches) share that one wait, and once it
+gave up they fail at once. The worker's preflight waits the same way for a server answering `/health`
+"loading", never for a refused connection (a wrong URL keeps failing fast); the on-demand collection
+health answers at once, and the search query path never waits. The whole ingest run has **one
+deadline**: the preflight waits only within what is left of the job's timeout, and the engine gets what
+build and preflight left (none left: the job fails before the first stage), so the engine's own timeout
+still fires before the reaper's watchdog and arq's ceiling. The whole ingest job is additionally bounded by
 a per-collection `job_timeout_seconds` (nullable; NULL falls back to the worker's
 `WORKER_JOB_TIMEOUT_SECONDS`). The collection identity + limits (including `job_timeout_seconds`) are
 exposed as a JSON Schema by `GET /api/v1/collections/contract-schema` — the same mechanism as a node's
@@ -281,7 +303,9 @@ Dependencies point one way, and a test guards each edge (§6):
   `shared/libs/services/db/facades/`; the cross-store rules (write PG first, delete Qdrant first,
   reference-filtered blob purge) live once, inside them. The worker's job handlers
   (`worker/backend/libs/jobs/`) and the pipeline runner persist through these façades (for example
-  `JobsFacade`); the arq entry modules read the worker context once and inject it.
+  `JobsFacade`); the arq entry modules read the worker context once and inject it. Their settings
+  (`JobsSettings`, one dataclass per job family) are built once by the worker lifespan from the
+  runtime configuration: no job reads it itself.
 - **Frontend** — imports flow `features` → `shell` → `components` → `hooks` / `utils` / `api`; `components/`
   and `shell/` never import a feature. Navigation goes through the typed route table (`routes.tsx`) and
   `useNavigate()` (`shell/navigation.tsx`); the `onNavigate` prop survives only at that table's boundary.
@@ -340,7 +364,8 @@ The gate covers **every package**:
   - `test_layer_ratchet.py` (same folder) and `characterization/pipelines/test_import_graph.py` — the
     layer edges above;
   - `test_config_reads_ratchet.py` + `config_reads_allowlist.json` — `RUNTIME_CONFIG` is read only at
-    entry points and composition roots, plus the per-file ceilings still recorded;
+    entry points and composition roots, plus the per-file ceilings still recorded (the routers read
+    `CONTEXT.route_settings`; what is left are OpenAPI contract values read when a route is declared);
   - `test_file_size_ratchet.py` + `file_size_allowlist.json` — 400 lines per Python or frontend source
     file, with per-file ceilings for the files still above it;
   - `test_ir_canonical_ratchet.py` — the IR is the only source of truth: its classes are defined once,

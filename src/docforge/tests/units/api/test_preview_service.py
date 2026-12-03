@@ -1,24 +1,18 @@
-"""PreviewService — the app-side dry-run coordinator. It proves the NON-PERSISTENCE contract: a
-preview reads the collection + schema, runs the graph inline, and projects a report — it never calls
-a write facade (no save, no index, no store_blobs). The inline runner is stubbed here so the test
-stays store-free + provider-free; the projection of a real RunBundle is covered by the projector test.
-"""
+# ====== Code Summary ======
+# PreviewService — the app-side dry-run coordinator. It proves the NON-PERSISTENCE contract: a
+# preview reads the collection + schema, runs the graph inline, and projects a report — it never calls
+# a write facade (no save, no index, no store_blobs). The inline runner is stubbed here so the test
+# stays store-free + provider-free; the projection of a real RunBundle is covered by the projector test.
 
-import pathlib
-import sys
 import uuid
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-_APP_DIR = str(pathlib.Path(__file__).resolve().parents[3] / "app")
-if _APP_DIR not in sys.path:
-    sys.path.insert(0, _APP_DIR)
-
-from backend.libs.preview import PreviewService  # noqa: E402
-from shared_libs.pipelines.base import NodeExecutionRecord, NodeStatus  # noqa: E402
-from shared_libs.public_models import (  # noqa: E402
+from backend.libs.preview import PreviewService
+from shared_libs.pipelines.base import NodeExecutionRecord, NodeStatus
+from shared_libs.public_models import (
     Chunk,
     DocumentIR,
     IntakeResult,

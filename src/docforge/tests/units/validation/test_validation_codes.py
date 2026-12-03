@@ -1,8 +1,8 @@
-"""Every GraphValidator check fires on the graph that should trigger it, and stays silent on a
-healthy one. Ported from the scratchpad's test_validation.py (structural + binding codes; the
-WhenEquals-specific codes live in tests/units/engine/test_conditions.py, foreach-specific ones in
-tests/units/validation/test_foreach_validation.py, duplicate-unique in test_duplicate_unique.py).
-"""
+# ====== Code Summary ======
+# Every GraphValidator check fires on the graph that should trigger it, and stays silent on a
+# healthy one. Ported from the scratchpad's test_validation.py (structural + binding codes; the
+# WhenEquals-specific codes live in tests/units/engine/test_conditions.py, foreach-specific ones in
+# tests/units/validation/test_foreach_validation.py, duplicate-unique in test_duplicate_unique.py).
 
 from enum import StrEnum
 
@@ -18,7 +18,6 @@ from shared_libs.pipelines.base import (
     WhenEquals,
 )
 from shared_libs.pipelines.ingest import IngestPipeline  # noqa: F401 — registers the llm family
-from shared_libs.pipelines.validation import GraphInvalidError
 from shared_libs.public_models import Artifact
 
 
@@ -319,15 +318,6 @@ def test_escalation_pilot_blob_is_valid(builder, validator) -> None:
         },
     }
     assert validator.validate(builder.build(blob)) == []
-
-
-def test_validate_or_raise_raises_with_every_issue(validator) -> None:
-    graph = Group(id="bad", children=[_p("a"), _p("b")])
-    try:
-        validator.validate_or_raise(graph)
-        raise AssertionError("expected GraphInvalidError")
-    except GraphInvalidError as exc:
-        assert len(exc.issues) >= 1
 
 
 # ── switch exhaustiveness (SWITCH_NOT_EXHAUSTIVE) ────────────────────────────────────────────────

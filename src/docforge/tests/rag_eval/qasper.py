@@ -81,14 +81,14 @@ def _cached_rows(limit: int) -> list[dict]:
     """The first ``limit`` validation rows — served from the on-disk cache, filled from the API."""
     cached: list[dict] = []
     if _CACHE.exists():
-        cached = json.loads(_CACHE.read_text())
+        cached = json.loads(_CACHE.read_text(encoding="utf-8"))
     while len(cached) < limit:
         page = _fetch_rows(len(cached), min(100, limit - len(cached)))
         if not page:
             break
         cached.extend(row["row"] for row in page)
         _CACHE.parent.mkdir(parents=True, exist_ok=True)
-        _CACHE.write_text(json.dumps(cached))
+        _CACHE.write_text(json.dumps(cached), encoding="utf-8")
     return cached[:limit]
 
 

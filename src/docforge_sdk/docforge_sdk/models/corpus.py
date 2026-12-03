@@ -9,12 +9,16 @@ from datetime import datetime
 from typing import Any, Literal
 
 # ====== Third-Party Library Imports ======
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 # ====== Local Project Imports ======
 from ._shared import DocumentStatus
+from ._tolerant_enum import DeclaredMember
 from .explorer import DocumentListItem
 from .reingest import ReingestJobHandle
+
+# The request-side check of DocumentFilter.status (only the statuses the enum declares).
+_DECLARED_STATUS = DeclaredMember(DocumentStatus)
 
 
 class TextFilter(BaseModel):
@@ -96,7 +100,8 @@ class DocumentFilter(BaseModel):
     filename: TextFilter | None = Field(default=None, description="Filename contains/eq.")
     title: TextFilter | None = Field(default=None, description="Learned title contains/eq.")
     status: list[DocumentStatus] | None = Field(
-        default=None, description="Ingestion status membership (pending/processing/done/failed)."
+        default=None,
+        description="Ingestion status membership (pending/processing/done/failed/cancelled).",
     )
     format: list[str] | None = Field(
         default=None, description="File-format membership (pdf, docx…)."
@@ -109,6 +114,27 @@ class DocumentFilter(BaseModel):
     metadata: list[MetadataFilter] = Field(
         default_factory=list, description="Dynamic document-metadata predicates (AND-combined)."
     )
+
+    @field_validator("status", mode="before")
+    @classmethod
+    def _only_declared_statuses(cls, value: object) -> object:
+        """
+        Refuse a status the enum does not declare: DocumentStatus is tolerant for RESPONSES only, so
+        without this a typo here would be sent to the API as "unknown".
+
+        Args:
+            value (object): The raw ``status`` value.
+
+        Returns:
+            object: The list of members, or ``value`` unchanged when it is not a list (None, or a
+                wrong type pydantic then rejects).
+
+        Raises:
+            ValueError: When an item is not a declared status (``unknown`` included).
+        """
+        if not isinstance(value, list):
+            return value
+        return [_DECLARED_STATUS(item) for item in value]
 
 
 class DocumentSort(BaseModel):

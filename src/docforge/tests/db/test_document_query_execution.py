@@ -1,17 +1,17 @@
-"""EXECUTES the corpus query builder (DocumentQueryApi) against a real Postgres — the
-``jsonb_extract_path_text(1-arg)`` bug shipped because every prior test only asserted the SQLAlchemy
-statement's SHAPE (see tests/units/api/test_corpus_query_route.py), never ran it. Postgres rejected
-that 1-arg call as "function does not exist" only once a real query executed.
-
-Covers, end to end: every ``MetadataOp`` (EQ/CONTAINS/IN/GTE/LTE), scalar vs JSONB metadata fields,
-sort asc/desc on a base column AND a metadata field (numeric-cast, not lexicographic), pagination
-(limit/offset), and the numeric-list IN path — the ``?|`` (has_any, string keys only) vs ``@>``
-(containment, numbers) distinction from a prior fix: a ``?|`` on a number array silently matches
-nothing, so ``ratings in [7]`` only proving right if it hits the ``@>`` branch.
-
-One seeded collection, shared read-only across the whole module (nothing here mutates a row after
-setup), each test opening its own engine/session against the session-scoped migrated throwaway db.
-"""
+# ====== Code Summary ======
+# EXECUTES the corpus query builder (DocumentQueryApi) against a real Postgres — the
+# ``jsonb_extract_path_text(1-arg)`` bug shipped because every prior test only asserted the SQLAlchemy
+# statement's SHAPE (see tests/units/api/test_corpus_query_route.py), never ran it. Postgres rejected
+# that 1-arg call as "function does not exist" only once a real query executed.
+#
+# Covers, end to end: every ``MetadataOp`` (EQ/CONTAINS/IN/GTE/LTE), scalar vs JSONB metadata fields,
+# sort asc/desc on a base column AND a metadata field (numeric-cast, not lexicographic), pagination
+# (limit/offset), and the numeric-list IN path — the ``?|`` (has_any, string keys only) vs ``@>``
+# (containment, numbers) distinction from a prior fix: a ``?|`` on a number array silently matches
+# nothing, so ``ratings in [7]`` only proving right if it hits the ``@>`` branch.
+#
+# One seeded collection, shared read-only across the whole module (nothing here mutates a row after
+# setup), each test opening its own engine/session against the session-scoped migrated throwaway db.
 
 import uuid
 from collections.abc import AsyncIterator

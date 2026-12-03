@@ -8,7 +8,12 @@
 # engine subclass declares ONLY its registry KIND/NAME/docs, Config, ENDPOINT, MAPPER and
 # ``_query_params`` (its sub-pipeline toggles, or None). Wire a sidecar parser as an OFF-by-default
 # ScoreBelow escalation head after standard docling, never in the default/light blob: the sidecars
-# are heavy, slow and optional (their model is built lazily sidecar-side).
+# are heavy, slow and optional. dots_ocr, mineru and paddleocr_vl build their model lazily on the
+# first request; pp_structure is built by paddle_server at startup, in the background: its port is
+# open meanwhile and /health answers 503 "loading" until the pipeline can serve. The PDF goes through
+# ModelServerCall: resent only when it never reached the sidecar (refused, 503 "loading"; a STARTING
+# sidecar is waited for, bounded by ``cold_start_wait_seconds``), never after a read timeout or a
+# sidecar that died while parsing it.
 
 # ====== Standard Library Imports ======
 from abc import abstractmethod
@@ -17,9 +22,8 @@ from abc import abstractmethod
 import httpx
 
 # ====== Internal Project Imports ======
-from shared_libs.pipelines.nodes.http_pool import HttpClientPool
+from shared_libs.pipelines.nodes.model_server import ModelServerCall, ModelServerStartup
 from shared_libs.pipelines.nodes.openai_compat import EndpointReachability
-from shared_libs.pipelines.nodes.retry import NetworkRetry
 from shared_libs.public_models import DocumentIR, IntakeResult
 
 # ====== Local Project Imports ======
@@ -50,20 +54,27 @@ class SidecarParserNode(BaseParserNode):
         ...
 
     async def preflight(self) -> None:
-        """Verify the sidecar is reachable and its token accepted, before any spend.
+        """Verify the sidecar can serve and its token is accepted, before any spend.
 
-        Probes the sidecar's ``/health`` route — any answer (even non-200) proves the host is up; a
-        401/403 surfaces a rejected bearer token. The sidecar's model is built lazily on the first
-        parse request, so /health is up well before the model loads.
+        Probes the sidecar's ``/health`` route and requires a 200; a 401/403 surfaces a rejected bearer
+        token. The model servers open their port before their model is built: while paddle_server
+        builds pp_structure (or after a failed build) /health answers 503, which fails here as "not
+        ready" instead of letting the job spend its earlier stages. dots_ocr, mineru and paddleocr_vl
+        build their model lazily on the first parse request, so their /health is 200 before it.
+        The worker's preflight sweep may wait out a "loading" answer (``startup_wait_seconds``).
         """
         config: SidecarParserConfig = self.config
-        await EndpointReachability.check(
+        await EndpointReachability.check_ready(
             node_kind=self.KIND,
             base_url=config.base_url,
             api_key=config.api_key,
             timeout_seconds=config.preflight_timeout_seconds,
-            path="/health",
         )
+
+    def startup_wait_seconds(self) -> float:
+        """The bound of the wait for this sidecar while it starts (the worker's preflight reads it)."""
+        config: SidecarParserConfig = self.config
+        return config.cold_start_wait_seconds
 
     async def _parse(self, source: IntakeResult) -> DocumentIR:
         """POST the PDF bytes to the sidecar and map its response into the canonical IR.
@@ -86,21 +97,29 @@ class SidecarParserNode(BaseParserNode):
             request_kwargs["params"] = params
 
         async def _post(client: httpx.AsyncClient) -> dict:
-            """One async call per document — raw PDF bytes in the body (the retryable operation)."""
+            """One async call per document — raw PDF bytes in the body."""
             response = await client.post(self.ENDPOINT, **request_kwargs)
             response.raise_for_status()
             return response.json()
 
-        # 2. The pooled client keeps the connection alive across retries (headers ride per-request)
-        #    and self-heals a dead socket left by a sidecar restart; non-transient errors re-raise.
-        payload = await NetworkRetry.run(
-            lambda: HttpClientPool.run(
-                _post, base_url=config.base_url, timeout=config.timeout_seconds
-            ),
+        # 2. Send the PDF once: resent only when it never reached the sidecar (refused, 503
+        #    "loading"; a sidecar still STARTING is waited for, bounded by cold_start_wait_seconds).
+        #    A read timeout or a sidecar that died mid-parse fails the node: the escalation decides.
+        startup = ModelServerStartup(
+            node_kind=self.KIND,
+            base_url=config.base_url,
+            api_key=config.api_key,
+            wait_seconds=config.cold_start_wait_seconds,
+            probe_timeout_seconds=config.preflight_timeout_seconds,
+        )
+        payload = await ModelServerCall(
+            startup=startup,
+            base_url=config.base_url,
+            timeout_seconds=config.timeout_seconds,
             max_retries=config.max_retries,
             retry_backoff_seconds=config.retry_backoff_seconds,
             label=f"parser '{self.KIND}'",
-        )
+        ).run(_post)
 
         # 3. Map the sidecar's clean per-page block contract into the canonical IR.
         return self.MAPPER.map_response(

@@ -13,6 +13,7 @@ from .payloads import (
 )
 from .reading_payloads import ChunkIndexEntry, HeadingEntry
 from .transfer_payloads import DocumentExportRows
+from .replay_failure_warning import ReplayFailureWarning
 from .trace_payloads import TracePayloadRead
 from .idempotency_payloads import IdempotencyBegin, IdempotencyRecord
 from .storage_footprint_payloads import (
@@ -120,6 +121,7 @@ __all__ = [
     "ChunkIndexEntry",
     "HeadingEntry",
     "DocumentExportRows",
+    "ReplayFailureWarning",
     "TracePayloadRead",
     "IdempotencyBegin",
     "IdempotencyRecord",

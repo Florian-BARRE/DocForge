@@ -1,10 +1,10 @@
-"""PostgresClient connection-pool sizing (W1-11).
-
-The async engine is built with an EXPLICIT pool_size/max_overflow/pool_recycle so a scaled deployment
-(app + N worker replicas) can be kept under Postgres' max_connections ceiling. These knobs used to be
-SQLAlchemy's implicit 5 + 10 default; this guards that they are now wired from config and applied
-verbatim to the engine's pool. No connection is opened (asyncpg connects lazily), so this needs no DB.
-"""
+# ====== Code Summary ======
+# PostgresClient connection-pool sizing (W1-11).
+#
+# The async engine is built with an EXPLICIT pool_size/max_overflow/pool_recycle so a scaled deployment
+# (app + N worker replicas) can be kept under Postgres' max_connections ceiling. These knobs used to be
+# SQLAlchemy's implicit 5 + 10 default; this guards that they are now wired from config and applied
+# verbatim to the engine's pool. No connection is opened (asyncpg connects lazily), so this needs no DB.
 
 from shared_libs.services.db.postgresql import PostgresClient
 

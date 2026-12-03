@@ -1,9 +1,9 @@
-"""EXECUTES the agent-UX schema settings against a real Postgres (PG-only facade paths, qdrant/s3 None):
-* a field ``description`` is persisted on create and updated by a description-only schema PATCH that
-  leaves ``needs_reindex`` untouched (description is outside the index signature);
-* ``title_field`` is persisted by the atomic PATCH, and a later schema PATCH that REMOVES that field
-  clears it to NULL in the same transaction (soft reference, never blocking the schema edit).
-"""
+# ====== Code Summary ======
+# EXECUTES the agent-UX schema settings against a real Postgres (PG-only facade paths, qdrant/s3 None):
+# * a field ``description`` is persisted on create and updated by a description-only schema PATCH that
+#   leaves ``needs_reindex`` untouched (description is outside the index signature);
+# * ``title_field`` is persisted by the atomic PATCH, and a later schema PATCH that REMOVES that field
+#   clears it to NULL in the same transaction (soft reference, never blocking the schema edit).
 
 # ====== Standard Library Imports ======
 import uuid

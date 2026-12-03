@@ -1,6 +1,7 @@
-"""The pure SearchRetrievalProbe accumulator (slice 1A): axes classification per call, the filter
-flag, accumulation across multiple calls (the ForEach-over-sub-queries case), and the retrieval-order
-cap that keeps memory bounded whatever candidate_k a stored blob asks for."""
+# ====== Code Summary ======
+# The pure SearchRetrievalProbe accumulator (slice 1A): axes classification per call, the filter
+# flag, accumulation across multiple calls (the ForEach-over-sub-queries case), and the retrieval-order
+# cap that keeps memory bounded whatever candidate_k a stored blob asks for.
 
 from backend.libs.search.probe import (
     AXES_DENSE_ONLY,

@@ -129,10 +129,5 @@ class CollectionIndexSignature:
         legacy = EmbedVectorSpace.legacy_equivalents(pipeline_blob or {})
         return {cls.compute(pipeline_blob, schema_rows)} | {cls.__digest(meta, e) for e in legacy}
 
-    @classmethod
-    def embed_candidates(cls, pipeline_blob: dict) -> set[str]:
-        """The embed-only counterpart of ``candidates``: the per-axis signature + whole-space ones."""
-        return EmbedBaseline.candidates(pipeline_blob or {})
-
 
 __all__ = ["CollectionIndexSignature"]

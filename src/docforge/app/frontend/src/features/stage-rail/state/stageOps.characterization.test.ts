@@ -1,7 +1,7 @@
 // ====== Code Summary ======
 // Characterization (safety net) of stage-rail/state/stageOps.ts: records TODAY's pure helpers over
 // the StageView[] the rail renders — the local mirrors (typing) and the StageAction builders
-// (the exact `/apply` payloads) — as input -> output goldens, so the stage-rail split (R-33) cannot
+// (the exact `/apply` payloads) — as input -> output goldens, so the stage-rail split cannot
 // change what is sent to the backend. Pins immutability, the full-replacement rule, the `slot: null`
 // rule for stage-owned chains, and the merge/`null`-delete rule for provider slot configs.
 

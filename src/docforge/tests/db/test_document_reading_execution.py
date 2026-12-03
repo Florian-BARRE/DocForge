@@ -1,7 +1,8 @@
-"""EXECUTES the document-reading reads against a real Postgres (PG-only facade, qdrant/s3 None): the
-heading-only outline read (reading order, page → None on a page-less document), the text-free chunk
-index (order, role/override, NULL heading_path coalesced), the chunk count and the limit/offset page
-of the chunk listing."""
+# ====== Code Summary ======
+# EXECUTES the document-reading reads against a real Postgres (PG-only facade, qdrant/s3 None): the
+# heading-only outline read (reading order, page → None on a page-less document), the text-free chunk
+# index (order, role/override, NULL heading_path coalesced), the chunk count and the limit/offset page
+# of the chunk listing.
 
 # ====== Standard Library Imports ======
 import uuid

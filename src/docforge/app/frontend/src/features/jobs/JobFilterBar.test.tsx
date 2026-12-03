@@ -4,7 +4,7 @@
 
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import type { Collection } from "../../api/collections";
+import type { CollectionListItem } from "../../api/collections";
 import { EMPTY_JOB_FILTERS, JobFilterBar } from "./JobFilterBar";
 
 vi.mock("../../api/collections", async (importOriginal) => ({
@@ -16,7 +16,7 @@ const { listCollections } = await import("../../api/collections");
 
 describe("JobFilterBar", () => {
   it("renders with no active filters, then surfaces the active-count pill once a facet is typed", async () => {
-    vi.mocked(listCollections).mockResolvedValue([{ id: "col-1", name: "Contracts" } as Collection]);
+    vi.mocked(listCollections).mockResolvedValue([{ id: "col-1", name: "Contracts" } as CollectionListItem]);
     const onFiltersChange = vi.fn();
 
     render(

@@ -1,11 +1,9 @@
-"""CorpusMapper (pure) + DocumentQueryApi (statement assembly): the request→spec mapping resolves
-metadata references against the schema (id + type), validates op/type compatibility and sort fields,
-shapes a grid row; and the builder compiles an id-stabilised, metadata-EXISTS-carrying statement. No
-DB — the mapper is pure and the builder statements are compiled to SQL text only.
-"""
+# ====== Code Summary ======
+# CorpusMapper (pure) + DocumentQueryApi (statement assembly): the request→spec mapping resolves
+# metadata references against the schema (id + type), validates op/type compatibility and sort fields,
+# shapes a grid row; and the builder compiles an id-stabilised, metadata-EXISTS-carrying statement. No
+# DB — the mapper is pure and the builder statements are compiled to SQL text only.
 
-import pathlib
-import sys
 import uuid
 import warnings
 from types import SimpleNamespace
@@ -14,23 +12,19 @@ import pytest
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.exc import SADeprecationWarning
 
-# The ``backend`` package lives under app/ — put it on the path exactly as the api conftest's
-# fastapi_app fixture does, so this pure test module imports it at collection time without booting.
-_APP_DIR = str(pathlib.Path(__file__).resolve().parents[3] / "app")
-if _APP_DIR not in sys.path:
-    sys.path.insert(0, _APP_DIR)
-
-from backend.libs.corpus import (  # noqa: E402
+from backend.libs.corpus import (
     CorpusMapper,
     DocumentFilter,
     DocumentSort,
     MetadataFilter,
 )
-from shared_libs.public_models import FieldType  # noqa: E402
-from shared_libs.services.db.postgresql.apis import (  # noqa: E402
+from shared_libs.public_models import FieldScope, FieldType
+from shared_libs.services.db.postgresql.apis import (
     DocumentQueryApi,
+    DocumentQuerySpec,
     MetadataOp,
     SortDirection,
+    SortSpec,
 )
 
 
@@ -284,8 +278,6 @@ def test_builder_statement_is_id_stabilised_and_carries_metadata_exists() -> Non
 
 # -------------------- display title (collection title_field) --------------------
 def test_title_field_resolves_to_a_document_scope_field_id() -> None:
-    from shared_libs.public_models import FieldScope  # noqa: PLC0415
-
     doc = SimpleNamespace(
         id=7,
         field_name="doc_title",
@@ -307,10 +299,6 @@ def test_title_field_resolves_to_a_document_scope_field_id() -> None:
 
 
 def test_title_filter_and_sort_compile_to_the_display_title_when_configured() -> None:
-    from sqlalchemy.dialects import postgresql  # noqa: PLC0415
-
-    from shared_libs.services.db.postgresql.apis import DocumentQuerySpec, SortSpec  # noqa: PLC0415
-
     spec = DocumentQuerySpec(
         title_contains="acme",
         sort=SortSpec(column="title", direction=SortDirection.ASC),

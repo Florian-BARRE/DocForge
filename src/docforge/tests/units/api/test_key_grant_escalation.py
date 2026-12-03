@@ -1,10 +1,8 @@
-"""H1 — no privilege escalation through key management. A SCOPED admin key cannot mint a
-root-equivalent (permissions=null) or '*' key, cannot grant collections / aliases / capabilities beyond
-its own, cannot list / rotate / revoke a key outside its scope, while a full-access caller still can.
-Plus L3: the reserved author labels "root" / "anonymous" are refused as key names.
-
-``from backend...`` imports are deferred until the ``fastapi_app`` fixture registered app/ on sys.path.
-"""
+# ====== Code Summary ======
+# H1 — no privilege escalation through key management. A SCOPED admin key cannot mint a
+# root-equivalent (permissions=null) or '*' key, cannot grant collections / aliases / capabilities beyond
+# its own, cannot list / rotate / revoke a key outside its scope, while a full-access caller still can.
+# Plus L3: the reserved author labels "root" / "anonymous" are refused as key names.
 
 import uuid
 from datetime import UTC, datetime
@@ -13,6 +11,13 @@ from unittest.mock import AsyncMock
 
 import pytest
 from fastapi import HTTPException
+from pydantic import ValidationError
+
+from backend.context import CONTEXT
+from backend.libs.auth import KeyGrantGuard, KeyPermissions
+from backend.libs.auth.principal import AuthPrincipal
+from backend.routers.auth.models import CreateKeyRequest, RotateKeyRequest
+from backend.routers.auth.router import create_key, list_keys, revoke_key, rotate_key
 
 A = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
 B = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"
@@ -20,8 +25,6 @@ ROOT_ID = uuid.uuid4()
 
 
 def _principal(permissions, alias_targets=None):
-    from backend.libs.auth.principal import AuthPrincipal  # noqa: PLC0415
-
     if permissions is None:
         return AuthPrincipal(user=None, key=None, is_full_access=True)
     key = SimpleNamespace(id=uuid.uuid4(), permissions=permissions, name="scoped", prefix="df_s")
@@ -37,8 +40,6 @@ SCOPED_ADMIN = {"capabilities": ["admin", "read_text"], "collections": [A, "alia
 
 
 def _perm(capabilities, collections):
-    from backend.libs.auth import KeyPermissions  # noqa: PLC0415
-
     return KeyPermissions.model_validate({"capabilities": capabilities, "collections": collections})
 
 
@@ -59,8 +60,6 @@ def _stored_key(permissions):
 
 @pytest.fixture
 def auth_store(fastapi_app, monkeypatch):
-    from backend.context import CONTEXT  # noqa: PLC0415
-
     auth = CONTEXT.database.auth
     monkeypatch.setattr(
         auth, "get_user_by_username", AsyncMock(return_value=SimpleNamespace(id=ROOT_ID))
@@ -89,8 +88,6 @@ def auth_store(fastapi_app, monkeypatch):
     ],
 )
 def test_scoped_admin_cannot_exceed_its_grant(fastapi_app, requested) -> None:
-    from backend.libs.auth import KeyGrantGuard  # noqa: PLC0415
-
     scope = None if requested is None else _perm(*requested)
     with pytest.raises(HTTPException) as refused:
         KeyGrantGuard.assert_can_grant(_principal(SCOPED_ADMIN, {"handbook": A}), scope)
@@ -98,8 +95,6 @@ def test_scoped_admin_cannot_exceed_its_grant(fastapi_app, requested) -> None:
 
 
 def test_scoped_admin_may_grant_a_subset(fastapi_app) -> None:
-    from backend.libs.auth import KeyGrantGuard  # noqa: PLC0415
-
     caller = _principal(SCOPED_ADMIN, {"handbook": A})
     KeyGrantGuard.assert_can_grant(caller, _perm(["read_text"], [A, "alias:handbook"]))
     # A wildcard admin may grant '*' but never a capability it lacks.
@@ -110,8 +105,6 @@ def test_scoped_admin_may_grant_a_subset(fastapi_app) -> None:
 
 
 def test_full_access_grants_anything(fastapi_app) -> None:
-    from backend.libs.auth import KeyGrantGuard  # noqa: PLC0415
-
     KeyGrantGuard.assert_can_grant(_principal(None), None)
     assert KeyGrantGuard.can_manage(_principal(None), None) is True
 
@@ -120,9 +113,6 @@ def test_full_access_grants_anything(fastapi_app) -> None:
 
 
 async def test_create_refuses_null_and_star_for_a_scoped_admin(auth_store) -> None:
-    from backend.routers.auth.models import CreateKeyRequest  # noqa: PLC0415
-    from backend.routers.auth.router import create_key  # noqa: PLC0415
-
     caller = _principal(SCOPED_ADMIN, {"handbook": A})
     for permissions in (None, {"capabilities": ["read_text"], "collections": ["*"]}):
         with pytest.raises(HTTPException) as refused:
@@ -136,8 +126,6 @@ async def test_create_refuses_null_and_star_for_a_scoped_admin(auth_store) -> No
 
 
 async def test_list_hides_out_of_scope_keys(auth_store, monkeypatch) -> None:
-    from backend.routers.auth.router import list_keys  # noqa: PLC0415
-
     keys = [
         _stored_key(None),
         _stored_key({"capabilities": ["read_text"], "collections": [B]}),
@@ -151,9 +139,6 @@ async def test_list_hides_out_of_scope_keys(auth_store, monkeypatch) -> None:
 
 
 async def test_rotate_and_revoke_refuse_out_of_scope_keys(auth_store, monkeypatch) -> None:
-    from backend.routers.auth.models import RotateKeyRequest  # noqa: PLC0415
-    from backend.routers.auth.router import revoke_key, rotate_key  # noqa: PLC0415
-
     foreign = _stored_key({"capabilities": ["read_text"], "collections": [B]})
     monkeypatch.setattr(auth_store, "get_key", AsyncMock(return_value=foreign))
     caller = _principal(SCOPED_ADMIN, {"handbook": A})
@@ -180,10 +165,6 @@ async def test_rotate_and_revoke_refuse_out_of_scope_keys(auth_store, monkeypatc
 
 @pytest.mark.parametrize("name", ["root", "Anonymous", " ROOT "])
 def test_reserved_key_names_are_refused(fastapi_app, name) -> None:
-    from pydantic import ValidationError  # noqa: PLC0415
-
-    from backend.routers.auth.models import CreateKeyRequest, RotateKeyRequest  # noqa: PLC0415
-
     with pytest.raises(ValidationError):
         CreateKeyRequest(name=name)
     with pytest.raises(ValidationError):

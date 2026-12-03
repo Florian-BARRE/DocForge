@@ -43,7 +43,8 @@ class TransferHelpers:
         ``stage_bundle`` (a plain PUT of the open handle). The spool aborts with a 413 the instant the
         streamed size crosses ``max_bytes`` — an uncapped upload could exhaust the object store's disk
         (a DoS). Nothing reaches S3 until the whole body has been spooled, so an aborted upload leaves
-        NO partial staged object; the temp file is always removed.
+        NO partial staged object; the temp file is always removed. The network body was already held to
+        the same ceiling (plus the multipart framing) by the body-limit gate before FastAPI parsed it.
 
         Args:
             file (UploadFile): The multipart-uploaded bundle.

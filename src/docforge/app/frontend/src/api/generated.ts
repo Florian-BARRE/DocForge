@@ -2630,7 +2630,7 @@ export interface components {
             results?: components["schemas"]["ChunkEnabledResult"][];
             /**
              * Search Sync Error
-             * @description The Qdrant failure message when search_sync_pending is set.
+             * @description Why the search-store sync failed when search_sync_pending is set: the raw message for a caller with read_technical, else a fixed sentence and the request's correlation id.
              */
             search_sync_error?: string | null;
             /**
@@ -3238,7 +3238,7 @@ export interface components {
             reindex_required: boolean;
             /**
              * Search Sync Error
-             * @description The Qdrant failure message when search_sync_pending is set.
+             * @description Why the search-store sync failed when search_sync_pending is set: the raw message for a caller with read_technical, else a fixed sentence and the request's correlation id.
              */
             search_sync_error?: string | null;
             /**
@@ -3555,11 +3555,10 @@ export interface components {
         };
         /**
          * CollectionHealthSummary
-         * @description The compact per-collection health the fleet LIST carries — a cheap, structural verdict plus fresh
-         *     DB counters, computed server-side ONCE per list load (batched, no N+1, no provider probe, no
-         *     Qdrant round-trip). It replaces the old N independent client-side ``/health`` probes that raced
-         *     under concurrent load: the card now shows the SAME structural determination + the SAME counters as
-         *     the collection's own overview, while the live provider sweep stays on the on-demand detail probe.
+         * @description The compact per-collection health the fleet LIST carries — the structural verdict, the last
+         *     RECORDED probe of the current blobs (with its date) and fresh DB counters, computed server-side
+         *     ONCE per list load (batched, no N+1, no provider probe, no Qdrant round-trip). A collection is
+         *     ready only when ``probe.outcome`` is ``reachable``; ``probe`` is ``null`` until a probe ran.
          */
         CollectionHealthSummary: {
             /**
@@ -3577,16 +3576,18 @@ export interface components {
              * @description Finish time of the most recent successful ingest (None when there is none).
              */
             last_ingest_at?: string | null;
-            /** @description The structural verdict: empty / operational / cannot_ingest (never the network-dependent degraded/down — those live on the on-demand detail probe). */
+            /** @description The last probe of the collection's current blobs (outcome + date); null when they were never probed, i.e. unchecked. */
+            probe?: components["schemas"]["RecordedProbe"] | null;
+            /** @description The structural verdict: empty / operational / cannot_ingest (never the network-dependent reachability — that is the probe field). */
             verdict: components["schemas"]["CollectionListVerdict"];
         };
         /**
          * CollectionListItem
          * @description One fleet-list row: the full collection contract PLUS its server-computed health summary.
          *
-         *     The list endpoint attaches ``health`` so the dashboard cards render verdict + doc/vector counts +
-         *     last-ingest from the SAME server-side roll-up the collection's own overview (`GET /{id}/health`)
-         *     uses — the two can no longer disagree, and the front no longer fans out N live probes per load.
+         *     The list endpoint attaches ``health``: fresh doc/chunk counts and last ingest, the structural
+         *     verdict, and the last probe RECORDED for the collection's current blobs (``probe``, null when there
+         *     is none) with its date — the list itself never probes a provider.
          */
         CollectionListItem: {
             /**
@@ -3606,7 +3607,7 @@ export interface components {
              * @description The metadata schema.
              */
             fields?: components["schemas"]["FieldSpecModel"][];
-            /** @description The collection's rolled-up health verdict + index/doc stats (list-consistent with the detail probe). */
+            /** @description The collection's structural verdict, its last recorded probe (outcome + date; null when never probed) and index/doc stats. */
             health: components["schemas"]["CollectionHealthSummary"];
             /**
              * Id
@@ -3677,16 +3678,14 @@ export interface components {
         };
         /**
          * CollectionListVerdict
-         * @description The LIGHTWEIGHT, structural-only verdict the fleet LIST carries — three states, derived from the
-         *     stored pipeline's buildability + cheap DB counters, WITHOUT any provider-reachability probe.
-         *
-         *     Deliberately narrower than the detail's live ``HealthVerdict``: the network-dependent states
-         *     (``degraded`` / ``down``) require probing every provider and stay EXCLUSIVELY on the on-demand
-         *     detail endpoint (`GET /collections/{id}/health`). The list must be cheap and deterministic —
-         *     rendering it must never sweep every provider of every collection on each page load.
+         * @description The STRUCTURAL verdict the fleet LIST carries — three states, derived from the stored pipeline's
+         *     buildability + cheap DB counters, WITHOUT any provider-reachability probe. Its values are frozen:
+         *     released SDKs parse it as a closed enum, so provider reachability is carried by the summary's
+         *     separate ``probe`` field (``null`` = never probed), never by a new value here.
          *
          *     Members:
-         *         EMPTY: The ingest pipeline builds, but nothing is chunked yet — NEUTRAL, ready to ingest.
+         *         EMPTY: The ingest pipeline builds, but nothing is chunked yet. NOT a readiness claim: whether
+         *             the providers answer is ``probe``'s job (``null`` = unchecked).
          *         OPERATIONAL: The ingest pipeline builds and the collection has indexed content.
          *         CANNOT_INGEST: The stored ingest pipeline is structurally invalid — new documents cannot be
          *             ingested (the structural counterpart of the detail's ``ingest_unavailable``).
@@ -4389,7 +4388,7 @@ export interface components {
             enabled: boolean;
             /**
              * Failure Reason
-             * @description Why ingestion did not succeed (the failing job's error message), surfaced on a failed/cancelled document so the detail page can explain it; None when it did not fail. Its URLs/host:port/request paths are masked for a caller without read_technical.
+             * @description Why ingestion did not succeed (the failing job's error message), surfaced on a failed/cancelled document so the detail page can explain it; None when it did not fail. A caller without read_technical gets the failure's public category and the job reference instead of the raw message.
              */
             failure_reason?: string | null;
             /**
@@ -6047,7 +6046,7 @@ export interface components {
          *         progress (int): 0–100 (completed pipeline nodes over total).
          *         current_stage (str | None): The node currently (or last) executed.
          *         error (str | None): The failure — only set when status is failed; verbatim for a
-         *             read_technical caller, its network locators (URLs, host:port, paths) masked otherwise.
+         *             read_technical caller, its public category sentence and the job reference otherwise.
          *         attempt (int): arq retry attempt (1 = first run).
          *         started_at (datetime | None): When the worker picked it up.
          *         finished_at (datetime | None): When it ended (done or failed).
@@ -6122,7 +6121,7 @@ export interface components {
             duration_seconds?: number | null;
             /**
              * Error
-             * @description Failure detail when status=failed. Its URLs, host:port pairs and request paths are masked ('<redacted>') for a caller without read_technical; error_type and the failed node/stage are never masked.
+             * @description Failure detail when status=failed: the raw message for a caller with read_technical, else the failure's public category sentence and the job reference; error_type and the failed node/stage are served to every caller.
              */
             error?: string | null;
             /**
@@ -7254,6 +7253,19 @@ export interface components {
             status: string;
         };
         /**
+         * ProbeOutcome
+         * @description The provider-reachability outcome of one probe, recorded on the collection so the fleet LIST can
+         *     show it later without probing again. A closed category only: never a provider message or address.
+         *
+         *     Members:
+         *         REACHABLE: Every provider the collection uses answered.
+         *         DEGRADED: A provider is unreachable, but a query can still be served (an ingest provider or
+         *             the reranker).
+         *         DOWN: Search cannot be served (broken search graph, or the query embedder is unreachable).
+         * @enum {string}
+         */
+        ProbeOutcome: ProbeOutcome;
+        /**
          * ProbeStatus
          * @description The outcome of probing one provider-hosted node for reachability.
          *
@@ -7468,6 +7480,20 @@ export interface components {
              * @description The tracked rebuild_index job — poll GET /jobs/{job_id}.
              */
             job_id: string;
+        };
+        /**
+         * RecordedProbe
+         * @description The last probe recorded for a collection's CURRENT blobs, as the fleet list serves it.
+         */
+        RecordedProbe: {
+            /**
+             * Checked At
+             * Format: date-time
+             * @description When the probe ran (server time, UTC).
+             */
+            checked_at: string;
+            /** @description reachable / degraded / down — provider reachability at that probe. */
+            outcome: components["schemas"]["ProbeOutcome"];
         };
         /**
          * ReingestJobHandle
@@ -9010,7 +9036,7 @@ export interface components {
             dense_dim?: number | null;
             /**
              * Error
-             * @description Failure message (verbatim) when failed.
+             * @description Failure message when failed (verbatim, credentials redacted).
              */
             error?: string | null;
             /**
@@ -12444,6 +12470,11 @@ export enum PreviewJobResultStatus {
     running = "running",
     done = "done",
     failed = "failed"
+}
+export enum ProbeOutcome {
+    reachable = "reachable",
+    degraded = "degraded",
+    down = "down"
 }
 export enum ProbeStatus {
     ok = "ok",

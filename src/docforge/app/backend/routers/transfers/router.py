@@ -14,7 +14,6 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import StreamingResponse
 
 # ====== Internal Project Imports ======
-from config import RUNTIME_CONFIG
 from shared_libs.services.db.postgresql.tables import TransferKind
 from shared_libs.services.db.postgresql.tables import TransferStatus as TransferState
 
@@ -100,16 +99,23 @@ async def import_collection(
     # 1. Stage the upload in S3 under a fresh, collision-free key. This is the ONLY heavy step and it
     #    touches no DB — a client disconnect leaves at most an orphan staging object (GC-able), never
     #    a dangling tracking row. Streamed to disk then to S3, so RAM stays flat regardless of size.
-    staging_key = f"{RUNTIME_CONFIG.IMPORT_STAGING_PREFIX}/{uuid.uuid4()}.dcexport"
+    staging_key = (
+        f"{CONTEXT.route_settings.transfers.import_staging_prefix}/{uuid.uuid4()}.dcexport"
+    )
     await TransferHelpers.stage_upload(
-        file, staging_key, CONTEXT.database.transfer, RUNTIME_CONFIG.IMPORT_MAX_BUNDLE_BYTES
+        file,
+        staging_key,
+        CONTEXT.database.transfer,
+        CONTEXT.route_settings.transfers.import_max_bundle_bytes,
     )
 
     # 2. Create the PENDING tracking row (kind=import, the staged bundle's key) BEFORE enqueue. The
     #    row is stamped with an ``expires_at`` reclaim horizon so a failed/abandoned import's staged
     #    object AND its row are swept by the transfer GC (which otherwise only knew about exports); a
     #    successful import deletes its staged object itself the instant it finishes, well before this.
-    expires_at = datetime.now(UTC) + timedelta(seconds=RUNTIME_CONFIG.IMPORT_STAGING_TTL_SECONDS)
+    expires_at = datetime.now(UTC) + timedelta(
+        seconds=CONTEXT.route_settings.transfers.import_staging_ttl_seconds
+    )
     row = await CONTEXT.database.transfer_tracker.create(
         TransferKind.IMPORT,
         s3_key=staging_key,
@@ -155,9 +161,10 @@ async def get_transfer(
     if row is None:
         raise HTTPException(status_code=404, detail=f"Transfer {transfer_id} not found.")
 
-    # 2. Scope by the transfer's collection when one exists (export source, or import result).
-    if row.collection_id is not None:
-        AuthzGuard.assert_collection_scope(principal, str(row.collection_id))
+    # 2. Scope by the transfer's collection when one exists (export source, or done import result).
+    scoped = TransferStatus.served_collection_id(row)
+    if scoped is not None:
+        AuthzGuard.assert_collection_scope(principal, scoped)
 
     # 3. Serve the status surface.
     return TransferStatus.from_row(row)
@@ -188,8 +195,9 @@ async def download_transfer(
     # 2. Scope by the source collection BEFORE disclosing anything about the transfer's state: a
     #    foreign scoped key must not learn (via the distinct 404 reasons below) whether this id is a
     #    done export, an import, or an expired bundle. Still present unless the collection was deleted.
-    if row.collection_id is not None:
-        AuthzGuard.assert_collection_scope(principal, str(row.collection_id))
+    scoped = TransferStatus.served_collection_id(row)
+    if scoped is not None:
+        AuthzGuard.assert_collection_scope(principal, scoped)
 
     # 3. Downloadable only when it is a DONE export with a stored bundle key — otherwise 404 (an
     #    import, or an export not yet finished/failed, has nothing to hand back).

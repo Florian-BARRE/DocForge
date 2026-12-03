@@ -1,8 +1,8 @@
-"""A stopword-only query on a term-based sparse provider (bm25_local) leaves an EMPTY sparse query, so a
-lexical target resolves to no vector (axes=none, []). The read port records THAT cause on the probe,
-and the search response carries a hint naming the target — only for that cause (a query with a term,
-a collection with no sparse axis, or a degraded dense axis records nothing). The route-level wiring is covered in tests/units/api/test_search_termless_hint.py.
-"""
+# ====== Code Summary ======
+# A stopword-only query on a term-based sparse provider (bm25_local) leaves an EMPTY sparse query, so a
+# lexical target resolves to no vector (axes=none, []). The read port records THAT cause on the probe,
+# and the search response carries a hint naming the target — only for that cause (a query with a term,
+# a collection with no sparse axis, or a degraded dense axis records nothing). The route-level wiring is covered in tests/units/api/test_search_termless_hint.py.
 
 import asyncio
 import uuid
@@ -22,7 +22,9 @@ _EMPTY = SparseVector(indices=[], values=[])
 def _port() -> tuple[CollectionReadPortImpl, AsyncMock]:
     hybrid_ids = AsyncMock(return_value=[("c1", 0.5)])
     search = SimpleNamespace(hybrid_ids=hybrid_ids)
-    return CollectionReadPortImpl(SimpleNamespace(search=search), uuid.uuid4()), hybrid_ids
+    return CollectionReadPortImpl(
+        SimpleNamespace(search=search), uuid.uuid4(), max_disabled_exclusions=2000
+    ), hybrid_ids
 
 
 def _search(port: CollectionReadPortImpl, encoded: EncodedQuery, targets: list) -> list:

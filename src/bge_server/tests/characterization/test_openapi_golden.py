@@ -10,6 +10,9 @@
 # the two model ids, so the body gains a `detail: null` field; operationId and summary follow the
 # core handler). The typed 500 is not declared in OpenAPI (see test_inference_routes_golden.py).
 #
+# Model build in the background (port open first): GET /health gained `load` (the build's phase and
+# duration) and `components` (each model part's state); no other route changed.
+#
 # To regenerate after a REVIEWED, intended contract change (from src/bge_server):
 #   uv run --no-sync python -c "import json; from backend import BgeServer; \
 #     from config_loader import BgeServerConfig; print(json.dumps( \

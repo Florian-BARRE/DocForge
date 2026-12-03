@@ -128,7 +128,19 @@ def test_health_reports_loading_while_an_eager_pipeline_builds(
 def test_health_reports_ok_when_avx_present_and_pipelines_ready() -> None:
     response = _client().get("/health")
     assert response.status_code == 200
-    assert response.json() == {"status": "ok", "ready": True, "detail": None, "device": "cpu"}
+    # No lifespan here, so the build never started; the pipelines were injected already built.
+    assert response.json() == {
+        "status": "ok",
+        "ready": True,
+        "detail": None,
+        "device": "cpu",
+        "load": {"state": "not_started", "elapsed_seconds": None},
+        "components": [
+            {"name": "PP-StructureV3", "state": "ready"},
+            {"name": "PaddleOCR", "state": "ready"},
+            {"name": "PaddleOCR-VL", "state": "lazy"},
+        ],
+    }
 
 
 def test_health_ok_does_not_wait_for_the_lazy_vl_pipeline() -> None:

@@ -1,12 +1,11 @@
-"""The keys-management router (`/api/v1/auth/keys`) — create/list/revoke/rotate against the REAL app
-via TestClient, auth forced ON (overriding the autouse off-by-default fixture). `authenticate`
-resolves the caller through `CONTEXT.database.auth.get_key_with_user` (the AuthMiddleware authN
-gate); the route handlers themselves are mocked on `CONTEXT.database.auth.{get_user_by_username,
-create_key, list_keys, revoke_key}`. No live store — pattern mirrors test_enablement_routes.py
-(per-method monkeypatch on the real CONTEXT.database.auth object) plus the auth-on setup from
-test_auth.py."""
+# ====== Code Summary ======
+# The keys-management router (`/api/v1/auth/keys`) — create/list/revoke/rotate against the REAL app
+# via TestClient, auth forced ON (overriding the autouse off-by-default fixture). `authenticate`
+# resolves the caller through `CONTEXT.database.auth.get_key_with_user` (the AuthMiddleware authN
+# gate); the route handlers themselves are mocked on `CONTEXT.database.auth.{get_user_by_username,
+# create_key, list_keys, revoke_key}`. No live store: a per-method monkeypatch on the real
+# CONTEXT.database.auth object (as test_enablement_routes.py) plus test_auth.py's auth-on setup.
 
-import importlib
 import uuid
 from datetime import UTC, datetime
 from types import SimpleNamespace
@@ -18,9 +17,9 @@ ROOT_ID = uuid.uuid4()
 
 
 def _auth_on(monkeypatch) -> None:
-    from config import RUNTIME_CONFIG
+    from backend.context import CONTEXT
 
-    monkeypatch.setattr(RUNTIME_CONFIG, "AUTH_ENABLED", True)
+    monkeypatch.setattr(CONTEXT.auth_settings, "enabled", True)
 
 
 def _root_principal_resolves(monkeypatch) -> None:
@@ -279,9 +278,7 @@ def test_revoke_key_returns_204(client, monkeypatch) -> None:
     target = SimpleNamespace(permissions=None, key_hash="revoked-hash")
     monkeypatch.setattr(CONTEXT.database.auth, "get_key", AsyncMock(return_value=target))
     evicted: list[str] = []
-    # The package re-exports the APIRouter as `router`, shadowing the module: import it by path.
-    auth_router = importlib.import_module("backend.routers.auth.router")
-    monkeypatch.setattr(auth_router, "evict_cached_key", evicted.append)
+    monkeypatch.setattr(CONTEXT.authenticator, "evict", evicted.append)
 
     response = client.delete(f"/api/v1/auth/keys/{uuid.uuid4()}", headers=_headers())
 
@@ -449,7 +446,6 @@ def test_rotate_key_scoped_permissions_override_replaces_full_access(client, mon
 def test_rotate_key_evicts_old_key_from_cache(client, monkeypatch) -> None:
     """Rotation drops the old key's cached lookup so the rotated-away secret dies in-process at once."""
     from backend.context import CONTEXT
-    from backend.libs.auth.dependency import _KEY_CACHE
 
     _auth_on(monkeypatch)
     _root_principal_resolves(monkeypatch)
@@ -463,14 +459,14 @@ def test_rotate_key_evicts_old_key_from_cache(client, monkeypatch) -> None:
     _mock_rotate_create(monkeypatch, {})
     monkeypatch.setattr(CONTEXT.database.auth, "revoke_key", AsyncMock())
     # Seed a stale cache entry for the old key as if it had just authenticated a request.
-    _KEY_CACHE.put("hash-to-evict", (old, SimpleNamespace(is_active=True)))
-    assert _KEY_CACHE.get("hash-to-evict")[0] is True
+    CONTEXT.authenticator.key_cache.put("hash-to-evict", (old, SimpleNamespace(is_active=True)))
+    assert CONTEXT.authenticator.key_cache.get("hash-to-evict")[0] is True
 
     response = client.post(f"/api/v1/auth/keys/{old.id}/rotate", json={}, headers=_headers())
 
     assert response.status_code == 201, response.text
     # The old key's cached resolution is gone — a subsequent request re-reads the (now revoked) row.
-    assert _KEY_CACHE.get("hash-to-evict")[0] is False
+    assert CONTEXT.authenticator.key_cache.get("hash-to-evict")[0] is False
 
 
 def test_rotate_key_missing_key_is_404(client, monkeypatch) -> None:

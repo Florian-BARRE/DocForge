@@ -1,17 +1,17 @@
-"""FigureRenderNode serialises PDFium process-wide (issue #242).
-
-PDFium is not thread-safe: two ``figure_render`` runs overlapping in one worker process (two jobs on
-the thread pool, an HTML job's Gotenberg preview PDF rasterised next to another job's) crashed the
-process with SIGSEGV / SIGTRAP. Two tests lock the fix:
-
-* a fast unit test over a STUBBED ``pypdfium2`` that asserts at most one PDFium call is in flight;
-* an end-to-end regression with the REAL pypdfium2, run in a SUBPROCESS (a crash must fail the
-  test, not kill pytest): N rounds of ``asyncio.gather(node.run(a), node.run(b))`` over a 12-page
-  fixture PDF must exit 0 with outputs byte-identical to a serial run. It fails (crash) without
-  the lock.
-
-This module doubles as the subprocess probe: ``python test_figure_render_concurrency.py <pdf>``.
-"""
+# ====== Code Summary ======
+# FigureRenderNode serialises PDFium process-wide (issue #242).
+#
+# PDFium is not thread-safe: two ``figure_render`` runs overlapping in one worker process (two jobs on
+# the thread pool, an HTML job's Gotenberg preview PDF rasterised next to another job's) crashed the
+# process with SIGSEGV / SIGTRAP. Two tests lock the fix:
+#
+# * a fast unit test over a STUBBED ``pypdfium2`` that asserts at most one PDFium call is in flight;
+# * an end-to-end regression with the REAL pypdfium2, run in a SUBPROCESS (a crash must fail the
+#   test, not kill pytest): N rounds of ``asyncio.gather(node.run(a), node.run(b))`` over a 12-page
+#   fixture PDF must exit 0 with outputs byte-identical to a serial run. It fails (crash) without
+#   the lock.
+#
+# This module doubles as the subprocess probe: ``python test_figure_render_concurrency.py <pdf>``.
 
 import asyncio
 import hashlib

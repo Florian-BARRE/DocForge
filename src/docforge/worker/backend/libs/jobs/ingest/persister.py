@@ -35,7 +35,7 @@ class Persister:
     def __init__(self, services: IngestServices) -> None:
         """
         Args:
-            services (IngestServices): The run's services (database, config, logger).
+            services (IngestServices): The run's services (database, settings, logger).
         """
         self._services = services
 
@@ -56,7 +56,7 @@ class Persister:
         refs = None
         if trace_level.captures_full:
             refs = await database.ingestion.store_trace_payloads(
-                job_id, record, self._services.config.WORKER_TRACE_PAYLOAD_MAX_BYTES
+                job_id, record, self._services.settings.trace_payload_max_bytes
             )
         await database.jobs.persist_execution_tree(job_id, record, refs=refs)
 

@@ -1,109 +1,93 @@
-"""JobApi.mark_running — the per-attempt reset of a job's OBSERVABILITY residue.
-
-A fresh attempt (or any manual re-enqueue that reaches mark_running on a non-terminal row) must wipe
-the PREVIOUS attempt's structured failure breadcrumb (failed node id/kind/item + error type) AND the
-fan-out item counter, so a re-run that then succeeds never surfaces a stale failed-node trace or an old
-items-done/total. The terminal guard is also exercised: a job that is already terminal is never
-re-opened (and so its breadcrumb is left intact — the guard wins over the reset).
-
-JobApi is pure shared_libs (no app boot, no services .env): the job row is a plain namespace and the
-session is a stub whose ``get`` returns it, so the test asserts on the mutated attributes directly.
-"""
+# ====== Code Summary ======
+# JobApi.mark_running — the claim of a queued job, as a conditional update.
+#
+# The claim is ``UPDATE job SET status = 'running', ... WHERE id = :id AND status = 'pending'
+# RETURNING job.id``: only a PENDING row is claimed, so a job a cancel (or the reaper) already made
+# terminal is never re-opened, and a RUNNING row is never claimed twice. The same statement wipes the
+# residue a previous attempt may have left on the row (error, finish state, failure breadcrumb, fan-out
+# counter, backstop cancel flag), so a running job never shows a stale error or failed-node trace.
+#
+# These tests lock the statement and the returned verdict without a database. That the WHERE actually
+# loses against a committed cancel is proven against a real Postgres, two sessions racing, in
+# tests/db/test_job_claim_race_execution.py.
 
 import uuid
 from datetime import UTC, datetime
 from types import SimpleNamespace
 
+from sqlalchemy.dialects import postgresql
+
 from shared_libs.services.db.postgresql.apis import JobApi
-from shared_libs.services.db.postgresql.tables import JobStatus
 
 
-class _StubSession:
-    """Minimal async session: ``get`` returns the preset job row (mark_running's load-then-mutate);
-    ``execute`` is a no-op returning a rowcount-1 result — the terminal transitions (mark_done/
-    mark_failed) are now DB-level conditional UPDATEs that never touch the fetched row, so the stub
-    only needs to accept the statement without applying it."""
+class _ClaimSession:
+    """Records the executed statement and answers the RETURNING row (a job id, or None)."""
 
-    def __init__(self, job: SimpleNamespace) -> None:
-        self._job = job
+    def __init__(self, returned_id: uuid.UUID | None) -> None:
+        self._returned_id = returned_id
+        self.statements: list[object] = []
 
-    async def get(self, _model: object, _pk: uuid.UUID) -> SimpleNamespace:
-        return self._job
-
-    async def execute(self, _statement: object) -> SimpleNamespace:
-        return SimpleNamespace(rowcount=1)
+    async def execute(self, statement: object) -> SimpleNamespace:
+        self.statements.append(statement)
+        return SimpleNamespace(scalar_one_or_none=lambda: self._returned_id)
 
 
-def _failed_job(status: JobStatus) -> SimpleNamespace:
-    """A job row carrying a full failure breadcrumb + fan-out counter from a prior attempt."""
-    return SimpleNamespace(
-        id=uuid.uuid4(),
-        status=status,
-        worker_id="old-worker",
-        attempt=1,
-        started_at=None,
-        finished_at=datetime.now(UTC),
-        error="boom at parse",
-        current_stage="parse",
-        progress=42,
-        cancel_requested=True,
-        failed_node_id="parse_1",
-        failed_node_kind="parser",
-        failed_item_index=3,
-        error_type="TimeoutError",
-        items_done=5,
-        items_total=10,
+def _compiled(statement: object) -> str:
+    """The statement compiled to literal Postgres SQL (lowercased) for substring assertions."""
+    return str(
+        statement.compile(dialect=postgresql.dialect(), compile_kwargs={"literal_binds": True})
+    ).lower()
+
+
+async def _claim(returned_id: uuid.UUID | None) -> tuple[bool, str]:
+    """Run one claim on a recording session; return its verdict and its single compiled statement."""
+    session = _ClaimSession(returned_id)
+    claimed = await JobApi.mark_running(
+        session, uuid.uuid4(), worker_id="new-worker", attempt=2, started_at=datetime.now(UTC)
     )
+    assert len(session.statements) == 1
+    return claimed, _compiled(session.statements[0])
 
 
-async def test_mark_running_clears_prior_breadcrumb_and_counter_on_fresh_attempt() -> None:
-    # A non-terminal row still carrying a prior attempt's breadcrumb + counter is claimed afresh.
-    job = _failed_job(JobStatus.PENDING)
-    session = _StubSession(job)
+async def test_mark_running_is_a_conditional_update_on_pending_only() -> None:
+    _claimed, sql = await _claim(uuid.uuid4())
 
-    await JobApi.mark_running(
-        session, job.id, worker_id="new-worker", attempt=2, started_at=datetime.now(UTC)
-    )
-
-    # The claim took, and every prior-attempt residue is wiped clean.
-    assert job.status == JobStatus.RUNNING
-    assert job.error is None and job.finished_at is None
-    assert job.cancel_requested is False
-    assert job.failed_node_id is None and job.failed_node_kind is None
-    assert job.failed_item_index is None and job.error_type is None
-    assert job.items_done is None and job.items_total is None
+    # One guarded UPDATE, never a load-then-mutate: only a still-queued row can be claimed, so a
+    # terminal (cancelled, reaped, done) or already-running row is left exactly as it is.
+    assert sql.startswith("update job set")
+    assert "job.status = 'pending'" in sql
+    assert "'running'" in sql.split(" where ")[0]
+    assert sql.endswith("returning job.id")
 
 
-async def test_failed_then_rerun_to_done_has_cleared_breadcrumb() -> None:
-    # A job that failed AT A NODE is re-run: mark_running (fresh attempt) clears the breadcrumb. A
-    # subsequent mark_done is now a DB-level conditional UPDATE (it no longer mutates the fetched row),
-    # so the breadcrumb the reset cleared stays cleared — a DONE re-run never looks like it failed at a
-    # node. (That mark_done actually flips status→DONE only against committed data is proven in the
-    # real-DB execution test tests/db/test_jobs_terminal_transition_execution.py.)
-    job = _failed_job(JobStatus.PENDING)
-    session = _StubSession(job)
+async def test_mark_running_wipes_the_previous_attempt_residue() -> None:
+    _claimed, sql = await _claim(uuid.uuid4())
+    set_clause = sql.split(" where ")[0]
 
-    await JobApi.mark_running(
-        session, job.id, worker_id="w", attempt=2, started_at=datetime.now(UTC)
-    )
-    await JobApi.mark_done(session, job.id, finished_at=datetime.now(UTC))
+    assert "worker_id='new-worker'" in set_clause and "attempt=2" in set_clause
+    assert "progress=0" in set_clause and "cancel_requested=false" in set_clause
+    for column in (
+        "error",
+        "finished_at",
+        "current_stage",
+        "failed_node_id",
+        "failed_node_kind",
+        "failed_item_index",
+        "error_type",
+        "items_done",
+        "items_total",
+    ):
+        assert f" {column}=null" in set_clause, column
 
-    assert job.failed_node_id is None and job.failed_node_kind is None
-    assert job.failed_item_index is None and job.error_type is None
-    assert job.items_done is None and job.items_total is None
+
+async def test_mark_running_reports_a_claim_that_took() -> None:
+    claimed, _sql = await _claim(uuid.uuid4())
+
+    assert claimed is True
 
 
-async def test_mark_running_no_ops_on_a_terminal_job_and_keeps_breadcrumb() -> None:
-    # The terminal guard wins: a FAILED row is never resurrected, so its breadcrumb is left intact
-    # (breadcrumbs are only ever written on a terminal FAILED job — the reset above is defensive
-    # completeness for a non-terminal re-claim, never a path that erases a live terminal outcome).
-    job = _failed_job(JobStatus.FAILED)
-    session = _StubSession(job)
+async def test_mark_running_reports_a_refused_claim() -> None:
+    # No row came back: the job was no longer pending (or is unknown). The worker must not run it.
+    claimed, _sql = await _claim(None)
 
-    await JobApi.mark_running(
-        session, job.id, worker_id="w", attempt=2, started_at=datetime.now(UTC)
-    )
-
-    assert job.status == JobStatus.FAILED
-    assert job.failed_node_id == "parse_1" and job.failed_node_kind == "parser"
-    assert job.items_done == 5 and job.items_total == 10
+    assert claimed is False

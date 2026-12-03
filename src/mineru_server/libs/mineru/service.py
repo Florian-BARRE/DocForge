@@ -22,7 +22,7 @@ from typing import Any
 
 # ====== Third-Party Library Imports ======
 from loggerplusplus import LoggerClass
-from model_server_core import ModelService
+from model_server_core import ModelComponent, ModelService
 
 # ====== Local Project Imports ======
 from .engine import MineruEngine
@@ -78,6 +78,16 @@ class MineruService(ModelService, LoggerClass):
                 on the model being built (only the GPU gate of the server, `health_blocker`, blocks it).
         """
         return True
+
+    def components(self) -> list[ModelComponent]:
+        """
+        Returns:
+            list[ModelComponent]: The one VLM, built lazily on the first parse (GET /health reports
+                it "lazy" until then, "ready" after).
+        """
+        return [
+            ModelComponent(name=f"MinerU {self.MODEL_ID}", loaded=self._engine.warmed, lazy=True)
+        ]
 
     def load(self) -> None:
         """Nothing to build at startup: MinerU's VLM loads lazily inside the engine on the first parse."""

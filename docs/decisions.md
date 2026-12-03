@@ -4,8 +4,99 @@ The technical decisions recorded in this repository (merged pull requests and th
 first, one line each with its reason and its source. Apply them; a change that reverses one is a new
 decision for the maintainer.
 
+## 03/12/2026
+
+- **A document is resent to a model server only when it never reached the server's work**: a model
+  server is one process that can die on a large document (out of memory) and keeps computing a request
+  its caller abandoned, so the sidecar parsers and `ocr.paddle` (`ModelServerCall`) resend only after a
+  refused or timed-out connection or the loading gate's 503. A read timeout, a connection cut
+  mid-request, a 5xx or a busy server's 503 fail the node at once and the graph's escalation decides:
+  before, the transient retry and the startup wait together could send the same document up to six
+  times to a server that had just died on it. A busy server's 503 ("server overloaded", same
+  `Retry-After`) is no longer read as a start; the loading gate's error text tells them apart. The
+  embedder keeps its own retry and split (a batch of texts, not a document).
+- **An upload route's size ceiling is enforced on the request stream, before the multipart body is
+  parsed**: FastAPI receives and spools a whole multipart body to disk before the handler runs, so a
+  handler-side cap protected neither the disk nor the bandwidth. `BodyLimitMiddleware`
+  (`app/backend/libs/bodylimit/`) refuses a declared `Content-Length` over the route's ceiling without
+  reading a byte and cuts a chunked body the instant it crosses it. A document's ceiling is per
+  collection and the collection is named inside the body, so the stream is held to a new
+  deployment-wide `DOCUMENT_UPLOAD_MAX_BYTES` (1 GiB) and the handler still applies the collection's
+  smaller one. Each route keeps the status its own size check always answered (`422` for a document and
+  a preview source, `413` for an import bundle), so released SDKs map it as before. A unit guard fails
+  when a multipart route of the OpenAPI document has no ceiling. It protects the disk and the parser,
+  not the bandwidth: the rest of a refused body is still received and discarded by the server, because
+  closing the connection mid-upload makes HTTP clients (the SDK) see a connection reset instead of the
+  refusal; bounding the bandwidth is the reverse proxy's concern.
+- **An `Idempotency-Key` record is scoped by the concrete path and owned by its claim clock**: the
+  record's `path` is the request path with its ids, not the route template, because one key reused on
+  two collections replayed the first collection's response and never ran the second. The in-progress
+  record's `created_at` is its owner's claim clock: the running request renews it every third of
+  `IDEMPOTENCY_INPROGRESS_TTL_SECONDS`, so only a request that died is reclaimed (a slow one was run
+  twice), and complete, renew and delete match on it, so an owner that lost the record never
+  overwrites or drops the new owner's; a stale record is only reclaimed by the same body (else `422`).
+  No migration: rows written with a template path stop matching and age out through the GC. The
+  responses and codes are unchanged, so released SDKs are unaffected.
+- **The routers receive their per-request settings, read once by the entry point**: `app/entrypoint.py`
+  builds one `RouteSettings` (paging ceilings, bulk and queue-admission bounds, preview caps, job read
+  settings, import staging, service identity and debug switch) and publishes it as
+  `CONTEXT.route_settings`; no router nor the error handler reads `RUNTIME_CONFIG`. Four reads stay,
+  because they are OpenAPI contract values fixed when a route or a model is declared, before the
+  composition root runs: the `limit` defaults of `GET /audit`, the explorer document list and
+  `GET /jobs`, and the `chunk_ids` bound of the bulk chunk toggle. Removing them means building those
+  routers in factories, a separate decision. Tests override a value on `CONTEXT.route_settings`.
+- **A failure text reaches a caller without `read_technical` only as a public category**: a job's
+  `error` (job list and status) and a document's `failure_reason` are served as a fixed sentence of a
+  closed category derived from the stored `error_type` (`provider_unreachable`, `timeout`,
+  `invalid_configuration`…) with the job id as reference, instead of the raw message with its URLs
+  masked by patterns, because a provider message can carry anything a pattern misses; the search
+  `424`/`503`/`504`/`422` serve a fixed sentence and the request's correlation id. A `read_technical`
+  key (the restricted operations surface: collection health, traces, the job stream) still gets the
+  raw text, because it is how an operator diagnoses a provider fault, with the credentials redacted at
+  read time (URL userinfo, secret query parameters, bearer tokens). Stored rows are unchanged; the
+  rule applies at read time. The response shapes and codes are unchanged, so released SDKs are
+  unaffected. The same rule covers a chunk toggle's `search_sync_error`; a failed replay's document
+  `warning_reason` is a fixed sentence naming the stage (old raw rows rewritten at read time); a
+  cancelled job reads `cancelled` from its status. On the `read_technical` surface every failure
+  text (job error, stage event detail, transfer error, preview error and trace, health build
+  error) is redacted at read time; the redaction matches any parameter or field whose name ends in
+  `key`, `token`, `secret`, `password`, `signature` or `credential` (query, JSON or `key: value`)
+  and `Bearer` / `Basic` values.
+- **The collection list never calls a collection ready without a probe**: after every committed blob
+  write (create, PATCH, pipeline edit, restore, snippet, import) the app probes the collection in the
+  background (capped at 60 s, one at a time per collection, never failing the write), and each
+  on-demand `GET /collections/{id}/health` also records its result. The row keeps the last outcome
+  (`reachable`, `degraded`, `down`), its date and a fingerprint of the probed blobs (column
+  `collection.health_probe`), never a provider message or an address, and the list serves it as the
+  additive `health.probe` (`null` = never probed). `health.verdict` keeps its released structural
+  values, because released SDKs (0.31.x) parse it as a closed enum: new reachability states there
+  would make their `collections.list()` fail. The SDK's list enums now parse an unknown value as
+  `UNKNOWN`, so a later addition does not break clients.
+- **A starting model server is waited for, within a bound, instead of failing the job**: a sidecar
+  parser, `ocr.paddle` or bge_server call that is refused or answered 503 + `Retry-After` polls
+  `/health` (never faster than once a second) until a 200, at most `cold_start_wait_seconds` (per
+  collection, 300 s by default, at most 3600) and at most once per node run, because a cold start
+  takes minutes and the transient retry gave up after about 3 s. The worker's preflight waits for a
+  server answering "loading" rather than failing the job (this narrows the 02/12 preflight decision);
+  a refused connection, a failed build or rejected credentials still fail at once, and the on-demand
+  collection health and the search query path never wait. The run keeps one deadline: the preflight
+  wait comes out of the job's timeout and the engine gets the rest, so the reaper and arq never kill
+  a job the engine would have timed out cleanly ([architecture.md](architecture.md)).
+
 ## 02/12/2026
 
+- **A model server opens its port before its model is built**: the model loads in the background,
+  `GET /health` answers at once and details the build (`load`: phase and duration; `components`:
+  each part pending, loading, ready, failed or lazy), and the work routes answer 503 + `Retry-After`
+  until it succeeded. A failed build is logged with its cause, then the process exits with code 1,
+  because Docker restarts a container that exits, never one that is only unhealthy. A caller used to
+  see a refused connection for the minutes of a cold start ([architecture.md](architecture.md),
+  `src/model_server_core/README.md`).
+- **The preflight of a node that calls a model server requires a 200 on `/health`**
+  (`EndpointReachability.check_ready`: the pp_structure, dots_ocr, mineru and paddleocr_vl parsers,
+  ocr.paddle, the bge_server embedder and the cross-encoder reranker): their port is open while the
+  model builds, so a 503 ("loading", "unhealthy") fails the job before any spend, as the refused
+  connection did; gotenberg and the hosted providers keep "any answer is reachable".
 - **Retrieval quality is checked on demand, against the whole stack on a GitHub runner**:
   `retrieval-quality.yml` (manual only) stands the dev-cpu stack up with a pinned, checksum-verified
   Compose v5.6.1 and authentication on, then runs the retrieval gate, the conversion corpus and an MCP

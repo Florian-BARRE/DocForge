@@ -11,7 +11,8 @@ from shared_libs.public_models.search import Hit, SearchTarget
 
 # ====== Local Project Imports ======
 from ...libs.search import FilterHint
-from .models import BlockLocationModel, SearchHint, SearchHitModel, SearchTargetModel
+from .models import SearchTargetModel
+from .models_response import BlockLocationModel, SearchHint, SearchHitModel
 
 
 class SearchModelMapper:

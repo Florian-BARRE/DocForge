@@ -4,9 +4,15 @@
 
 import { apiFetch, jsonInit } from "../http";
 import { COLLECTIONS_BASE as BASE } from "./base";
-import type { Collection, CreateCollectionRequest, UpdateCollectionRequest, UpdateCollectionResponse } from "./types";
+import type {
+  Collection,
+  CollectionListItem,
+  CreateCollectionRequest,
+  UpdateCollectionRequest,
+  UpdateCollectionResponse,
+} from "./types";
 
-export function listCollections(): Promise<Collection[]> {
+export function listCollections(): Promise<CollectionListItem[]> {
   return apiFetch(BASE);
 }
 

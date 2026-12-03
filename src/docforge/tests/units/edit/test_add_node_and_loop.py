@@ -1,4 +1,5 @@
-"""AddNode + AddLoop: chaining from the terminal, auto-wiring, id minting."""
+# ====== Code Summary ======
+# AddNode + AddLoop: chaining from the terminal, auto-wiring, id minting.
 
 from shared_libs.pipelines.base import FromNode, FromRunInput
 from shared_libs.pipelines.build import ActionNodeBlob, GroupNodeBlob

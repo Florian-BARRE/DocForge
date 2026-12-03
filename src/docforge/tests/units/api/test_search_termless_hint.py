@@ -1,19 +1,17 @@
-"""The search response carries the termless-lexical-target hint the read port recorded on the probe
-(a stopword-only query against a BM25 metadata lexical target). Service mocked; ``from backend...``
-imports are deferred until after ``fastapi_app``.
-"""
+# ====== Code Summary ======
+# The search response carries the termless-lexical-target hint the read port recorded on the probe
+# (a stopword-only query against a BM25 metadata lexical target). Service mocked.
 
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
+from backend.context import CONTEXT
 from shared_libs.public_models.search import SearchResult
 
 _URL = "/api/v1/collections/33333333-3333-3333-3333-333333333333/search"
 
 
 def test_search_response_carries_the_termless_hint(client, fastapi_app, monkeypatch) -> None:
-    from backend.context import CONTEXT  # noqa: PLC0415
-
     pipeline = {
         "node_type": "group",
         "id": "root",

@@ -1,5 +1,6 @@
-"""ExportManifest / CollectionContractModel: strict (extra=forbid) validation, JSON round-trip, and
-the format-version dispatch seam (is_supported_version + get_importer)."""
+# ====== Code Summary ======
+# ExportManifest / CollectionContractModel: strict (extra=forbid) validation, JSON round-trip, and
+# the format-version dispatch seam (is_supported_version + get_importer).
 
 import pytest
 from collection_transfer import (

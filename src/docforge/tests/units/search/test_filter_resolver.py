@@ -1,11 +1,15 @@
-"""SearchFilterResolver + ZeroHitHintBuilder — the request-edge filter value resolution (Postgres as
-the value oracle, faked here): string-ish values canonicalized to the stored spellings, text fields
-flagged for full-text matching, numbers/ranges untouched, unmatched values hinted with suggestions,
-and the zero-hit "likely culprit" hints."""
+# ====== Code Summary ======
+# SearchFilterResolver + ZeroHitHintBuilder — the request-edge filter value resolution (Postgres as
+# the value oracle, faked here): string-ish values canonicalized to the stored spellings, text fields
+# flagged for full-text matching, numbers/ranges untouched, unmatched values hinted with suggestions,
+# and the zero-hit "likely culprit" hints.
 
 import asyncio
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
+
+import pytest
+from fastapi import HTTPException
 
 from backend.libs.search import FilterResolution, SearchFilterResolver, ZeroHitHintBuilder
 from shared_libs.public_models import FieldScope, FieldType
@@ -217,9 +221,6 @@ def test_contains_with_no_match_is_an_honest_empty_with_a_hint() -> None:
 
 
 def test_pattern_past_the_cap_is_a_422_never_a_silent_narrowing() -> None:
-    import pytest  # noqa: PLC0415
-    from fastapi import HTTPException  # noqa: PLC0415
-
     oracle = _pattern_oracle([f"v{i}" for i in range(501)])
     with pytest.raises(HTTPException) as caught:
         _resolve({"tags": {"prefix": "v"}}, oracle)

@@ -1,6 +1,7 @@
-"""RecordTrace.summarize — the cheap SHAPE descriptor a node payload gets at the always-on trace
-tier. Pins the exact keys the shape descriptor emits for a model / list / scalar payload, that it
-never leaks raw content (only sizes/counts), and that its fingerprint is deterministic per shape."""
+# ====== Code Summary ======
+# RecordTrace.summarize — the cheap SHAPE descriptor a node payload gets at the always-on trace
+# tier. Pins the exact keys the shape descriptor emits for a model / list / scalar payload, that it
+# never leaks raw content (only sizes/counts), and that its fingerprint is deterministic per shape.
 
 from shared_libs.pipelines.engine import RecordTrace
 

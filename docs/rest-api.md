@@ -121,7 +121,7 @@ be mixed with explicit ids, and every explicit entry must be a valid UUID or `al
 
 | Capability | Grants |
 |---|---|
-| `read_text` | The business read surface: list/get collections (the **lean** contract — `pipeline`/`search` blobs are `null` without `read_technical`), `describe`, document list/detail/query, markdown + html views, outline, chunks (always the lean shape — no `block_ids`/0-based `page` — without `read_technical`), chunk context, chunk browse, job list + job status. Without `read_technical`, the **search and chunk-browse hits never carry the drawing geometry** (`block_ids`, 0-based `page`, `bbox`, `block_locations`) — silently withheld even when `return_fields` names them; `page_number` (the citation) stays — and a job's `error` (job list/status) and a document's `failure_reason` have their URLs, `host:port` pairs and request paths replaced by `<redacted>` (`error_type`, `failed_node_id`/`failed_node_kind` and `current_stage` are never masked) |
+| `read_text` | The business read surface: list/get collections (the **lean** contract — `pipeline`/`search` blobs are `null` without `read_technical`; each list row's `health` carries the coarse `probe` outcome `reachable`/`degraded`/`down` and its date, never a provider, an endpoint or an error text, which stay on `read_technical`'s collection health), `describe`, document list/detail/query, markdown + html views, outline, chunks (always the lean shape — no `block_ids`/0-based `page` — without `read_technical`), chunk context, chunk browse, job list + job status. Without `read_technical`, the **search and chunk-browse hits never carry the drawing geometry** (`block_ids`, 0-based `page`, `bbox`, `block_locations`) — silently withheld even when `return_fields` names them; `page_number` (the citation) stays — and a job's `error` (job list/status) and a document's `failure_reason` are the failure's public category sentence and the job reference (e.g. `A provider the pipeline calls could not be reached. [provider_unreachable] (reference: job <id>)`), never the raw message (`error_type`, `failed_node_id`/`failed_node_kind` and `current_stage` are served unchanged) |
 | `read_technical` | The internals: IR, pages, provenance, the collection pipeline/search blobs, job events/payloads/stream, ops aggregates (stage durations, cost, queue, workers, failures, timeseries), collection health/storage/estimate, `/search/health`, the contract schema, the pipeline design routes (`/pipelines/*`), raw blobs, snippet export, collection export/transfers, config history (versions, diff), audit |
 | `write` | Patch/delete collections, upload documents, toggle enabled, delete documents/chunks. A collection returned by `POST /collections` (`create`) or `PATCH /collections/{id}` (incl. `dry_run`) is the **lean** contract (`pipeline`/`search` `null`) unless the key also holds `read_technical`. The routes whose response is technical by nature — the collection-scoped stage apply (`…/pipeline/stages/apply`, a pipeline stage view) and the pipeline preview (`…/pipeline/preview`, `…/preview/jobs`, `…/preview/jobs/{id}`: IR summary + trace) — demand `write` **and** `read_technical` (`403` otherwise). Config-history restore needs only `write` (its response carries no blob) |
 | `search` | Run collection search |
@@ -285,7 +285,7 @@ later), so declare the **full** schema up front.
 
 | Method | Path | Cap | Purpose |
 |---|---|---|---|
-| `GET` | `/api/v1/collections` | `read_text` | List all collections with their schema |
+| `GET` | `/api/v1/collections` | `read_text` | List all collections with their schema and their last recorded health |
 | `GET` | `/api/v1/collections/contract-schema` | `read_technical` | JSON Schema of the identity/limits contract (drives the create form) |
 | `GET` | `/api/v1/collections/{id}` | `read_text` | One collection's contract — the `pipeline`/`search` blobs are `null` for a key without `read_technical` |
 | `POST` | `/api/v1/collections` | `create` | Create a collection (`201`); a scoped creator is auto-granted ownership of it |
@@ -684,6 +684,15 @@ curl -s http://localhost:10040/api/v1/collections/7f1c9d2e-.../health
 
 `404` when the collection is unknown.
 
+The probe records its outcome on the collection (`reachable`, `degraded` or `down`, its date and a
+fingerprint of the probed blobs; never a provider message or an address). The app also probes in the
+background after every write of a collection's pipeline or search blob. The list
+(`GET /api/v1/collections`) serves that record in each row's `health.probe` (`{outcome, checked_at}`,
+`null` when the current blobs were never probed) instead of probing. `health.verdict` stays
+**structural** (`empty` / `operational` / `cannot_ingest`, the values released SDKs parse): `empty`
+only says nothing is chunked yet; a collection is ready only when `health.probe.outcome` is
+`reachable`.
+
 ### Storage footprint
 
 `GET /api/v1/collections/{collection_id}/storage` — capability `read_technical`. Measures how much hardware a
@@ -744,7 +753,10 @@ Response (`202`):
 - On an exact **duplicate** (same content + same pipeline config in this collection), the
   existing document is returned with `job_id: ""` and `duplicate: true` — nothing is re-run.
 - `404` when the collection is unknown; `422` for a stale-unmigratable pipeline blob, invalid
-  `metadata` JSON, or an unknown metadata field name. Types/required-ness are validated inside
+  `metadata` JSON, `metadata` that is not a JSON object, a file over the collection's
+  `max_file_size_bytes` or over the deployment's `DOCUMENT_UPLOAD_MAX_BYTES`, or an unknown metadata
+  field name. A body over `DOCUMENT_UPLOAD_MAX_BYTES` (plus the multipart framing) is cut while it
+  arrives, before it is parsed or written to disk. Types/required-ness are validated inside
   the pipeline (surfaced via the job's error), not at admission.
 - `409 rebuild_index_active` while the collection's index is being rebuilt; `409
   rebuild_index_required` (extra keys `missing_vectors`, `missing_fields`) when the schema has a
@@ -896,17 +908,18 @@ curl -s http://localhost:10040/api/v1/documents/d4c3...
 ```
 
 A `DocumentListItem` carries `id, filename, format, status` (`pending`/`processing`/`done`/
-`failed`), `page_count`, `file_size`, `created_at`, `title`, `language`, `enabled`, `chunk_count`
+`failed`/`cancelled`), `page_count`, `file_size`, `created_at`, `title`, `language`, `enabled`, `chunk_count`
 (chunks persisted at ingestion — `0` = empty, `null` = unknown/legacy), and `warning_reason` (a
-non-fatal warning on a `done` document — e.g. a run that completed but produced `0` chunks; `null`
-when none). A `0`-chunk run resolves to `done`-with-`warning_reason`, never `failed`.
+non-fatal warning on a `done` document — e.g. a run that completed but produced `0` chunks, or a
+failed replay, named by its stage only: the cause stays on the replay job; `null` when none). A
+`0`-chunk run resolves to `done`-with-`warning_reason`, never `failed`.
 
 `DocumentDetail` adds `collection_id`, `mime_type`, `source_kind`, `source_hash`,
 `pdf_blob_hash`, `simhash`, `pipeline_version`, and a `metadata` array of resolved
 `{field_name, value, origin}` values (it also carries the same `chunk_count` and
 `warning_reason`). It further carries `failure_reason` (the failing job's error message on a
-`failed`/`cancelled` document — why it did not ingest; `null` when it did not fail; its URLs,
-`host:port` pairs and request paths are masked as `<redacted>` for a key without `read_technical`) and
+`failed`/`cancelled` document — why it did not ingest; `null` when it did not fail; a key without
+`read_technical` gets the failure's public category sentence and the job reference instead) and
 `searchable` (a computed boolean — `true` only when the document is `enabled` AND fully ingested
 AND not known-empty; a `failed` or `0`-chunk document is never `searchable`, regardless of the
 `enabled` toggle, which reflects only the user's intent).
@@ -1167,7 +1180,11 @@ same `rebuild_index` hint, as is a stored search graph that forces an axis the c
 rejected the query and the route answered with the misleading "stored search graph is invalid". `404` when the collection is
 unknown; `409` when it has no embed node wired.
 
-Runtime failures are surfaced as typed errors (each carries a machine-readable `{code, detail}`):
+Runtime failures are surfaced as typed errors (each carries a machine-readable `{code, detail}`). The
+`detail` is a fixed sentence; a key holding `read_technical` also gets the run's failure message after
+it (credentials redacted), any other key gets the request's correlation id instead
+(`(reference: <X-Request-ID>)`), which finds the message in the server logs. The `422` of an invalid
+stored search graph follows the same rule on its plain-string `detail`.
 
 | Status | `code` | Meaning |
 |---|---|---|
@@ -1366,7 +1383,7 @@ A `JobStatus` carries `job_id, document_id, collection_id, status` (`queued`/`ru
 `failed`/`cancelled`), `kind` (`ingest` — a full pipeline run — or `metadata_sync` — a lightweight
 per-document metadata re-embed following an in-place value edit), `replay_from` (the stage an ingest
 job replays from on the persisted IR; `null` for a full run), `progress` (0–100), `current_stage`,
-`error` (only when failed — verbatim for a `read_technical` key, its URLs/`host:port`/paths masked as `<redacted>` otherwise),
+`error` (only when failed — the raw message, credentials redacted, for a `read_technical` key; otherwise the failure's public category sentence and the job reference),
 `attempt`, `started_at`, `finished_at`, and `updated_at` (last progress write — freezes on a wedge).
 It also joins display labels (`document_filename`, `document_title`, `collection_name`, each `null`
 if the row is gone) plus `display_title` — the document's display title resolved exactly like the
@@ -1931,8 +1948,28 @@ enqueued, so the id is pollable the instant the call returns.
 
 **Import** is `multipart/form-data`: `file` (the `.dcexport` bundle, required) and an optional
 `target_name` for the new collection. The upload is streamed straight to staging without being
-buffered in memory, so a multi-GB bundle imports with flat RAM. A **scoped** `create` key is
+buffered in memory, so a multi-GB bundle imports with flat RAM. A body over `IMPORT_MAX_BUNDLE_BYTES`
+(plus the multipart framing) is a `413`, cut while it arrives, before it is written to disk. A **scoped** `create` key is
 auto-granted ownership of the collection its import produces.
+
+A bundle never carries a provider key: the export replaces each one with the redaction marker. The
+import stores those keys **empty** and lists them in the done transfer's
+`counts.secrets_to_reenter` (`["pipeline.<node>.<field>", "search.<node>.<field>", …]`, present only
+when there are some): enter them again on the new collection (`PATCH`) before ingesting or searching.
+**An import that does not finish deletes nothing on its own.** The new collection is listed (and
+granted to a scoped importing key) as soon as it is created, tagged `incomplete-import`; the tag is
+removed once the transfer is `done`. What an unfinished import leaves:
+
+| What stopped it | What happens to the new collection |
+|---|---|
+| An error **inside the restore** (a bad row, a store failure, a count mismatch) | Rolled back by the importer, as it always was before this rule: the transfer's `error` says `import failed and was rolled back: …` |
+| A cancellation or an arq timeout, a worker killed outright (then failed by the stuck-transfer reaper after `WORKER_TRANSFER_REAP_STALE_SECONDS`), or an error after the restore | **Kept**, still tagged `incomplete-import`. The failed transfer's `error` says it was kept and its `collection_id` names it |
+
+A kept collection shows the `incomplete-import` tag (a warning chip on the collection list, the
+`tags` field of `GET /api/v1/collections`), and the failed import links to it on screen: check it,
+and delete it (`DELETE /api/v1/collections/{id}`, or from the screen) if it is not wanted. Nothing
+deletes it automatically, because someone may already be using it. A transfer is run once: a
+re-delivered task whose transfer is no longer pending does nothing.
 
 ### Poll a transfer
 
@@ -1942,16 +1979,16 @@ auto-granted ownership of the collection its import produces.
 |---|---|
 | `transfer_id` / `kind` / `status` | The handle, the direction, and `pending`/`running`/`done`/`failed` |
 | `progress` / `stage` | Coarse 0–100 percentage and the current engine stage label |
-| `counts` | Per-table snapshot (`{"documents": n, "chunks": m, …}`) |
-| `error` | The failure message, verbatim, when `failed` |
-| `collection_id` / `collection_name` | Export → the source collection; import → the **new** collection once done |
+| `counts` | Per-table snapshot (`{"documents": n, "chunks": m, …}`); a done import adds `secrets_to_reenter` when keys must be entered again |
+| `error` | The failure message, verbatim with its credentials redacted, when `failed` |
+| `collection_id` / `collection_name` | Export → the source collection; import → the **new** collection once the import is over (done, or failed with the incomplete collection it kept) |
 | `size_bytes` / `format_version` / `dense_dim` | The produced bundle's facts (done export only) |
 | `expires_at` | When a produced bundle may be garbage-collected |
 | `started_at` / `finished_at` / `created_at` / `updated_at` | Lifecycle timestamps |
 
-Scope follows the transfer's collection: an export is scoped to its source, a completed import to the
-collection it produced. An import still in flight has no collection yet, so its unguessable transfer
-id gates it until the produced id lands. `404` when the id is unknown.
+Scope follows the transfer's collection: an export is scoped to its source, a finished import (done,
+or failed with a kept collection) to the collection it produced. An import still in flight shows no
+collection yet, so its unguessable transfer id gates it until it ends. `404` when the id is unknown.
 
 ### Download a bundle
 
@@ -2045,10 +2082,15 @@ Behaviour:
   stamped with `Idempotency-Replayed: true`. A replay is *not* re-audited, but it still passes the
   auth + rate-limit gates (a retry still costs budget).
 - **In progress** (`409`) — a second request arrives while the first with that key is still running.
+  A running request keeps its key alive however long it takes; only a request that died without an
+  answer (its process stopped) frees the key, after `IDEMPOTENCY_INPROGRESS_TTL_SECONDS` (default
+  `300`), and a retry with the **same body** then runs the operation again.
 - **Body mismatch** (`422`) — the same key is reused with a **different** request body (a client
   bug: the key was meant to identify one specific operation).
 - **Scope** — a key is scoped to its actor (per API key, per user, or `anon` when auth is off), so
-  one tenant's key never collides with another's.
+  one tenant's key never collides with another's, and to the concrete request: the method and the
+  path with its ids. The same key sent to two collections (for example one
+  `export-nightly-<date>` key for every export) names two distinct operations; both run.
 - **TTL** — a cached record lives for `IDEMPOTENCY_TTL_HOURS` (default `24`), after which the key is
   forgotten and a GC cron prunes it.
 - **Body cap** — a request body over `IDEMPOTENCY_MAX_BODY_BYTES` (default `262144` = 256 KiB) skips

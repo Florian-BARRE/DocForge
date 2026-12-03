@@ -1,8 +1,8 @@
-"""Stages round-trip PATCHed onto a real temp collection, document upload (202 + dedup), and the
-jobs endpoints' response shapes — all against the REAL running API + Postgres/Redis/S3/Qdrant.
-
-Every collection created here is deleted in a fixture ``finally``.
-"""
+# ====== Code Summary ======
+# Stages round-trip PATCHed onto a real temp collection, document upload (202 + dedup), and the
+# jobs endpoints' response shapes — all against the REAL running API + Postgres/Redis/S3/Qdrant.
+#
+# Every collection created here is deleted in a fixture ``finally``.
 
 import io
 import json

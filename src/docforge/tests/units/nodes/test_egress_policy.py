@@ -1,7 +1,8 @@
-"""ProviderEgressPolicy — the pure allowlist SSRF guard for provider base URLs. An empty allowlist is
-allow-all (the shipped default, guard OFF); a non-empty one admits a destination only when its host
-matches an entry (hostname glob OR IP inside a listed CIDR/IP), and refuses anything else — including a
-URL whose host cannot be parsed. Pure string/ip work, no engine, no config."""
+# ====== Code Summary ======
+# ProviderEgressPolicy — the pure allowlist SSRF guard for provider base URLs. An empty allowlist is
+# allow-all (the shipped default, guard OFF); a non-empty one admits a destination only when its host
+# matches an entry (hostname glob OR IP inside a listed CIDR/IP), and refuses anything else — including a
+# URL whose host cannot be parsed. Pure string/ip work, no engine, no config.
 
 import pytest
 

@@ -1,8 +1,8 @@
-"""Corpus grid query route: POST /collections/{id}/documents/query. Registration + the fail-fast
-order (404 unknown collection, 422 bad metadata field/operator/sort) BEFORE any page read, the
-page-size clamp, and the row shaping (base fields + a compact metadata map, bulk-loaded — no N+1).
-No live stack — the Database façade + schema are mocked.
-"""
+# ====== Code Summary ======
+# Corpus grid query route: POST /collections/{id}/documents/query. Registration + the fail-fast
+# order (404 unknown collection, 422 bad metadata field/operator/sort) BEFORE any page read, the
+# page-size clamp, and the row shaping (base fields + a compact metadata map, bulk-loaded — no N+1).
+# No live stack — the Database façade + schema are mocked.
 
 import uuid
 from types import SimpleNamespace
@@ -112,9 +112,10 @@ def test_query_unknown_sort_field_is_422(client, monkeypatch) -> None:
 
 
 def test_query_page_size_is_clamped_to_ceiling(client, monkeypatch) -> None:
-    from config import RUNTIME_CONFIG
 
-    monkeypatch.setattr(RUNTIME_CONFIG, "CORPUS_MAX_PAGE_SIZE", 50)
+    from backend.context import CONTEXT
+
+    monkeypatch.setattr(CONTEXT.route_settings.paging, "corpus_max_page_size", 50)
     _, documents_facade = _wire(
         monkeypatch,
         collection=SimpleNamespace(id=COLLECTION_ID, title_field=None),

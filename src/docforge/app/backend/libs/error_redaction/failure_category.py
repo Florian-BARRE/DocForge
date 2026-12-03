@@ -1,0 +1,60 @@
+# ====== Code Summary ======
+# FailureCategory — the closed set of PUBLIC failure categories the API serves in place of a raw
+# exception text to a caller without read_technical. Each category carries one fixed, input-free
+# label: a provider message, an internal URL or a file path can never reach a response through it.
+# The raw text stays in the server logs (and on the read_technical surface).
+
+# ====== Standard Library Imports ======
+from enum import StrEnum
+
+
+class FailureCategory(StrEnum):
+    """
+    The public category of a failure, with its fixed human-readable label.
+
+    Attributes:
+        PROVIDER_UNREACHABLE: A provider the pipeline calls could not be reached or is not ready.
+        PROVIDER_AUTH_FAILED: A provider refused the configured credentials.
+        PROVIDER_BUSY: A provider is overloaded or rate-limited; a later retry may succeed.
+        TIMEOUT: The work exceeded its time limit.
+        CANCELLED: The work was cancelled.
+        INVALID_CONFIGURATION: The collection's stored pipeline configuration is invalid.
+        DOCUMENT_UNPROCESSABLE: The document itself could not be processed (parsing failed).
+        WORKER_INTERRUPTED: The worker running the job stopped before it finished.
+        INCOMPLETE: The work ended without completing and must be run again.
+        INTERNAL: Any other failure.
+    """
+
+    PROVIDER_UNREACHABLE = "provider_unreachable"
+    PROVIDER_AUTH_FAILED = "provider_auth_failed"
+    PROVIDER_BUSY = "provider_busy"
+    TIMEOUT = "timeout"
+    CANCELLED = "cancelled"
+    INVALID_CONFIGURATION = "invalid_configuration"
+    DOCUMENT_UNPROCESSABLE = "document_unprocessable"
+    WORKER_INTERRUPTED = "worker_interrupted"
+    INCOMPLETE = "incomplete"
+    INTERNAL = "internal"
+
+    @property
+    def label(self) -> str:
+        """The fixed, input-free sentence served for this category."""
+        return _LABELS[self]
+
+
+# One fixed sentence per category (input-free by construction).
+_LABELS: dict[FailureCategory, str] = {
+    FailureCategory.PROVIDER_UNREACHABLE: "A provider the pipeline calls could not be reached.",
+    FailureCategory.PROVIDER_AUTH_FAILED: "A provider refused the configured credentials.",
+    FailureCategory.PROVIDER_BUSY: "A provider is overloaded or rate-limited.",
+    FailureCategory.TIMEOUT: "The work exceeded its time limit.",
+    FailureCategory.CANCELLED: "The work was cancelled.",
+    FailureCategory.INVALID_CONFIGURATION: "The collection's pipeline configuration is invalid.",
+    FailureCategory.DOCUMENT_UNPROCESSABLE: "The document could not be processed.",
+    FailureCategory.WORKER_INTERRUPTED: "The worker stopped before the job finished.",
+    FailureCategory.INCOMPLETE: "The work did not complete and must be run again.",
+    FailureCategory.INTERNAL: "An internal error occurred.",
+}
+
+
+__all__ = ["FailureCategory"]

@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from typing import Any, Literal
 
 # ====== Internal Project Imports ======
-from shared_libs.pipelines.blob_secrets import redact_config_snapshot
+from shared_libs.pipelines.secrets import BlobSecrets
 
 ChangeOp = Literal["added", "removed", "changed"]
 
@@ -52,8 +52,8 @@ class ConfigDiffer:
         """
         # 1. Mask both sides once; the walk compares the real trees but reports the masked ones.
         changes: list[ConfigChange] = []
-        masked_before = redact_config_snapshot(before or {})
-        masked_after = redact_config_snapshot(after or {})
+        masked_before = BlobSecrets.redact_snapshot(before or {})
+        masked_after = BlobSecrets.redact_snapshot(after or {})
         cls._walk(before or {}, after or {}, masked_before, masked_after, "", changes)
         return changes
 

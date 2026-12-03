@@ -1,13 +1,14 @@
-"""rebuild_collection_index — the arq task orchestrating an index rebuild over its PRE-CREATED job row.
-
-Serviceless: every facade on the worker CONTEXT is an AsyncMock recording into ONE shared call log, so
-the tests assert the step ORDER (wait → copy+swap → filter + meta-vector backfills → reconcile → done),
-that a failure fails the job and skips every later step, that a residual missing vector fails the job
-as ``rebuild_incomplete``, and that a terminal row at dequeue is skipped without touching the index.
-The Qdrant copy/swap mechanics themselves are covered in test_rebuild_index_store.py.
-"""
+# ====== Code Summary ======
+# rebuild_collection_index — the arq task orchestrating an index rebuild over its PRE-CREATED job row.
+#
+# Serviceless: every facade on the worker CONTEXT is an AsyncMock recording into ONE shared call log, so
+# the tests assert the step ORDER (wait → copy+swap → filter + meta-vector backfills → reconcile → done),
+# that a failure fails the job and skips every later step, that a residual missing vector fails the job
+# as ``rebuild_incomplete``, and that a terminal row at dequeue is skipped without touching the index.
+# The Qdrant copy/swap mechanics themselves are covered in test_rebuild_index_store.py.
 
 # ====== Standard Library Imports ======
+import asyncio
 import uuid
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
@@ -25,7 +26,7 @@ from shared_libs.services.db.postgresql.tables import JobStatus
 
 
 def _recorder(
-    log: list[str], name: str, *, result: object = None, error: Exception | None = None
+    log: list[str], name: str, *, result: object = None, error: BaseException | None = None
 ) -> AsyncMock:
     """An AsyncMock that appends ``name`` to the shared call log, then returns or raises."""
 
@@ -42,7 +43,7 @@ def _context(
     log: list[str],
     *,
     existing_status: JobStatus = JobStatus.PENDING,
-    copy_error: Exception | None = None,
+    copy_error: BaseException | None = None,
     missing: list[str] | None = None,
 ) -> SimpleNamespace:
     """A worker CONTEXT whose rebuild facades all record into ``log``."""
@@ -52,8 +53,8 @@ def _context(
     return SimpleNamespace(
         worker_id="worker-1",
         logger=SimpleNamespace(info=lambda *a, **k: None, warning=lambda *a, **k: None),
-        RUNTIME_CONFIG=SimpleNamespace(
-            WORKER_REBUILD_INDEX_WAIT_SECONDS=30.0, WORKER_REBUILD_INDEX_BATCH_SIZE=64
+        jobs_settings=SimpleNamespace(
+            rebuild_index=SimpleNamespace(wait_seconds=30.0, batch_size=64)
         ),
         database=SimpleNamespace(
             jobs=SimpleNamespace(
@@ -61,7 +62,7 @@ def _context(
                     return_value=SimpleNamespace(status=existing_status, cancel_requested=False)
                 ),
                 force_terminate=_recorder(log, "force_terminate"),
-                mark_running=_recorder(log, "mark_running"),
+                mark_running=_recorder(log, "mark_running", result=True),
                 set_progress=AsyncMock(),
                 mark_done=_recorder(log, "mark_done"),
                 mark_failed=_recorder(log, "mark_failed"),
@@ -141,6 +142,23 @@ async def test_copy_failure_fails_job_and_skips_backfills(jobs_rebuild, monkeypa
     assert context.database.jobs.mark_failed.await_args.kwargs["error_type"] == "RuntimeError"
 
 
+async def test_hard_cancel_fails_the_row_and_propagates(jobs_rebuild, monkeypatch) -> None:
+    # arq's job_timeout cap or a worker SIGTERM cancels the task mid-copy: CancelledError is a
+    # BaseException, so without its own branch the row stayed RUNNING and kept the ingest lock.
+    log: list[str] = []
+    context = _context(log, copy_error=asyncio.CancelledError())
+    monkeypatch.setattr(jobs_rebuild, "CONTEXT", context)
+    job_id = uuid.uuid4()
+
+    with pytest.raises(asyncio.CancelledError):
+        await jobs_rebuild.rebuild_collection_index({}, str(uuid.uuid4()), str(job_id))
+
+    assert log == ["mark_running", "wait_for_idle", "copy_swap", "mark_failed"]
+    failed = context.database.jobs.mark_failed.await_args
+    assert failed.args == (job_id,)
+    assert failed.kwargs["error_type"] == "CancelledError"
+
+
 async def test_wait_timeout_fails_before_any_qdrant_work(jobs_rebuild, monkeypatch) -> None:
     log: list[str] = []
     context = _context(log)
@@ -179,6 +197,20 @@ async def test_terminal_row_at_dequeue_is_skipped(jobs_rebuild, monkeypatch, sta
     # The admission lock is gone once the row is terminal: never copy a store ingests may be writing.
     assert summary == {"skipped": True}
     assert log == []
+
+
+async def test_refused_claim_is_skipped(jobs_rebuild, monkeypatch) -> None:
+    log: list[str] = []
+    context = _context(log)
+    # A cancel committed between the dequeue read and the claim: the conditional claim is refused.
+    context.database.jobs.mark_running = _recorder(log, "mark_running", result=False)
+    monkeypatch.setattr(jobs_rebuild, "CONTEXT", context)
+
+    summary = await jobs_rebuild.rebuild_collection_index({}, str(uuid.uuid4()), str(uuid.uuid4()))
+
+    # Nothing after the refused claim runs, and the cancelled row is not rewritten.
+    assert summary == {"skipped": True}
+    assert log == ["mark_running"]
 
 
 async def test_pre_swap_cancel_marks_cancelled_not_failed(jobs_rebuild, monkeypatch) -> None:

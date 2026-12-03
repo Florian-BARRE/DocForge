@@ -1,5 +1,5 @@
 # ====== Code Summary ======
-# Structure guard of the DocumentApi split (R-09): every unit of ``apis/documents/`` stays within
+# Structure guard of the DocumentApi split: every unit of ``apis/documents/`` stays within
 # the 400-line budget, and the ``DocumentApi`` facade delegates each public method to exactly one
 # split class (same callable, so SQL and behaviour are the ones the characterization goldens pin).
 
@@ -26,7 +26,7 @@ SPLIT_CLASSES = [
 @pytest.mark.parametrize("path", sorted(DOCUMENTS_DIR.glob("*.py")), ids=lambda p: p.name)
 def test_unit_stays_within_line_budget(path: Path) -> None:
     """No unit of apis/documents/ grows past the 400-line budget."""
-    assert len(path.read_text().splitlines()) <= MAX_LINES
+    assert len(path.read_text(encoding="utf-8").splitlines()) <= MAX_LINES
 
 
 def test_every_public_method_is_owned_by_exactly_one_split_class() -> None:

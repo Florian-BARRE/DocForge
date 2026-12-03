@@ -1,20 +1,20 @@
-"""EXECUTES the trace-payload footprint accounting against a real Postgres: the per-document SUM the
-storage footprint reads, the write path that records a job's stored-trace byte total, and the
-purge/clear convergence that zeroes it. A real DB is what proves the GROUP BY (including the
-null-document fold), the ``COALESCE(SUM(...), 0)``, and the ``UPDATE ... SET trace_payload_bytes = 0``
-in ``clear_trace_refs`` — a mock cannot catch an aggregate or a WHERE bug, which is exactly this
-feature's defect class.
-
-Covered, end to end:
-  * trace_bytes_per_document returns one summed row per document (multiple jobs per document add up)
-    AND a single null-document row folding every doc-less job (the collection-only bucket).
-  * set_trace_payload_bytes writes the recorded total onto the job row.
-  * clear_trace_refs (the purge/GC/reingest choke point) zeroes trace_payload_bytes so the footprint
-    converges once the bytes are reclaimed.
-
-Each test opens its own engine/session against the session-scoped migrated throwaway db and seeds its
-own collection/documents/jobs, so the tests are order-independent (every read is id-scoped).
-"""
+# ====== Code Summary ======
+# EXECUTES the trace-payload footprint accounting against a real Postgres: the per-document SUM the
+# storage footprint reads, the write path that records a job's stored-trace byte total, and the
+# purge/clear convergence that zeroes it. A real DB is what proves the GROUP BY (including the
+# null-document fold), the ``COALESCE(SUM(...), 0)``, and the ``UPDATE ... SET trace_payload_bytes = 0``
+# in ``clear_trace_refs`` — a mock cannot catch an aggregate or a WHERE bug, which is exactly this
+# feature's defect class.
+#
+# Covered, end to end:
+#   * trace_bytes_per_document returns one summed row per document (multiple jobs per document add up)
+#     AND a single null-document row folding every doc-less job (the collection-only bucket).
+#   * set_trace_payload_bytes writes the recorded total onto the job row.
+#   * clear_trace_refs (the purge/GC/reingest choke point) zeroes trace_payload_bytes so the footprint
+#     converges once the bytes are reclaimed.
+#
+# Each test opens its own engine/session against the session-scoped migrated throwaway db and seeds its
+# own collection/documents/jobs, so the tests are order-independent (every read is id-scoped).
 
 # ====== Standard Library Imports ======
 import uuid

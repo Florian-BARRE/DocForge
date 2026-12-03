@@ -41,7 +41,15 @@ def test_health_reports_device_when_ok() -> None:
     response = _client(_GpuNotRequiredConfig, cuda=False).get("/health")
     assert response.status_code == 200
     body = response.json()
-    assert body == {"status": "ok", "ready": True, "detail": None, "device": "cpu"}
+    # No lifespan here, so the build never started; the VLM builds on its first parse.
+    assert body == {
+        "status": "ok",
+        "ready": True,
+        "detail": None,
+        "device": "cpu",
+        "load": {"state": "not_started", "elapsed_seconds": None},
+        "components": [{"name": "MinerU MinerU2.5-Pro-2605-1.2B", "state": "lazy"}],
+    }
 
 
 def test_health_reports_cuda_when_a_gpu_is_visible() -> None:
@@ -58,4 +66,6 @@ def test_health_is_unhealthy_without_a_gpu_when_one_is_required() -> None:
         "ready": False,
         "detail": "No CUDA GPU visible; MinerU's VLM backend requires one.",
         "device": "cpu",
+        "load": {"state": "not_started", "elapsed_seconds": None},
+        "components": [{"name": "MinerU MinerU2.5-Pro-2605-1.2B", "state": "lazy"}],
     }

@@ -1,10 +1,10 @@
-"""RunTranslator: block-id remap, chunk UUID minting, content-addressed blobs, named vector
-points, and the dedup rule that lives inside ``__register_blob``.
-
-Ported from the scratchpad's test_worker_translator.py, split into one test per axis, plus a
-dedicated dedup test (axis 6) that the scratchpad did not isolate — see
-[[port-scratchpad-gap-plan]] for the two-identical-artefacts recipe.
-"""
+# ====== Code Summary ======
+# RunTranslator: block-id remap, chunk UUID minting, content-addressed blobs, named vector
+# points, and the dedup rule that lives inside ``TranslatedRun.register_blob``.
+#
+# Ported from the scratchpad's test_worker_translator.py, split into one test per axis, plus a
+# dedicated dedup test (axis 6) that the scratchpad did not isolate — see
+# [[port-scratchpad-gap-plan]] for the two-identical-artefacts recipe.
 
 import uuid
 

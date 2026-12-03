@@ -1,8 +1,9 @@
-"""rebuild_index derives needs_reindex PER AXIS of the indexed embed baseline: a sparse-provider switch
-the copy re-encodes clears the flag and advances both baselines; a dense model switch keeps it raised
-(a rebuild never re-embeds dense content); a non-IDF sparse endpoint switch (bge A → bge B), which the
-store alone cannot see, is re-encoded thanks to the baseline and then cleared. A baseline stamped
-before the per-axis split (one whole-space sha256) is still read per axis."""
+# ====== Code Summary ======
+# rebuild_index derives needs_reindex PER AXIS of the indexed embed baseline: a sparse-provider switch
+# the copy re-encodes clears the flag and advances both baselines; a dense model switch keeps it raised
+# (a rebuild never re-embeds dense content); a non-IDF sparse endpoint switch (bge A → bge B), which the
+# store alone cannot see, is re-encoded thanks to the baseline and then cleared. A baseline stamped
+# before the per-axis split (one whole-space sha256) is still read per axis.
 
 # ====== Standard Library Imports ======
 import copy
@@ -79,10 +80,11 @@ def test_a_sparse_switch_keeps_the_dense_half(stored: str) -> None:
     assert EmbedBaseline.sparse_matches(stored, BGE_BOTH)
 
 
-def test_the_per_axis_signature_fits_the_column_and_is_a_candidate() -> None:
+def test_the_per_axis_signature_fits_the_column_and_matches_its_own_space() -> None:
     signature = CollectionIndexSignature.embed_signature(BGE_BOTH)
     assert len(signature) == 64 and ":" in signature
-    assert signature in CollectionIndexSignature.embed_candidates(BGE_BOTH)
+    assert EmbedBaseline.dense_matches(signature, BGE_BOTH)
+    assert EmbedBaseline.sparse_matches(signature, BGE_BOTH)
     assert not EmbedBaseline.dense_matches(None, BGE_BOTH)
 
 

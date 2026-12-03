@@ -1,22 +1,22 @@
-"""EXECUTES two of the remaining NUL (U+0000) write boundaries against a REAL Postgres — the audit
-follow-up to the ingestion-path fix already guarded by ``test_nul_jsonb_persistence``. Each of these
-paths writes external/document/LLM text to a Postgres text/jsonb column and, before the fix, could
-crash with asyncpg's ``UntranslatableCharacterError`` on a stray NUL:
-
-  * admission / upload — ``IngestionFacade.admit`` strips the USER-origin filename and declared
-    metadata values (the GENERATED metadata was already covered by the translator).
-  * the failure double-fault — ``JobApi.mark_failed`` / ``mark_terminal`` strip the error/reason so
-    marking a job FAILED (whose error message may echo raw document bytes) never itself raises.
-
-The third boundary — collection-transfer import (``RowDeserializer``) — is guarded serviceless in
-``tests/units/transfer/`` (its conftest imports ``collection_transfer`` cleanly, whereas importing it
-by the ``worker.backend.libs`` path here drags the whole worker app in); Postgres' actual NUL rejection
-is already proven by ``test_nul_jsonb_persistence``.
-
-Only a real DB proves the fix: the whole defect is that Postgres — not the ORM — rejects the NUL, so a
-mock can never reproduce it. The NUL is built with ``chr(0)`` so this source file never contains a raw
-null byte (Python could not parse one).
-"""
+# ====== Code Summary ======
+# EXECUTES two of the remaining NUL (U+0000) write boundaries against a REAL Postgres — the audit
+# follow-up to the ingestion-path fix already guarded by ``test_nul_jsonb_persistence``. Each of these
+# paths writes external/document/LLM text to a Postgres text/jsonb column and, before the fix, could
+# crash with asyncpg's ``UntranslatableCharacterError`` on a stray NUL:
+#
+#   * admission / upload — ``IngestionFacade.admit`` strips the USER-origin filename and declared
+#     metadata values (the GENERATED metadata was already covered by the translator).
+#   * the failure double-fault — ``JobApi.mark_failed`` / ``mark_terminal`` strip the error/reason so
+#     marking a job FAILED (whose error message may echo raw document bytes) never itself raises.
+#
+# The third boundary — collection-transfer import (``RowDeserializer``) — is guarded serviceless in
+# ``tests/units/transfer/`` (its conftest imports ``collection_transfer`` cleanly, whereas importing it
+# by the ``worker.backend.libs`` path here drags the whole worker app in); Postgres' actual NUL rejection
+# is already proven by ``test_nul_jsonb_persistence``.
+#
+# Only a real DB proves the fix: the whole defect is that Postgres — not the ORM — rejects the NUL, so a
+# mock can never reproduce it. The NUL is built with ``chr(0)`` so this source file never contains a raw
+# null byte (Python could not parse one).
 
 # ====== Standard Library Imports ======
 import uuid

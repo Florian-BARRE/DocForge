@@ -1,9 +1,9 @@
-"""Intake stage end to end: byte-signature detection, admission rejections, and a full
-blob -> build -> validate -> engine run for a PDF source (no HTTP mocking needed: a PDF passes
-through ``BaseConverterNode`` untouched — see [[port-scratchpad-gap-plan]]).
-
-Ported from the scratchpad's test_intake_stage.py.
-"""
+# ====== Code Summary ======
+# Intake stage end to end: byte-signature detection, admission rejections, and a full
+# blob -> build -> validate -> engine run for a PDF source (no HTTP mocking needed: a PDF passes
+# through ``BaseConverterNode`` untouched — see [[port-scratchpad-gap-plan]]).
+#
+# Ported from the scratchpad's test_intake_stage.py.
 
 import hashlib
 import io

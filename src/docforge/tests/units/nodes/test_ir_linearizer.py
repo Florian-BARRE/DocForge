@@ -1,8 +1,8 @@
-"""IRLinearizer: full-document markdown + HTML views over a canonical DocumentIR.
-
-Asserts reading-order traversal, heading levels, list folding, table reuse (shared markdown grid),
-figure caption/enrichment rendering, header/footer exclusion, and HTML escaping + semantic tags.
-"""
+# ====== Code Summary ======
+# IRLinearizer: full-document markdown + HTML views over a canonical DocumentIR.
+#
+# Asserts reading-order traversal, heading levels, list folding, table reuse (shared markdown grid),
+# figure caption/enrichment rendering, header/footer exclusion, and HTML escaping + semantic tags.
 
 from shared_libs.pipelines.ingest.linearize import (
     HtmlLinearizer,

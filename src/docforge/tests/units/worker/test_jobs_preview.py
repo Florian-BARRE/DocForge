@@ -36,13 +36,15 @@ _FORBIDDEN_WRITES = [
 ]
 
 
-def _fake_config() -> SimpleNamespace:
-    """A minimal RUNTIME_CONFIG stand-in with the worker preview knobs the job reads."""
+def _fake_settings() -> SimpleNamespace:
+    """The jobs settings with the preview bounds the job reads (the worker defaults)."""
     return SimpleNamespace(
-        WORKER_PREVIEW_RUN_TIMEOUT_SECONDS=300.0,
-        WORKER_PREVIEW_MAX_CHUNKS=20,
-        WORKER_PREVIEW_CHUNK_TEXT_MAX_CHARS=2000,
-        WORKER_PREVIEW_MAX_BYTES=10 * 1024 * 1024,
+        preview=SimpleNamespace(
+            run_timeout_seconds=300.0,
+            max_chunks=20,
+            chunk_text_max_chars=2000,
+            max_bytes=10 * 1024 * 1024,
+        )
     )
 
 
@@ -82,7 +84,7 @@ async def test_preview_job_persists_nothing(monkeypatch, jobs_preview):
     monkeypatch.setattr(
         jobs_preview,
         "CONTEXT",
-        SimpleNamespace(database=database, RUNTIME_CONFIG=_fake_config(), logger=MagicMock()),
+        SimpleNamespace(database=database, jobs_settings=_fake_settings(), logger=MagicMock()),
     )
     bundle = RunBundle(
         ir=DocumentIR(doc_id="d", source_hash="h", title="t", language="en", blocks=[]),
@@ -121,7 +123,7 @@ async def test_preview_job_unknown_collection_is_data(monkeypatch, jobs_preview)
     monkeypatch.setattr(
         jobs_preview,
         "CONTEXT",
-        SimpleNamespace(database=database, RUNTIME_CONFIG=_fake_config(), logger=MagicMock()),
+        SimpleNamespace(database=database, jobs_settings=_fake_settings(), logger=MagicMock()),
     )
 
     result = await jobs_preview.preview_pipeline(

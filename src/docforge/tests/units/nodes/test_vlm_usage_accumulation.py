@@ -1,12 +1,12 @@
-"""BaseVlmNode usage attribution — the OWN retry loop sums EVERY paid attempt, not just the last.
-
-The VLM node runs its own transient-retry loop (below the graph's escalation), so a paid attempt that
-billed then failed/retried must still be attributed. The node threads ONE ``UsageAccumulator`` across
-the whole loop and stamps its summed total on the output. These tests drive ``_describe`` with a stub
-that records into the passed sink (standing in for the live ``on_llm_end`` callback), proving:
-a bill-then-fail-then-succeed run stamps the SUMMED usage; a single success stamps that one attempt's
-usage (unchanged); a usage-less provider stamps None (a free provider stays free).
-"""
+# ====== Code Summary ======
+# BaseVlmNode usage attribution — the OWN retry loop sums EVERY paid attempt, not just the last.
+#
+# The VLM node runs its own transient-retry loop (below the graph's escalation), so a paid attempt that
+# billed then failed/retried must still be attributed. The node threads ONE ``UsageAccumulator`` across
+# the whole loop and stamps its summed total on the output. These tests drive ``_describe`` with a stub
+# that records into the passed sink (standing in for the live ``on_llm_end`` callback), proving:
+# a bill-then-fail-then-succeed run stamps the SUMMED usage; a single success stamps that one attempt's
+# usage (unchanged); a usage-less provider stamps None (a free provider stays free).
 
 from unittest.mock import AsyncMock
 

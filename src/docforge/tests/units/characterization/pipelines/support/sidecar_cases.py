@@ -30,7 +30,7 @@ _NODE_FIXTURES = pathlib.Path(__file__).resolve().parents[3] / "nodes" / "fixtur
 
 
 def _contract(name: str) -> dict[str, Any]:
-    return json.loads((_NODE_FIXTURES / name).read_text())
+    return json.loads((_NODE_FIXTURES / name).read_text(encoding="utf-8"))
 
 
 # Copied from test_parser_pp_structure.py (out-of-order reading order, a heading tree).

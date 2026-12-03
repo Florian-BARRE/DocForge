@@ -1,9 +1,11 @@
 # ====== Code Summary ======
 # JobReaperApi — The reaper's candidate reads: RUNNING jobs silent on a dead / absent worker
-# (list_stale) and RUNNING jobs on a LIVE worker past their own job timeout
-# (list_over_job_timeout).
+# (list_stale), RUNNING jobs on a LIVE worker past their own job timeout
+# (list_over_job_timeout), and PENDING jobs old enough to check against the queue
+# (list_pending_older_than).
 
 # ====== Standard Library Imports ======
+import uuid
 from datetime import timedelta
 
 # ====== Third-Party Library Imports ======
@@ -161,6 +163,36 @@ class JobReaperApi:
             .order_by(Job.started_at.asc())
         )
         return [(job, float(job_timeout)) for job, job_timeout in result.all()]
+
+    @staticmethod
+    async def list_pending_older_than(
+        session: AsyncSession, older_than_seconds: float, limit: int
+    ) -> list[uuid.UUID]:
+        """
+        Return the ids of PENDING jobs created more than ``older_than_seconds`` ago, oldest first.
+
+        The candidates of the lost-queued pass: a queued job is only LOST when the queue no longer
+        carries its message, which the worker checks against Redis; this read only bounds the set.
+        The age keeps a row whose enqueue is still in flight (created, not yet enqueued) out of it.
+
+        Args:
+            session (AsyncSession): The active DB session.
+            older_than_seconds (float): Minimum age of a candidate (DB clock).
+            limit (int): Maximum number of ids returned (bounded work per reaper tick).
+
+        Returns:
+            list[uuid.UUID]: The candidate job ids, oldest ``created_at`` first.
+        """
+        result = await session.execute(
+            select(Job.id)
+            .where(
+                Job.status == JobStatus.PENDING,
+                Job.created_at < func.now() - timedelta(seconds=older_than_seconds),
+            )
+            .order_by(Job.created_at.asc())
+            .limit(limit)
+        )
+        return list(result.scalars().all())
 
 
 __all__ = ["JobReaperApi"]

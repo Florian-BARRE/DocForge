@@ -7,7 +7,7 @@
 
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import type { Collection, CollectionHealth } from "../../api/collections";
+import type { CollectionHealth, CollectionListItem } from "../../api/collections";
 import type { FailureBreakdown, JobPage, QueueDepth, WorkersLive } from "../../api/jobs";
 import { NavigateProvider } from "../../shell/navigation";
 import type { Navigate } from "../../shell/view";
@@ -42,10 +42,11 @@ const { queryDocuments } = await import("../../api/corpus");
 const { getQueueDepth, getWorkersLive, getFailureBreakdown, listJobsPage } = await import("../../api/jobs");
 const { getSearchHealth } = await import("../../api/search");
 
-const collection: Collection = {
+const collection: CollectionListItem = {
   id: "col-1", name: "Contracts", supported_formats: ["pdf"], max_file_size_bytes: 1000,
   job_timeout_seconds: null, needs_reindex: false, created_at: "2026-01-01T00:00:00Z",
   pipeline: {}, search: {}, fields: [], estimate_overrides: null, trace_verbosity: "shape", title_field: null, tags: [],
+  health: { verdict: "empty", probe: null, doc_count: 0, chunk_count: 0, last_ingest_at: null },
 };
 
 const downHealth: CollectionHealth = {

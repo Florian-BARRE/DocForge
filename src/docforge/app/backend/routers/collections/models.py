@@ -1,7 +1,9 @@
 # ====== Code Summary ======
 # Pydantic models for the collections router — the contract the UI creates and edits:
 # identity + limits, the FULL metadata schema (declared up front: named vectors cannot be
-# added to Qdrant later), and the two config blobs (pipeline graph + search).
+# added to Qdrant later), and the two config blobs (pipeline graph + search). The storage
+# footprint models live in models_storage.py, the dry-run preview models in models_preview.py
+# and the trace-purge result in models_maintenance.py.
 
 # ====== Standard Library Imports ======
 from datetime import datetime
@@ -10,19 +12,9 @@ from typing import Any, Literal
 # ====== Third-Party Library Imports ======
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-# ====== Internal Project Imports ======
-from shared_libs.services.db import (
-    CollectionFootprint,
-    DocumentFootprint,
-    PostgresFootprint,
-    QdrantFootprint,
-    S3Footprint,
-)
-
 # ====== Local Project Imports ======
 from ...libs.estimate import EstimateOverrides
 from ...libs.health import CollectionHealthSummary
-from ...libs.preview import PreviewResponse
 from ...libs.schema_ops import FieldOp, FieldSpecModel, SchemaDiff
 
 # Shared description of the display-title setting, reused by the read model and both write requests.
@@ -98,14 +90,14 @@ class CollectionListItem(CollectionModel):
     """
     One fleet-list row: the full collection contract PLUS its server-computed health summary.
 
-    The list endpoint attaches ``health`` so the dashboard cards render verdict + doc/vector counts +
-    last-ingest from the SAME server-side roll-up the collection's own overview (`GET /{id}/health`)
-    uses — the two can no longer disagree, and the front no longer fans out N live probes per load.
+    The list endpoint attaches ``health``: fresh doc/chunk counts and last ingest, the structural
+    verdict, and the last probe RECORDED for the collection's current blobs (``probe``, null when there
+    is none) with its date — the list itself never probes a provider.
     """
 
     health: CollectionHealthSummary = Field(
-        description="The collection's rolled-up health verdict + index/doc stats (list-consistent "
-        "with the detail probe)."
+        description="The collection's structural verdict, its last recorded probe (outcome + date; "
+        "null when never probed) and index/doc stats."
     )
 
 
@@ -314,207 +306,6 @@ class CollectionContractSchemaResponse(BaseModel):
     )
 
 
-class S3FootprintModel(BaseModel):
-    """EXACT S3 bytes from the content-addressed blob registry (``estimated`` is always false)."""
-
-    original_bytes: int = Field(description="Uploaded source file bytes.")
-    rendered_bytes: int = Field(
-        description="Derived-blob bytes (canonical PDF, page renders, crops)."
-    )
-    total_bytes: int = Field(description="Logical bytes (original + rendered).")
-    physical_unique_bytes: int = Field(
-        description="Deduped disk cost — a blob shared across documents counts once (<= total)."
-    )
-    estimated: bool = Field(description="Always false: S3 bytes are measured exactly.")
-
-    @classmethod
-    def from_payload(cls, payload: S3Footprint) -> "S3FootprintModel":
-        """Map the facade dataclass to the response model."""
-        return cls(
-            original_bytes=payload.original_bytes,
-            rendered_bytes=payload.rendered_bytes,
-            total_bytes=payload.total_bytes,
-            physical_unique_bytes=payload.physical_unique_bytes,
-            estimated=payload.estimated,
-        )
-
-
-class PostgresFootprintModel(BaseModel):
-    """ESTIMATED Postgres row bytes via ``pg_column_size`` (excludes index/TOAST/bloat)."""
-
-    documents_bytes: int = Field(description="``document`` + ``page`` rows.")
-    ir_blocks_bytes: int = Field(description="``block`` + ``block_table`` + ``block_figure`` rows.")
-    enrichment_bytes: int = Field(description="``block_enrichment`` rows.")
-    chunks_bytes: int = Field(description="``chunk`` + ``chunk_block`` + ``chunk_metadata`` rows.")
-    metadata_bytes: int = Field(description="``document_metadata`` rows.")
-    observability_bytes: int = Field(description="``job`` + ``job_stage_event`` rows.")
-    total_bytes: int = Field(description="Sum of every bucket.")
-    estimated: bool = Field(description="Always true: real row bytes, no index/TOAST/bloat.")
-
-    @classmethod
-    def from_payload(cls, payload: PostgresFootprint) -> "PostgresFootprintModel":
-        """Map the facade dataclass to the response model."""
-        return cls(
-            documents_bytes=payload.documents_bytes,
-            ir_blocks_bytes=payload.ir_blocks_bytes,
-            enrichment_bytes=payload.enrichment_bytes,
-            chunks_bytes=payload.chunks_bytes,
-            metadata_bytes=payload.metadata_bytes,
-            observability_bytes=payload.observability_bytes,
-            total_bytes=payload.total_bytes,
-            estimated=payload.estimated,
-        )
-
-
-class QdrantFootprintModel(BaseModel):
-    """ESTIMATED vector-store bytes (points × declared shape — excludes HNSW index overhead)."""
-
-    points: int = Field(description="Point count (collection total, or a document's points).")
-    dense_bytes: int = Field(
-        description=(
-            "On-disk float32 dense bytes, summed per named vector weighted by its carrier count "
-            "(content_dense on every point, each meta vector only on its field's documents). "
-            "Excludes the int8 quantized RAM-resident copy — this is disk, not RAM."
-        )
-    )
-    sparse_bytes: int = Field(
-        description="``points × avg_sparse_entries × 8`` (int32 index + float32 value)."
-    )
-    payload_bytes: int = Field(description="``points × avg_payload_json_bytes``.")
-    total_bytes: int = Field(description="Sum of dense + sparse + payload.")
-    estimated: bool = Field(description="Always true: count-based, excludes index overhead.")
-
-    @classmethod
-    def from_payload(cls, payload: QdrantFootprint) -> "QdrantFootprintModel":
-        """Map the facade dataclass to the response model."""
-        return cls(
-            points=payload.points,
-            dense_bytes=payload.dense_bytes,
-            sparse_bytes=payload.sparse_bytes,
-            payload_bytes=payload.payload_bytes,
-            total_bytes=payload.total_bytes,
-            estimated=payload.estimated,
-        )
-
-
-class DocumentStorageModel(BaseModel):
-    """One document's footprint across the three stores."""
-
-    document_id: str = Field(description="The document's UUID.")
-    filename: str = Field(description="The document's display name.")
-    s3: S3FootprintModel = Field(description="EXACT S3 bytes.")
-    postgres: PostgresFootprintModel = Field(description="ESTIMATED Postgres row bytes.")
-    qdrant: QdrantFootprintModel = Field(description="ESTIMATED vector-store bytes.")
-    trace_bytes: int = Field(
-        description="Heavy full execution-trace payloads stored in S3 under trace/{job_id}/ "
-        "(reclaimable via the trace-payload purge)."
-    )
-    total_bytes: int = Field(description="S3 (logical) + Postgres + Qdrant + trace.")
-
-    @classmethod
-    def from_payload(cls, payload: DocumentFootprint) -> "DocumentStorageModel":
-        """Map the facade dataclass to the response model."""
-        return cls(
-            document_id=str(payload.document_id),
-            filename=payload.filename,
-            s3=S3FootprintModel.from_payload(payload.s3),
-            postgres=PostgresFootprintModel.from_payload(payload.postgres),
-            qdrant=QdrantFootprintModel.from_payload(payload.qdrant),
-            trace_bytes=payload.trace_bytes,
-            total_bytes=payload.total_bytes,
-        )
-
-
-class CollectionStorageResponse(BaseModel):
-    """
-    A collection's material footprint per store, plus the per-document breakdown (heaviest first).
-
-    S3 bytes are EXACT; Postgres and Qdrant bytes are ESTIMATES (each section flags this via
-    ``estimated``). ``grand_total_bytes`` uses the DEDUPED S3 disk cost (``physical_unique_bytes``),
-    so it reflects real hardware rather than the logical per-document sum.
-    """
-
-    collection_id: str = Field(description="The measured collection's UUID.")
-    s3: S3FootprintModel = Field(description="EXACT S3 totals (logical + deduped physical).")
-    postgres: PostgresFootprintModel = Field(description="ESTIMATED Postgres row bytes.")
-    qdrant: QdrantFootprintModel = Field(description="ESTIMATED vector-store bytes.")
-    trace_bytes: int = Field(
-        description="Heavy full execution-trace payloads stored in S3 under trace/{job_id}/ "
-        "(reclaimable via the trace-payload purge)."
-    )
-    grand_total_bytes: int = Field(
-        description="Material footprint — S3 physical_unique + Postgres + Qdrant + trace."
-    )
-    documents: list[DocumentStorageModel] = Field(
-        description="Per-document breakdown, sorted by total bytes descending (doubles as top-N)."
-    )
-
-    @classmethod
-    def from_payload(cls, payload: CollectionFootprint) -> "CollectionStorageResponse":
-        """Map the facade dataclass to the response model."""
-        return cls(
-            collection_id=str(payload.collection_id),
-            s3=S3FootprintModel.from_payload(payload.s3),
-            postgres=PostgresFootprintModel.from_payload(payload.postgres),
-            qdrant=QdrantFootprintModel.from_payload(payload.qdrant),
-            trace_bytes=payload.trace_bytes,
-            grand_total_bytes=payload.grand_total_bytes,
-            documents=[DocumentStorageModel.from_payload(doc) for doc in payload.documents],
-        )
-
-
-class PreviewJobAccepted(BaseModel):
-    """Acknowledgement of an asynchronous (worker-side) dry-run preview submission."""
-
-    preview_id: str = Field(
-        description="The pollable preview id — GET the result endpoint with it until status is terminal."
-    )
-    status: str = Field(description="The initial job status (always 'pending' right after submit).")
-
-
-class PreviewJobResult(BaseModel):
-    """A poll of an asynchronous dry-run preview — its coarse status plus the report once complete."""
-
-    preview_id: str = Field(description="The preview id being polled.")
-    status: Literal["pending", "running", "done", "failed"] = Field(
-        description="Coarse job state: pending (queued) / running / done (result present) / failed "
-        "(the worker job itself crashed — distinct from a DATA failure, which is a done result with "
-        "ok=false)."
-    )
-    result: PreviewResponse | None = Field(
-        default=None,
-        description="The bounded dry-run report, present only when status is 'done' (else null). A "
-        "failed NODE is DATA here: status 'done' with result.ok = false.",
-    )
-    error: str | None = Field(
-        default=None,
-        description="The reason the worker job itself failed (status 'failed'), else null.",
-    )
-
-
-class TracePurgeResult(BaseModel):
-    """
-    The outcome of an explicit trace-payload purge (a collection's or a single document's).
-
-    Idempotent by contract: a purge over a scope that stored no full-trace payloads is a clean no-op
-    reporting zeros, never an error. Both counters are best-effort tallies — a storage error during
-    the purge is swallowed (logged) rather than surfaced, so the numbers may under-count on a partial
-    failure but the call always succeeds.
-
-    Attributes:
-        purged_jobs (int): The number of jobs whose stored-trace references were considered/cleared
-            (every job in the scope — zero when the scope has no jobs).
-        deleted_objects (int): The number of object-store objects actually removed across those jobs.
-    """
-
-    purged_jobs: int = Field(
-        description="Jobs in scope whose trace references were cleared (0 when the scope has no jobs)."
-    )
-    deleted_objects: int = Field(
-        description="Object-store objects removed across those jobs (0 when nothing was stored)."
-    )
-
-
 __all__ = [
     "FieldSpecModel",
     "CollectionModel",
@@ -524,12 +315,4 @@ __all__ = [
     "CreateCollectionRequest",
     "UpdateCollectionRequest",
     "UpdateCollectionResponse",
-    "S3FootprintModel",
-    "PostgresFootprintModel",
-    "QdrantFootprintModel",
-    "DocumentStorageModel",
-    "CollectionStorageResponse",
-    "PreviewJobAccepted",
-    "PreviewJobResult",
-    "TracePurgeResult",
 ]

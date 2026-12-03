@@ -16,6 +16,7 @@ from loggerplusplus import loggerplusplus
 
 # ====== Internal Project Imports ======
 from shared_libs.public_models import DisplayTitleResolver, FieldScope, FieldType
+from shared_libs.services.db.facades import ReplayFailureWarning
 from shared_libs.services.db.postgresql.apis import (
     DocumentQuerySpec,
     MetadataCondition,
@@ -274,7 +275,7 @@ class CorpusMapper:
             language=document.language,
             enabled=document.enabled,
             chunk_count=document.chunk_count,
-            warning_reason=document.warning_reason,
+            warning_reason=ReplayFailureWarning.served(document.warning_reason),
             metadata=values,
         )
 

@@ -1,6 +1,7 @@
 # ====== Code Summary ======
-# Unit tests for the model_server_core adoption (R-27 step 2): the BgeServer lifecycle (the async
-# runtime nested in the core lifespan, with the shutdown order that protects the models), the
+# Unit tests for the model_server_core adoption: the BgeServer lifecycle (the models loaded in the
+# background, then the async runtime started on top of them; the runtime stopped before the models are
+# unloaded; a failed runtime start reported, the server kept up), the detailed GET /health parts, the
 # BgeRuntime pieces (sub-batch auto rule, engine guard, partial-startup stop), the torch device
 # detector injected into the core DeviceProbe, and the historical env var names kept on the shared
 # config fields. Torch-free: the models are a recording fake, torch is stubbed in sys.modules.
@@ -16,7 +17,7 @@ from unittest.mock import AsyncMock, MagicMock
 # ====== Third-Party Library Imports ======
 import pytest
 from fastapi.testclient import TestClient
-from model_server_core import DeviceProbe
+from model_server_core import DeviceProbe, ModelComponent
 
 # ====== Internal Project Imports ======
 from backend import BgeServer
@@ -48,6 +49,9 @@ class _RecordingModels:
     def unload(self) -> None:
         self._events.append("models.unload")
 
+    def components(self) -> list[ModelComponent]:
+        return [ModelComponent(name="BGE-M3 embed model", loaded=True)]
+
     def encode_dense(self, texts: list[str], max_length: int) -> list[list[float]]:
         return [[0.0] for _ in texts]
 
@@ -74,13 +78,19 @@ def test_lifespan_loads_models_then_starts_runtime_and_stops_runtime_before_unlo
     runtime.start, runtime.stop = start, stop  # type: ignore[method-assign]
 
     with TestClient(server.create_app()) as client:
-        assert client.get("/health").status_code == 200
+        assert server.loader.wait(5)
+        health = client.get("/health")
         assert runtime.engine is not None
 
+    assert health.status_code == 200
+    assert health.json()["components"] == [
+        {"name": "BGE-M3 embed model", "state": "ready"},
+        {"name": "batching engine and warmup", "state": "ready"},
+    ]
     assert events == ["models.load", "runtime.start", "runtime.stop", "models.unload"]
 
 
-def test_failed_runtime_start_still_stops_the_runtime_and_unloads_the_models() -> None:
+def test_failed_runtime_start_is_reported_and_still_stops_the_runtime_and_unloads() -> None:
     events: list[str] = []
     server = build_server(models=_RecordingModels(events), config=_NoKeepWarmConfig)
 
@@ -91,12 +101,19 @@ def test_failed_runtime_start_still_stops_the_runtime_and_unloads_the_models() -
         events.append("runtime.stop")
 
     server.runtime.start, server.runtime.stop = failing_start, stop  # type: ignore[method-assign]
+    # A failed build exits the process in production (restart policy); recorded here instead.
+    server.loader.on_failed = lambda: events.append("build_failed")
 
-    with pytest.raises(RuntimeError, match="engine could not start"):
-        with TestClient(server.create_app()):
-            pass
+    with TestClient(server.create_app()) as client:
+        assert server.loader.wait(5)
+        health = client.get("/health").json()
+        embed = client.post("/embed", json={"inputs": ["x"]})
 
-    assert events == ["models.load", "runtime.stop", "models.unload"]
+    assert (health["status"], health["load"]["state"]) == ("unhealthy", "failed")
+    assert health["components"][-1] == {"name": "batching engine and warmup", "state": "failed"}
+    assert embed.status_code == 503
+    assert "engine could not start" not in embed.text
+    assert events == ["models.load", "build_failed", "runtime.stop", "models.unload"]
 
 
 def test_invalid_config_aborts_startup_before_any_model_load() -> None:

@@ -1,20 +1,20 @@
-"""Collection delete vs an in-flight ingest — the FK-race fix (no IntegrityError, graceful stop).
-
-A ``DELETE /collections/{id}`` cascade removes the collection's ``job`` rows (and documents) while a
-worker may still be mid-run, inserting ``job_stage_event`` rows (and, at persist, document/chunk rows)
-that FK-reference the about-to-vanish rows — which would raise an IntegrityError in the worker. Three
-surfaces close the race:
-
-  * ``CollectionsFacade.delete`` cancels the collection's live jobs FIRST (a conditional
-    ``mark_terminal`` transition), committed before the cascade, so a live worker aborts at its next
-    stage boundary — before it writes anything the cascade deletes.
-  * ``JobApi.is_cancel_requested`` treats a VANISHED job row as a stop signal, so the worker still
-    stops even if the cascade already removed the job before a stage boundary was reached.
-  * ``JobProgressRecorder`` tolerates a vanished-job FK on its stage-event insert (swallows it rather
-    than crashing the progress callback) for the residual between-boundaries insert window.
-
-Postgres is fully mocked (the session-yielding stub shared with test_jobs_reaper / test_jobs_progress).
-"""
+# ====== Code Summary ======
+# Collection delete vs an in-flight ingest — the FK-race fix (no IntegrityError, graceful stop).
+#
+# A ``DELETE /collections/{id}`` cascade removes the collection's ``job`` rows (and documents) while a
+# worker may still be mid-run, inserting ``job_stage_event`` rows (and, at persist, document/chunk rows)
+# that FK-reference the about-to-vanish rows — which would raise an IntegrityError in the worker. Three
+# surfaces close the race:
+#
+#   * ``CollectionsFacade.delete`` cancels the collection's live jobs FIRST (a conditional
+#     ``mark_terminal`` transition), committed before the cascade, so a live worker aborts at its next
+#     stage boundary — before it writes anything the cascade deletes.
+#   * ``JobApi.is_cancel_requested`` treats a VANISHED job row as a stop signal, so the worker still
+#     stops even if the cascade already removed the job before a stage boundary was reached.
+#   * ``JobProgressRecorder`` tolerates a vanished-job FK on its stage-event insert (swallows it rather
+#     than crashing the progress callback) for the residual between-boundaries insert window.
+#
+# Postgres is fully mocked (the session-yielding stub shared with test_jobs_reaper / test_jobs_progress).
 
 import sys
 import uuid

@@ -1,10 +1,10 @@
-"""The design surface: zero mute field descriptions, connectability flags (scored/switch_fields),
-family modes in the palette, lean-vs-full palette, and the default blob's stage coverage.
-
-Ported from the scratchpad's test_design_surface.py. Sections 1-4 hit the pure pipeline layer
-directly (no HTTP needed); one extra test confirms the ``?full=true`` query flows through the
-real router (see [[port-scratchpad-gap-plan]]).
-"""
+# ====== Code Summary ======
+# The design surface: zero mute field descriptions, connectability flags (scored/switch_fields),
+# family modes in the palette, lean-vs-full palette, and the default blob's stage coverage.
+#
+# Ported from the scratchpad's test_design_surface.py. Sections 1-4 hit the pure pipeline layer
+# directly (no HTTP needed); one extra test confirms the ``?full=true`` query flows through the
+# real router (see [[port-scratchpad-gap-plan]]).
 
 from typing import Any, get_args
 

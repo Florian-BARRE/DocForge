@@ -323,10 +323,12 @@
       "DocumentStatus": {
         "kind": "enum",
         "members": {
+          "CANCELLED": "cancelled",
           "DONE": "done",
           "FAILED": "failed",
           "PENDING": "pending",
-          "PROCESSING": "processing"
+          "PROCESSING": "processing",
+          "UNKNOWN": "unknown"
         },
         "qualified_name": "docforge_sdk.models._shared.DocumentStatus"
       },
@@ -1037,7 +1039,8 @@
         "members": {
           "CANNOT_INGEST": "cannot_ingest",
           "EMPTY": "empty",
-          "OPERATIONAL": "operational"
+          "OPERATIONAL": "operational",
+          "UNKNOWN": "unknown"
         },
         "qualified_name": "docforge_sdk.models.health.CollectionListVerdict"
       },
@@ -1156,10 +1159,12 @@
       "DocumentStatus": {
         "kind": "enum",
         "members": {
+          "CANCELLED": "cancelled",
           "DONE": "done",
           "FAILED": "failed",
           "PENDING": "pending",
-          "PROCESSING": "processing"
+          "PROCESSING": "processing",
+          "UNKNOWN": "unknown"
         },
         "qualified_name": "docforge_sdk.models._shared.DocumentStatus"
       },
@@ -1276,7 +1281,8 @@
           "DOWN": "down",
           "EMPTY": "empty",
           "INGEST_UNAVAILABLE": "ingest_unavailable",
-          "OPERATIONAL": "operational"
+          "OPERATIONAL": "operational",
+          "UNKNOWN": "unknown"
         },
         "qualified_name": "docforge_sdk.models.health.HealthVerdict"
       },
@@ -1438,9 +1444,11 @@
         "kind": "enum",
         "members": {
           "AUTH_FAILED": "auth_failed",
+          "BLOCKED": "blocked",
           "NOT_CONFIGURED": "not_configured",
           "OK": "ok",
           "SKIPPED": "skipped",
+          "UNKNOWN": "unknown",
           "UNREACHABLE": "unreachable"
         },
         "qualified_name": "docforge_sdk.models.health.ProbeStatus"
@@ -2095,8 +2103,10 @@
       "HealthStatus",
       "HealthVerdict",
       "IngestHealth",
+      "ProbeOutcome",
       "ProbeStatus",
       "ProviderProbeResult",
+      "RecordedProbe",
       "SearchHealth",
       "SearchIndex"
     ],
@@ -2114,7 +2124,8 @@
         "members": {
           "CANNOT_INGEST": "cannot_ingest",
           "EMPTY": "empty",
-          "OPERATIONAL": "operational"
+          "OPERATIONAL": "operational",
+          "UNKNOWN": "unknown"
         },
         "qualified_name": "docforge_sdk.models.health.CollectionListVerdict"
       },
@@ -2129,7 +2140,8 @@
           "DOWN": "down",
           "EMPTY": "empty",
           "INGEST_UNAVAILABLE": "ingest_unavailable",
-          "OPERATIONAL": "operational"
+          "OPERATIONAL": "operational",
+          "UNKNOWN": "unknown"
         },
         "qualified_name": "docforge_sdk.models.health.HealthVerdict"
       },
@@ -2137,13 +2149,25 @@
         "kind": "model",
         "qualified_name": "docforge_sdk.models.health.IngestHealth"
       },
+      "ProbeOutcome": {
+        "kind": "enum",
+        "members": {
+          "DEGRADED": "degraded",
+          "DOWN": "down",
+          "REACHABLE": "reachable",
+          "UNKNOWN": "unknown"
+        },
+        "qualified_name": "docforge_sdk.models.health.ProbeOutcome"
+      },
       "ProbeStatus": {
         "kind": "enum",
         "members": {
           "AUTH_FAILED": "auth_failed",
+          "BLOCKED": "blocked",
           "NOT_CONFIGURED": "not_configured",
           "OK": "ok",
           "SKIPPED": "skipped",
+          "UNKNOWN": "unknown",
           "UNREACHABLE": "unreachable"
         },
         "qualified_name": "docforge_sdk.models.health.ProbeStatus"
@@ -2151,6 +2175,10 @@
       "ProviderProbeResult": {
         "kind": "model",
         "qualified_name": "docforge_sdk.models.health.ProviderProbeResult"
+      },
+      "RecordedProbe": {
+        "kind": "model",
+        "qualified_name": "docforge_sdk.models.health.RecordedProbe"
       },
       "SearchHealth": {
         "kind": "model",

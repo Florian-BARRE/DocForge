@@ -1,5 +1,6 @@
-"""The engine lifts a scored node's quality score onto its execution record — like ``_usage``,
-independently of the trace level — and leaves it None for a non-scored node."""
+# ====== Code Summary ======
+# The engine lifts a scored node's quality score onto its execution record — like ``_usage``,
+# independently of the trace level — and leaves it None for a non-scored node.
 
 import asyncio
 

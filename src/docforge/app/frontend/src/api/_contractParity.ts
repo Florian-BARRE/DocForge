@@ -39,7 +39,7 @@ import type {
   PageInfo,
 } from "./explorer";
 import type {
-  AssumptionOverrides, Collection, EstimateOverrides, FieldSpec, ModelRateOverride, RateOverrides,
+  AssumptionOverrides, Collection, CollectionHealthSummary, CollectionListItem, EstimateOverrides, RecordedProbe, FieldSpec, ModelRateOverride, RateOverrides,
   SchemaDiff, SchemaDiffModifiedField, SchemaDiffRename, UpdateCollectionResponse,
 } from "./collections";
 import type { CollectionAlias, SetCollectionAliasResponse } from "./collectionAliases";
@@ -171,6 +171,18 @@ export type _CollectionParity = Expect<
   Equal<
     Normalize<Omit<Collection, "fields" | "estimate_overrides">>,
     Normalize<Omit<Schemas["CollectionModel"], "fields" | "estimate_overrides">>
+  >
+>;
+
+// The fleet-list row = the same contract + the health summary (the recorded probe, with its date).
+export type _RecordedProbeParity = Expect<Equal<Normalize<RecordedProbe>, Normalize<Schemas["RecordedProbe"]>>>;
+export type _CollectionHealthSummaryParity = Expect<
+  Equal<Normalize<CollectionHealthSummary>, Normalize<Schemas["CollectionHealthSummary"]>>
+>;
+export type _CollectionListItemParity = Expect<
+  Equal<
+    Normalize<Omit<CollectionListItem, "fields" | "estimate_overrides">>,
+    Normalize<Omit<Schemas["CollectionListItem"], "fields" | "estimate_overrides">>
   >
 >;
 

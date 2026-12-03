@@ -1,6 +1,7 @@
-"""BundleWriter / BundleArchive / BundleReader: the on-disk contract — streamed JSONL + deduped
-blob bytes, tar(+zstd) round-trip, and the fail-fast integrity gates (per-file checksum + blob
-content-address). These are the guards that make an import refuse a tampered/truncated bundle."""
+# ====== Code Summary ======
+# BundleWriter / BundleArchive / BundleReader: the on-disk contract — streamed JSONL + deduped
+# blob bytes, tar(+zstd) round-trip, and the fail-fast integrity gates (per-file checksum + blob
+# content-address). These are the guards that make an import refuse a tampered/truncated bundle.
 
 import hashlib
 

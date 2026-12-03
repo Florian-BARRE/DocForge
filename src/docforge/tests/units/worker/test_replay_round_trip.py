@@ -1,5 +1,6 @@
-"""Replay IR round-trip — a run's IR persisted through the REAL RunTranslator, read back through
-the shared IRBundleAdapter (pipeline-scope ids), rebuilds the SAME chunks the original run produced."""
+# ====== Code Summary ======
+# Replay IR round-trip — a run's IR persisted through the REAL RunTranslator, read back through
+# the shared IRBundleAdapter (pipeline-scope ids), rebuilds the SAME chunks the original run produced.
 
 import uuid
 from types import SimpleNamespace

@@ -8,14 +8,15 @@
 #     round — but a fresh, ephemeral client is used per round (it re-resolves DNS, unlike a long-lived
 #     worker pool), which is exactly why the app probe can read reachable while an in-flight worker call
 #     to a just-restarted sidecar fails. The probe's `transport=` seam lets us assert all of this offline.
-# `backend` imports are deferred into the test bodies: the api-dir autouse fixture boots the app (putting
-# app/ on sys.path) before any body runs — a module-scope `backend` import would fail at collection time.
 
 # ====== Standard Library Imports ======
 import asyncio
 
 # ====== Third-Party Library Imports ======
 import httpx
+
+# ====== Internal Project Imports ======
+from backend.libs.capabilities.probe import SidecarProbe
 
 
 def _run(coro):
@@ -25,7 +26,6 @@ def _run(coro):
 
 def test_reachable_only_on_a_ready_200_and_reads_advertised_device() -> None:
     """A ready 200 with a device body → reachable=True + the advertised device, no detail note."""
-    from backend.libs.capabilities.probe import SidecarProbe  # noqa: PLC0415 — deferred
 
     def handler(request: httpx.Request) -> httpx.Response:
         assert request.url.path == "/health"
@@ -43,7 +43,6 @@ def test_reachable_only_on_a_ready_200_and_reads_advertised_device() -> None:
 
 def test_readiness_503_is_reported_reachable_false_not_ready() -> None:
     """A sidecar still loading answers 503 → NOT reachable, with a 'not ready' detail (never a crash)."""
-    from backend.libs.capabilities.probe import SidecarProbe  # noqa: PLC0415 — deferred
 
     def handler(request: httpx.Request) -> httpx.Response:
         return httpx.Response(503, json={"status": "loading", "ready": False})
@@ -66,7 +65,6 @@ def test_connect_error_reads_unreachable_and_never_propagates() -> None:
     opens a fresh connection here, so once the sidecar is back it succeeds — a long-lived worker pool
     reusing a dead connection is a separate, worker-side concern.
     """
-    from backend.libs.capabilities.probe import SidecarProbe  # noqa: PLC0415 — deferred
 
     def handler(request: httpx.Request) -> httpx.Response:
         raise httpx.ConnectError("All connection attempts failed", request=request)
@@ -83,7 +81,6 @@ def test_connect_error_reads_unreachable_and_never_propagates() -> None:
 
 def test_result_map_is_memoised_within_the_ttl_then_refreshed() -> None:
     """A burst within the TTL costs ONE probe round; a zero TTL refreshes on every call."""
-    from backend.libs.capabilities.probe import SidecarProbe  # noqa: PLC0415 — deferred
 
     calls = {"n": 0}
 

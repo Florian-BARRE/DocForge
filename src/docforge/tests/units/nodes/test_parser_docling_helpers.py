@@ -1,9 +1,9 @@
-"""The Docling→IR provenance mapper: a bbox must always normalize to a FINITE bbox inside the [0, 1]
-unit square, even when the page size is degenerate (missing/zero/negative dimension) or the bbox
-coordinates fall outside the page or are non-finite. This is the Provenance bbox contract the
-pp_structure parser already honors; docling now matches it. All fakes are plain objects — no docling
-install is needed (the helpers module imports no docling).
-"""
+# ====== Code Summary ======
+# The Docling→IR provenance mapper: a bbox must always normalize to a FINITE bbox inside the [0, 1]
+# unit square, even when the page size is degenerate (missing/zero/negative dimension) or the bbox
+# coordinates fall outside the page or are non-finite. This is the Provenance bbox contract the
+# pp_structure parser already honors; docling now matches it. All fakes are plain objects — no docling
+# install is needed (the helpers module imports no docling).
 
 import math
 

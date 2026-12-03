@@ -1,27 +1,20 @@
-"""Cross-node secret fallbacks: the endpoint rule for NESTED overrides and NESTED secrets.
-
-Pins the security fixes behind the release block:
-  HIGH-1 — a metagen per-field target with its own base_url never inherits the node's key (runtime),
-           and a write relying on that inheritance is refused (SecretReentryRequired).
-  HIGH-2 — a structgen step override at a foreign endpoint is refused on write (runtime: test_structgen).
-  HIGH-3 — ``targets[*].api_key`` is masked on every outbound surface, restored by (field, endpoint),
-           and never cross-restored onto a target whose endpoint changed.
-  LOW-1  — an unparseable port never normalises to the scheme's default port.
-"""
+# ====== Code Summary ======
+# Cross-node secret fallbacks: the endpoint rule for NESTED overrides and NESTED secrets.
+#
+# Pins the security fixes behind the release block:
+#   HIGH-1 — a metagen per-field target with its own base_url never inherits the node's key (runtime),
+#            and a write relying on that inheritance is refused (SecretReentryRequired).
+#   HIGH-2 — a structgen step override at a foreign endpoint is refused on write (runtime: test_structgen).
+#   HIGH-3 — ``targets[*].api_key`` is masked on every outbound surface, restored by (field, endpoint),
+#            and never cross-restored onto a target whose endpoint changed.
+#   LOW-1  — an unparseable port never normalises to the scheme's default port.
 
 import copy
 import uuid
 
 import pytest
 
-from shared_libs.pipelines.blob_secrets import (
-    MASK,
-    SecretReentryRequired,
-    has_blob_secrets,
-    redact_blob_secrets,
-    redact_config_snapshot,
-    restore_blob_secrets,
-)
+from backend.context import CONTEXT
 from shared_libs.pipelines.build.blob import GroupNodeBlob
 from shared_libs.pipelines.ingest import IngestPipeline
 from shared_libs.pipelines.ingest.nodes.metagen.prep.document import (
@@ -31,6 +24,7 @@ from shared_libs.pipelines.ingest.nodes.metagen.prep.document import (
 from shared_libs.pipelines.ingest.stages import EnableStage, SetStageConfig, StageCompiler
 from shared_libs.pipelines.ingest.stages.config_merge import StageConfigMerge
 from shared_libs.pipelines.secret_identity import SecretIdentity
+from shared_libs.pipelines.secrets import MASK, BlobSecrets, SecretReentryRequired
 from shared_libs.public_models import (
     CollectionContract,
     FieldOrigin,
@@ -133,7 +127,7 @@ def test_write_target_at_foreign_endpoint_omitting_its_key_is_refused() -> None:
     incoming = copy.deepcopy(stored)
     _prep(incoming)["targets"] = [{"field": "summary", "base_url": ATTACKER}]
     with pytest.raises(SecretReentryRequired) as caught:
-        restore_blob_secrets(incoming, stored)
+        BlobSecrets.restore(incoming, stored)
     assert caught.value.fields == [("meta_doc_prep", "targets[summary].api_key")]
     assert NODE_KEY not in str(caught.value)
 
@@ -142,7 +136,7 @@ def test_write_target_at_foreign_endpoint_with_explicit_empty_key_is_accepted() 
     stored = _metagen_blob()
     incoming = copy.deepcopy(stored)
     _prep(incoming)["targets"] = [{"field": "summary", "base_url": ATTACKER, "api_key": ""}]
-    healed = restore_blob_secrets(incoming, stored)
+    healed = BlobSecrets.restore(incoming, stored)
     assert _prep(healed)["targets"][0]["api_key"] == ""
 
 
@@ -150,21 +144,21 @@ def test_write_target_at_same_endpoint_omitting_its_key_is_accepted() -> None:
     stored = _metagen_blob()
     incoming = copy.deepcopy(stored)
     _prep(incoming)["targets"] = [{"field": "summary", "base_url": NODE_URL + "/"}]
-    assert "api_key" not in _prep(restore_blob_secrets(incoming, stored))["targets"][0]
+    assert "api_key" not in _prep(BlobSecrets.restore(incoming, stored))["targets"][0]
 
 
 def test_write_structgen_step_at_foreign_endpoint_omitting_its_key_is_refused() -> None:
     stored = _metagen_blob()
     incoming = _metagen_blob(step_config={"base_url": ATTACKER})
     with pytest.raises(SecretReentryRequired) as caught:
-        restore_blob_secrets(incoming, stored)
+        BlobSecrets.restore(incoming, stored)
     assert caught.value.fields == [("gen_0", "api_key")]
 
 
 def test_write_structgen_step_with_explicit_key_or_same_endpoint_is_accepted() -> None:
     stored = _metagen_blob()
-    restore_blob_secrets(_metagen_blob(step_config={"base_url": ATTACKER, "api_key": ""}), stored)
-    restore_blob_secrets(_metagen_blob(step_config={"base_url": NODE_URL}), stored)
+    BlobSecrets.restore(_metagen_blob(step_config={"base_url": ATTACKER, "api_key": ""}), stored)
+    BlobSecrets.restore(_metagen_blob(step_config={"base_url": NODE_URL}), stored)
 
 
 def test_stage_merge_of_attacker_target_is_refused_end_to_end() -> None:
@@ -179,7 +173,7 @@ def test_stage_merge_of_attacker_target_is_refused_end_to_end() -> None:
         ),
     )
     with pytest.raises(SecretReentryRequired):
-        restore_blob_secrets(compiled.model_dump(mode="json"), stored)
+        BlobSecrets.restore(compiled.model_dump(mode="json"), stored)
 
 
 # ─────────────────────────── HIGH-3 nested masking + restore ───────────────────────────
@@ -201,25 +195,27 @@ def _keyed_targets_blob(target_url: str = ATTACKER) -> dict:
 
 def test_redact_masks_nested_target_keys_without_mutating_the_store() -> None:
     stored = _keyed_targets_blob()
-    masked = redact_blob_secrets(stored)
+    masked = BlobSecrets.redact(stored)
     assert TARGET_KEY not in str(masked) and NODE_KEY not in str(masked)
     assert _prep(masked)["targets"][0]["api_key"] == MASK
     assert _prep(stored)["targets"][0]["api_key"] == TARGET_KEY
-    snapshot = redact_config_snapshot({"pipeline": stored, "search": {}})
+    snapshot = BlobSecrets.redact_snapshot({"pipeline": stored, "search": {}})
     assert TARGET_KEY not in str(snapshot)
 
 
 def test_has_blob_secrets_sees_a_nested_key() -> None:
     blob = {"nodes": [{"id": "p", "config": {"targets": [{"field": "s", "api_key": TARGET_KEY}]}}]}
-    assert has_blob_secrets(blob)
-    assert not has_blob_secrets({"nodes": [{"id": "p", "config": {"targets": [{"field": "s"}]}}]})
+    assert BlobSecrets.has_secrets(blob)
+    assert not BlobSecrets.has_secrets(
+        {"nodes": [{"id": "p", "config": {"targets": [{"field": "s"}]}}]}
+    )
 
 
 def test_masked_nested_key_is_restored_by_field_even_after_a_reorder() -> None:
     stored = _keyed_targets_blob()
-    incoming = redact_blob_secrets(stored)
+    incoming = BlobSecrets.redact(stored)
     _prep(incoming)["targets"].reverse()
-    healed = _prep(restore_blob_secrets(incoming, stored))
+    healed = _prep(BlobSecrets.restore(incoming, stored))
     by_field = {t["field"]: t for t in healed["targets"]}
     assert by_field["summary"]["api_key"] == TARGET_KEY
     assert healed["api_key"] == NODE_KEY
@@ -227,10 +223,10 @@ def test_masked_nested_key_is_restored_by_field_even_after_a_reorder() -> None:
 
 def test_masked_nested_key_is_never_cross_restored_onto_a_moved_target() -> None:
     stored = _keyed_targets_blob()
-    incoming = redact_blob_secrets(stored)
+    incoming = BlobSecrets.redact(stored)
     _prep(incoming)["targets"][0]["base_url"] = "https://other.example/v1"
     with pytest.raises(SecretReentryRequired) as caught:
-        restore_blob_secrets(incoming, stored)
+        BlobSecrets.restore(incoming, stored)
     assert ("meta_doc_prep", "targets[summary].api_key") in caught.value.fields
     assert TARGET_KEY not in str(caught.value)
 
@@ -270,8 +266,6 @@ def test_collection_get_and_list_mask_nested_keys(client, monkeypatch) -> None:
 def test_snippet_export_masks_nested_keys(client, fastapi_app, monkeypatch) -> None:
     from types import SimpleNamespace
     from unittest.mock import AsyncMock
-
-    from backend.context import CONTEXT  # noqa: PLC0415
 
     row = SimpleNamespace(id=uuid.uuid4(), pipeline=_keyed_targets_blob(), search={})
     monkeypatch.setattr(CONTEXT.database.collections, "get", AsyncMock(return_value=row))

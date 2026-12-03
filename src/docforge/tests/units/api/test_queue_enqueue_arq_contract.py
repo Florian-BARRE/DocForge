@@ -1,26 +1,28 @@
-"""QueueClient.enqueue_ingest against a REAL ``ArqRedis`` (backed by fakeredis, no network) — a
-deeper regression lock than ``test_queue_enqueue.py``'s ``AsyncMock``-captured call. That file
-asserts what OUR code passes to ``pool.enqueue_job``; this one runs the call through arq's actual
-``enqueue_job`` (its WATCH/MULTI/EXEC pipeline + ``serialize_job``) and inspects what got written to
-the wire, so it would also catch a future bug where a kwarg is spelled like a REAL control kwarg
-(e.g. ``_job_ttl`` vs ``_expires``) but isn't one — a class of typo the pure-mock test can't see,
-since arq itself (not our assertion) is what decides a kwarg is unknown and stuffs it into the task
-args. Root cause of the shipped bug: ``_job_timeout`` is not one of arq's named control kwargs
-(``_job_id``/``_queue_name``/``_defer_until``/``_defer_by``/``_expires``/``_job_try``), so it silently
-fell into ``**kwargs`` and was serialized as a task argument — ``ingest_document(doc_id, job_id,
-_job_timeout=30)`` then crashed at dispatch with an unexpected keyword argument.
-
-fakeredis, not a real Redis: stays in the serviceless suite (no service, no network).
-"""
+# ====== Code Summary ======
+# QueueClient.enqueue_ingest against a REAL ``ArqRedis`` (backed by fakeredis, no network) — a
+# deeper regression lock than ``test_queue_enqueue.py``'s ``AsyncMock``-captured call. That file
+# asserts what OUR code passes to ``pool.enqueue_job``; this one runs the call through arq's actual
+# ``enqueue_job`` (its WATCH/MULTI/EXEC pipeline + ``serialize_job``) and inspects what got written to
+# the wire, so it would also catch a future bug where a kwarg is spelled like a REAL control kwarg
+# (e.g. ``_job_ttl`` vs ``_expires``) but isn't one — a class of typo the pure-mock test can't see,
+# since arq itself (not our assertion) is what decides a kwarg is unknown and stuffs it into the task
+# args. Root cause of the shipped bug: ``_job_timeout`` is not one of arq's named control kwargs
+# (``_job_id``/``_queue_name``/``_defer_until``/``_defer_by``/``_expires``/``_job_try``), so it silently
+# fell into ``**kwargs`` and was serialized as a task argument — ``ingest_document(doc_id, job_id,
+# _job_timeout=30)`` then crashed at dispatch with an unexpected keyword argument.
+#
+# fakeredis, not a real Redis: stays in the serviceless suite (no service, no network).
 
 import fakeredis
+from arq.connections import ArqRedis
 from arq.constants import job_key_prefix
 from arq.jobs import deserialize_job_raw
+
+from backend.utils.queue import QueueClient
 
 
 async def _fake_pool():
     """A real ``ArqRedis`` wired onto an in-memory fakeredis backend."""
-    from arq.connections import ArqRedis  # noqa: PLC0415
 
     fake = fakeredis.FakeAsyncRedis()
     return ArqRedis(connection_pool=fake.connection_pool), fake
@@ -39,10 +41,9 @@ async def test_enqueue_ingest_wire_payload_has_no_stray_kwargs(fastapi_app) -> N
     ``force`` is part of ingest_document's signature (a normal task kwarg, like correlation_id), so it
     is NOT a stray kwarg — the contract this guards is that no UNDECLARED / arq-control kwarg leaks
     onto the wire (which would be stuffed into the task args and crash the worker at dispatch)."""
-    from backend.utils.queue import QueueClient  # noqa: PLC0415
 
     pool, fake = await _fake_pool()
-    client = QueueClient("redis://localhost:6379")
+    client = QueueClient("redis://localhost:6379", job_expires_seconds=86400)
     client._pool = pool
     try:
         await client.enqueue_ingest("doc-1", "job-1")

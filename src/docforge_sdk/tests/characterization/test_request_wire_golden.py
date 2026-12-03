@@ -1,5 +1,5 @@
 # ====== Code Summary ======
-# Characterization of the SDK's wire behaviour (safety net of the R-25 transport/resource split):
+# Characterization of the SDK's wire behaviour (safety net of the transport/resource split):
 # for a fixed set of arguments, every public resource method produces one exact HTTP request (method,
 # URL with query, headers that matter, body). Three guarantees: the async and the sync client send the
 # SAME bytes; that request equals the committed golden; and the call table covers every public method

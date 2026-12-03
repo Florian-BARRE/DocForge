@@ -110,7 +110,7 @@ async def test_import_collection_http_transport_traversal_refused_sdk_not_called
     """(b) HTTP + traversal escaping the inbox: refused, sdk.transfers.import_collection unused."""
     inbox = tmp_path / "inbox"
     inbox.mkdir()
-    (tmp_path / "secret.env").write_text("DOCFORGE_API_TOKEN=root")
+    (tmp_path / "secret.env").write_text("DOCFORGE_API_TOKEN=root", encoding="utf-8")
     guard = PathGuard(confine=True, inbox_dir=inbox)
     mcp, sdk = _register_with_fake_sdk(guard)
     import_mock = AsyncMock()
@@ -130,7 +130,7 @@ async def test_import_collection_http_transport_symlink_escape_refused_sdk_not_c
     inbox = tmp_path / "inbox"
     inbox.mkdir()
     secret = tmp_path / "secret.env"
-    secret.write_text("DOCFORGE_API_TOKEN=root")
+    secret.write_text("DOCFORGE_API_TOKEN=root", encoding="utf-8")
     escape_link = inbox / "looks-safe.dcexport"
     escape_link.symlink_to(secret)
     guard = PathGuard(confine=True, inbox_dir=inbox)

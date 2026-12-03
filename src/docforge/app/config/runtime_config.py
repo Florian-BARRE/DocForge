@@ -1,35 +1,24 @@
 # ====== Code Summary ======
-# App (FastAPI) runtime config — extends the shared BaseRuntimeConfig with web-only
-# settings the worker never needs (FastAPI, CORS, SSE fan-out, resource admission).
-# Imported as `from config import RUNTIME_CONFIG` (resolves to this app's config tree).
+# App (FastAPI) runtime config: the web-only settings the worker never needs (FastAPI, CORS, SSE
+# fan-out, resource admission) next to the stores both processes share, one banner per section.
+# Imported as `from config import RUNTIME_CONFIG` (resolves to this app's config tree). Every variable
+# is read once, when this module is imported: the bootstrap (bootstrap.py) readies the process and
+# loads the local .env first, then the class body reads the environment, then the log sinks and the
+# import paths are installed.
 
-# ====== Standard Library Imports =====
-
+# ====== Standard Library Imports ======
 import pathlib
-import sys
 
 # ====== Third-Party Library Imports ======
-from configplusplus import EnvConfigLoader, env, safe_load_envs
-from loggerplusplus import formats as lpp_formats
-from loggerplusplus import loggerplusplus
+from configplusplus import EnvConfigLoader, env
 
+# ====== Local Project Imports ======
+from .bootstrap import RuntimeBootstrap
+from .checks import AppConfigChecks
 from .helpers import RuntimePathHelpers
 
-# ─── Console must speak UTF-8 (Windows defaults to cp1252 and chokes on the config dump) ───
-if hasattr(sys.stdout, "reconfigure"):
-    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-
-# ─── Reset logger before anything else ───
-loggerplusplus.remove()
-
-# ─── Local development: load services/docforge/.env ───
-# In containers the variables are injected by compose and this loads nothing.
-safe_load_envs(
-    path=pathlib.Path(__file__).resolve().parent.parent.parent.parent.parent
-    / "services"
-    / "docforge",
-    verbose=False,
-)
+# ─── UTF-8 console, logger reset and the local .env: BEFORE the class body reads the environment ───
+RuntimeBootstrap.prepare_process()
 
 
 class RUNTIME_CONFIG(EnvConfigLoader):
@@ -46,17 +35,10 @@ class RUNTIME_CONFIG(EnvConfigLoader):
     PATH_ROOT_DIR_APP_FRONTEND = PATH_ROOT_DIR_APP / "frontend" / "dist"
 
     # Internal libraries directories
-    #
-    # backend/libs:
-    #   Added directly to sys.path.
-    #   Allows imports like:
-    #       import my_backend_lib
-    #
-    # shared/libs:
-    #   Exposed as the package alias `shared_libs`.
-    #   Allows imports like:
-    #       import shared_libs.xxx
-    #       from shared_libs import xxx
+    # - backend/libs is added directly to sys.path, so a backend lib imports by its bare name
+    #   (`import my_backend_lib`).
+    # - shared/libs is exposed as the package alias `shared_libs` (`import shared_libs.xxx`,
+    #   `from shared_libs import xxx`).
     PATH_LIBS = PATH_ROOT_DIR_APP_BACKEND / "libs"
     PATH_SHARED_LIBS = PATH_ROOT_DIR_SHARED / "libs"
 
@@ -98,6 +80,15 @@ class RUNTIME_CONFIG(EnvConfigLoader):
     # cold provider (a cold CPU-hosted embedder's first encode can breach a tight cap → a 422). Raise
     # it on a slow/contended deployment; the default stays snappy.
     SEARCH_RUN_TIMEOUT_SECONDS: float = env("SEARCH_RUN_TIMEOUT_SECONDS", cast=float, default=30.0)
+
+    # Deployment-wide ceiling on ONE uploaded document (POST /documents), enforced on the raw request
+    # stream before the multipart body is parsed and spooled to disk. A collection's own
+    # max_file_size_bytes still applies (422) and cannot raise it: the collection is named inside the
+    # body, so only this ceiling is known while the body arrives. Past it → 422. Default 1 GiB (the
+    # admission path holds the whole document in memory, so far larger is not served anyway).
+    DOCUMENT_UPLOAD_MAX_BYTES: int = env(
+        "DOCUMENT_UPLOAD_MAX_BYTES", cast=int, default=1024 * 1024 * 1024
+    )
 
     # ───── Pipeline dry-run preview (inline, synchronous — the interactive guardrails) ─────
     # A preview runs the INGEST graph inline on ONE document without persisting anything, so it is
@@ -194,9 +185,8 @@ class RUNTIME_CONFIG(EnvConfigLoader):
     # How long an IN-PROGRESS guard may sit before a retry is allowed to reclaim it (SECONDS). If the
     # original execution crashes (process killed) BEFORE caching a response, its in-progress row would
     # otherwise wedge every retry with a 409 until the full TTL above (+ GC) elapses. Past this
-    # (much shorter) window a retry atomically re-claims the record and re-runs; a genuinely in-flight
-    # request within the window still conflicts (409). Keep it comfortably above the slowest legitimate
-    # eligible handler (all are fast: create/patch a collection, a 202 reingest/export trigger).
+    # (much shorter) window a retry atomically re-claims the record and re-runs. A request still running
+    # renews its guard every third of this window, so a slow one is never re-run: its retry gets 409.
     IDEMPOTENCY_INPROGRESS_TTL_SECONDS: int = env(
         "IDEMPOTENCY_INPROGRESS_TTL_SECONDS", cast=int, default=300
     )
@@ -241,6 +231,10 @@ class RUNTIME_CONFIG(EnvConfigLoader):
     # Backpressure: a BULK enqueue whose size would push the arq queue depth past this is refused 429
     # (+ Retry-After). A single upload/reingest is never gated. 0 disables.
     QUEUE_MAX_DEPTH: int = env("QUEUE_MAX_DEPTH", cast=int, default=2000)
+    # How long a queued message may wait for a worker before arq drops it unrun (arq's own default is
+    # 24h, shorter than a deep backlog drains). A message that expires anyway is caught by the worker's
+    # reaper (the job fails as lost_from_queue, the document re-ingestable).
+    QUEUE_JOB_EXPIRES_SECONDS: int = env("QUEUE_JOB_EXPIRES_SECONDS", cast=int, default=1209600)
     # The Retry-After (seconds) hint sent with a queue_saturated 429.
     QUEUE_RETRY_AFTER_SECONDS: int = env("QUEUE_RETRY_AFTER_SECONDS", cast=int, default=60)
     # Per-call cap on a bulk DELETE selection: a filter selector matching MORE than this deletes only
@@ -367,71 +361,22 @@ class RUNTIME_CONFIG(EnvConfigLoader):
     @classmethod
     def validate(cls) -> None:
         """
-        Fail a misconfigured boot LOUDLY instead of bricking the app silently.
-
-        Enforces two auth-related invariants at startup (call from the entrypoint before the app
-        is built):
+        Fail a misconfigured boot LOUDLY instead of bricking the app silently (call from the
+        entrypoint before the app is built): the standard configplusplus validation, then the
+        cross-variable rules of ``AppConfigChecks``.
 
         Raises:
-            RuntimeError: When ``AUTH_ENABLED`` is on but no ``AUTH_ROOT_TOKEN`` is set — an
-                unrecoverable lockout, since no root key can ever be bootstrapped and every
-                ``/api/v1`` route would 401 with no way back in.
+            RuntimeError: When ``AUTH_ENABLED`` is on but no ``AUTH_ROOT_TOKEN`` is set.
         """
         # 1. Standard configplusplus validation first.
         super().validate()
 
-        # 2. Auth ON with no root token is an unrecoverable lockout — refuse to boot.
-        if cls.AUTH_ENABLED and not cls.AUTH_ROOT_TOKEN:
-            raise RuntimeError(
-                "AUTH_ENABLED is true but AUTH_ROOT_TOKEN is empty — no root key can be "
-                "provisioned and every /api/v1 route would 401 with no recovery. Set "
-                "AUTH_ROOT_TOKEN or disable AUTH_ENABLED."
-            )
-
-        # 3. Auth ON behind a wildcard CORS policy is a dangerous combination — warn loudly (the
-        #    app sets allow_credentials=false, so it is not an outright lockout, only a smell).
-        origins = {o.strip() for o in cls.FASTAPI_CORS_ALLOWED_ORIGINS.split(",") if o.strip()}
-        if cls.AUTH_ENABLED and "*" in origins:
-            loggerplusplus.bind(identifier="RUNTIME_CONFIG").warning(
-                f"AUTH_ENABLED is true while CORS allows all origins ('*') — bearer-protected "
-                f"routes are reachable cross-origin; pin FASTAPI_CORS_ALLOWED_ORIGINS in production"
-            )
+        # 2. The cross-variable startup rules (auth lockout refused, wildcard CORS warned).
+        AppConfigChecks.validate(cls)
 
 
 # ─── Apply logging configuration AFTER class definition ───
-lpp_format = getattr(
-    lpp_formats,
-    RUNTIME_CONFIG.LOGGING_LPP_FORMAT,
-    lpp_formats.DebugFormat,
-)()
-
-# Surface the request/job correlation id at the tail of every line. The field name here is a raw
-# loguru template token (like {message}) and MUST match CorrelationContext.FIELD — shared_libs cannot
-# be imported this early. The neutral "-" default is seeded below so this token always resolves; the
-# real per-record value is written by CorrelationContext's patcher (installed in the entrypoint).
-lpp_format = f"{lpp_format} <light-black>| cid=</light-black><cyan>{{extra[correlation_id]}}</cyan>"
-loggerplusplus.configure(extra={"correlation_id": "-"})
-
-if RUNTIME_CONFIG.LOGGING_ENABLE_CONSOLE:
-    loggerplusplus.add(
-        sink=sys.stdout,
-        level=RUNTIME_CONFIG.LOGGING_CONSOLE_LEVEL,
-        format=lpp_format,
-    )
-
-if RUNTIME_CONFIG.LOGGING_ENABLE_FILE:
-    loggerplusplus.add(
-        pathlib.Path("logs"),
-        level=RUNTIME_CONFIG.LOGGING_FILE_LEVEL,
-        format=lpp_format,
-        rotation="1 week",
-        retention="30 days",
-        compression="zip",
-        encoding="utf-8",
-        enqueue=True,
-        backtrace=True,
-        diagnose=False,
-    )
+RuntimeBootstrap.install_log_sinks(RUNTIME_CONFIG)
 
 # ─── Register runtime import paths AFTER logger setup ───
 RuntimePathHelpers.add_to_python_path(RUNTIME_CONFIG.PATH_LIBS)

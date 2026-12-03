@@ -1,30 +1,23 @@
-"""QueueClient.get_preview_result — the poll mapping from arq job state to the coarse preview status.
+# ====== Code Summary ======
+# QueueClient.get_preview_result — the poll mapping from arq job state to the coarse preview status.
+#
+# The preview job keeps its result in Redis; this maps the arq JobStatus (+ the stored JobResult) to the
+# ``(status, result_dict | None, error | None)`` the poll endpoint returns. A completed successful job
+# yields the PreviewResponse dict; a not-yet-terminal job yields pending/running with no result; an
+# unknown/expired id yields not_found; a hard-crashed job (success=False) yields failed with the reason.
 
-The preview job keeps its result in Redis; this maps the arq JobStatus (+ the stored JobResult) to the
-``(status, result_dict | None, error | None)`` the poll endpoint returns. A completed successful job
-yields the PreviewResponse dict; a not-yet-terminal job yields pending/running with no result; an
-unknown/expired id yields not_found; a hard-crashed job (success=False) yields failed with the reason.
-"""
-
-import pathlib
-import sys
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
+from arq.jobs import JobStatus
 
-_APP_DIR = str(pathlib.Path(__file__).resolve().parents[3] / "app")
-if _APP_DIR not in sys.path:
-    sys.path.insert(0, _APP_DIR)
-
-from arq.jobs import JobStatus  # noqa: E402
-
-from backend.utils import queue as queue_mod  # noqa: E402
+from backend.utils import queue as queue_mod
 
 
 def _client_with_fake_job(monkeypatch, status, info):
     """Build a QueueClient whose arq Job returns the given status + result_info."""
-    client = queue_mod.QueueClient("redis://localhost:6379")
+    client = queue_mod.QueueClient("redis://localhost:6379", job_expires_seconds=86400)
     client._pool = object()  # non-None so __get_pool short-circuits (no real connection)
     fake_job = SimpleNamespace(
         status=AsyncMock(return_value=status),

@@ -1,13 +1,13 @@
-"""The shared HttpClientPool — the connection-reuse fix for the raw-httpx nodes.
-
-These pin the one behaviour the whole fix exists for: a node that calls its endpoint more than once
-(successive batches, or retries) constructs its httpx.AsyncClient ONCE and reuses the kept-alive
-connection, instead of paying a fresh socket + TLS handshake per call. Everything is offline: the
-real ``httpx.AsyncClient`` is monkeypatched with a stand-in that counts its own constructions.
-
-The autouse ``_reset_http_pool`` fixture (conftest.py) clears the process-wide pool before each
-test, so the reuse asserted here is strictly WITHIN a single test.
-"""
+# ====== Code Summary ======
+# The shared HttpClientPool — the connection-reuse fix for the raw-httpx nodes.
+#
+# These pin the one behaviour the whole fix exists for: a node that calls its endpoint more than once
+# (successive batches, or retries) constructs its httpx.AsyncClient ONCE and reuses the kept-alive
+# connection, instead of paying a fresh socket + TLS handshake per call. Everything is offline: the
+# real ``httpx.AsyncClient`` is monkeypatched with a stand-in that counts its own constructions.
+#
+# The autouse ``_reset_http_pool`` fixture (conftest.py) clears the process-wide pool before each
+# test, so the reuse asserted here is strictly WITHIN a single test.
 
 import asyncio
 

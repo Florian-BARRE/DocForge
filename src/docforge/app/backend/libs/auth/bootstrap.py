@@ -10,7 +10,6 @@
 from loggerplusplus import loggerplusplus
 
 # ====== Internal Project Imports ======
-from config import RUNTIME_CONFIG
 from shared_libs.services.db.postgresql.tables import ApiKey, AppUser, UserRole
 
 # ====== Local Project Imports ======
@@ -87,20 +86,24 @@ class AuthBootstrap:
         cls.logger.info(f"Provisioned root API key (prefix={prefix}...)")
 
     @classmethod
-    async def ensure_root_credential(cls) -> None:
+    async def ensure_root_credential(cls, auth_enabled: bool, root_token: str) -> None:
         """
         Provision the root user + key when auth is on and a token is configured.
 
         Best-effort: any store error at boot is logged and swallowed so the app still starts.
+
+        Args:
+            auth_enabled (bool): Whether authentication is on (off → nothing to provision).
+            root_token (str): The configured bootstrap root token plaintext ("" = none supplied).
         """
         # 1. Nothing to do unless auth is on AND a bootstrap token was supplied.
-        if not RUNTIME_CONFIG.AUTH_ENABLED or not RUNTIME_CONFIG.AUTH_ROOT_TOKEN:
+        if not auth_enabled or not root_token:
             return
 
         # 2. Provision idempotently; a store down at boot must not crash the app.
         try:
             root = await cls.__ensure_root_user()
-            await cls.__ensure_root_key(root, RUNTIME_CONFIG.AUTH_ROOT_TOKEN)
+            await cls.__ensure_root_key(root, root_token)
         except Exception as exc:
             cls.logger.error(
                 f"Root credential bootstrap skipped (store unreachable at boot): {exc}"

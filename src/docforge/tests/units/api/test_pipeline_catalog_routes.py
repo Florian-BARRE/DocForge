@@ -1,12 +1,11 @@
-"""The parameterized pipeline design surface (Wave 2 seam): the PipelineRegistry now backs the
-router, so `GET /pipelines` discovers BOTH ingest and search, `/pipelines/{key}` serves each
-pipeline's palette + default blob, and the ingest surface stays byte-identical (non-regression).
-The stage rail is ingest-only today: `/pipelines/search/stages/view` 404s and the search index entry
-carries no stage URLs.
-
-Uses the real FastAPI app via the `client` fixture (see conftest.py) — the deferred-import rule does
-not apply to HTTP calls, only to `from backend...` imports.
-"""
+# ====== Code Summary ======
+# The parameterized pipeline design surface (Wave 2 seam): the PipelineRegistry now backs the
+# router, so `GET /pipelines` discovers BOTH ingest and search, `/pipelines/{key}` serves each
+# pipeline's palette + default blob, and the ingest surface stays byte-identical (non-regression).
+# The stage rail is ingest-only today: `/pipelines/search/stages/view` 404s and the search index entry
+# carries no stage URLs.
+#
+# Uses the real FastAPI app via the `client` fixture (see conftest.py).
 
 
 def test_index_lists_ingest_and_search(client) -> None:

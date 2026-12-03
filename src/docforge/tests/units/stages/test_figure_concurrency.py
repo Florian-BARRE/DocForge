@@ -1,14 +1,14 @@
-"""Knob A — the per-figure enrich loop's max_concurrency is read from the enrich stage config.
-
-``figure_concurrency`` threads blob -> PipelineState (StateReader) -> the assembled per_figure
-ForEach, defaulting to 4 when a stored blob omits it (no migration, no break). Raising it
-parallelises the paid VLM/OCR calls for image-heavy docs.
-
-The plumbing tests below only prove the NUMBER flows through unmutated; ``test_concurrency_is_
-enforced_at_runtime_by_the_engine`` proves the number actually BOUNDS the engine's real execution
-(a live semaphore around ``asyncio.gather``, not just a stored int) — see
-``ForEachRunner._collect_items`` in ``shared_libs/pipelines/engine/foreach_runner.py``.
-"""
+# ====== Code Summary ======
+# Knob A — the per-figure enrich loop's max_concurrency is read from the enrich stage config.
+#
+# ``figure_concurrency`` threads blob -> PipelineState (StateReader) -> the assembled per_figure
+# ForEach, defaulting to 4 when a stored blob omits it (no migration, no break). Raising it
+# parallelises the paid VLM/OCR calls for image-heavy docs.
+#
+# The plumbing tests below only prove the NUMBER flows through unmutated; ``test_concurrency_is_
+# enforced_at_runtime_by_the_engine`` proves the number actually BOUNDS the engine's real execution
+# (a live semaphore around ``asyncio.gather``, not just a stored int) — see
+# ``ForEachRunner._collect_items`` in ``shared_libs/pipelines/engine/foreach_runner.py``.
 
 import asyncio
 

@@ -1,16 +1,15 @@
-"""SRE observability on the jobs router — triage filters, failure breakdown, new-failures, trends.
-
-Guards the V1 observability surface added for the SRE persona:
-  * GET /jobs threads the triage facets (stage / error class / id search / date range / sort) to the
-    data layer, and a job carries a ``duration_seconds``.
-  * GET /jobs/failures/breakdown rolls failures up three ways (cause / stage / collection), gated
-    fleet-vs-scoped exactly like the listing.
-  * GET /jobs/failures/new counts failures past a cursor (optionally returning ids).
-  * GET /jobs/timeseries reconstructs contiguous hourly buckets (done/failed/arrivals/backlog).
-
-CONTEXT.database is mocked; ``from backend...`` imports are deferred until the ``fastapi_app`` fixture
-has registered app/ on sys.path (see tests/units/api/conftest.py).
-"""
+# ====== Code Summary ======
+# SRE observability on the jobs router — triage filters, failure breakdown, new-failures, trends.
+#
+# Guards the V1 observability surface added for the SRE persona:
+#   * GET /jobs threads the triage facets (stage / error class / id search / date range / sort) to the
+#     data layer, and a job carries a ``duration_seconds``.
+#   * GET /jobs/failures/breakdown rolls failures up three ways (cause / stage / collection), gated
+#     fleet-vs-scoped exactly like the listing.
+#   * GET /jobs/failures/new counts failures past a cursor (optionally returning ids).
+#   * GET /jobs/timeseries reconstructs contiguous hourly buckets (done/failed/arrivals/backlog).
+#
+# CONTEXT.database is mocked.
 
 import uuid
 from datetime import UTC, datetime, timedelta
@@ -20,13 +19,20 @@ from unittest.mock import AsyncMock
 import pytest
 from fastapi import HTTPException
 
+from backend.context import CONTEXT
+from backend.libs.auth.principal import AuthPrincipal
+from backend.routers.jobs.models import JobStatus
+from backend.routers.jobs.monitoring_routes import failure_breakdown, job_timeseries, new_failures
+from backend.routers.jobs.router import list_jobs
+from shared_libs.services.db.postgresql.apis.job_api import FailureAggregates, TimeseriesAggregates
+from shared_libs.services.db.postgresql.tables import JobKind
+from shared_libs.services.db.postgresql.tables import JobStatus as JobStatusEnum
+
 COLL_A = "11111111-1111-1111-1111-111111111111"
 COLL_B = "22222222-2222-2222-2222-222222222222"
 
 
 def _principal(*, permissions):
-    from backend.libs.auth.principal import AuthPrincipal  # noqa: PLC0415
-
     key = SimpleNamespace(permissions=permissions, revoked_at=None, user_id="user-1")
     return AuthPrincipal(
         user=SimpleNamespace(is_active=True), key=key, is_full_access=permissions is None
@@ -45,9 +51,6 @@ def _full():
 
 
 async def test_list_jobs_threads_triage_filters_and_sort(fastapi_app, monkeypatch) -> None:
-    from backend.context import CONTEXT  # noqa: PLC0415
-    from backend.routers.jobs.router import list_jobs  # noqa: PLC0415
-
     list_page = AsyncMock(return_value=[])
     count = AsyncMock(return_value=3)
     jobs = SimpleNamespace(list_jobs_with_names=list_page, count_jobs=count)
@@ -97,13 +100,6 @@ async def test_list_jobs_threads_triage_filters_and_sort(fastapi_app, monkeypatc
 
 def test_job_status_duration_seconds() -> None:
     """from_row computes duration: terminal = finished−started, running = elapsed, queued = None."""
-    from backend.routers.jobs.models import JobStatus  # noqa: PLC0415
-    from shared_libs.services.db.postgresql.tables import (
-        JobKind,  # noqa: PLC0415
-    )
-    from shared_libs.services.db.postgresql.tables import (
-        JobStatus as JobStatusEnum,  # noqa: PLC0415
-    )
 
     started = datetime.now(UTC) - timedelta(seconds=120)
 
@@ -154,9 +150,6 @@ def test_job_status_duration_seconds() -> None:
 
 
 async def test_failure_breakdown_fleetwide_denied_for_scoped_key(fastapi_app, monkeypatch) -> None:
-    from backend.context import CONTEXT  # noqa: PLC0415
-    from backend.routers.jobs.router import failure_breakdown  # noqa: PLC0415
-
     probe = AsyncMock()
     monkeypatch.setattr(
         CONTEXT, "database", SimpleNamespace(jobs=SimpleNamespace(failure_breakdown=probe))
@@ -170,10 +163,6 @@ async def test_failure_breakdown_fleetwide_denied_for_scoped_key(fastapi_app, mo
 
 
 async def test_failure_breakdown_builds_panel_with_unknown_labels(fastapi_app, monkeypatch) -> None:
-    from backend.context import CONTEXT  # noqa: PLC0415
-    from backend.routers.jobs.router import failure_breakdown  # noqa: PLC0415
-    from shared_libs.services.db.postgresql.apis.job_api import FailureAggregates  # noqa: PLC0415
-
     coll = uuid.UUID(COLL_A)
     aggregates = FailureAggregates(
         total=5,
@@ -208,9 +197,6 @@ async def test_failure_breakdown_builds_panel_with_unknown_labels(fastapi_app, m
 
 
 async def test_new_failures_count_only_skips_id_read(fastapi_app, monkeypatch) -> None:
-    from backend.context import CONTEXT  # noqa: PLC0415
-    from backend.routers.jobs.router import new_failures  # noqa: PLC0415
-
     latest = datetime(2026, 9, 11, 12, 0, tzinfo=UTC)
     count_probe = AsyncMock(return_value=(4, latest))
     ids_probe = AsyncMock(return_value=[])
@@ -236,9 +222,6 @@ async def test_new_failures_count_only_skips_id_read(fastapi_app, monkeypatch) -
 
 
 async def test_new_failures_with_ids(fastapi_app, monkeypatch) -> None:
-    from backend.context import CONTEXT  # noqa: PLC0415
-    from backend.routers.jobs.router import new_failures  # noqa: PLC0415
-
     ids = [uuid.UUID(COLL_A), uuid.UUID(COLL_B)]
     count_probe = AsyncMock(return_value=(2, datetime.now(UTC)))
     ids_probe = AsyncMock(return_value=ids)
@@ -261,9 +244,6 @@ async def test_new_failures_with_ids(fastapi_app, monkeypatch) -> None:
 
 
 async def test_new_failures_fleetwide_denied_for_scoped_key(fastapi_app, monkeypatch) -> None:
-    from backend.context import CONTEXT  # noqa: PLC0415
-    from backend.routers.jobs.router import new_failures  # noqa: PLC0415
-
     count_probe = AsyncMock()
     monkeypatch.setattr(
         CONTEXT, "database", SimpleNamespace(jobs=SimpleNamespace(count_failed_since=count_probe))
@@ -286,14 +266,6 @@ async def test_new_failures_fleetwide_denied_for_scoped_key(fastapi_app, monkeyp
 
 
 async def test_timeseries_reconstructs_contiguous_buckets(fastapi_app, monkeypatch) -> None:
-    from backend.context import CONTEXT  # noqa: PLC0415
-    from backend.routers.jobs.router import job_timeseries  # noqa: PLC0415
-    from shared_libs.services.db.postgresql.apis.job_api import (
-        TimeseriesAggregates,  # noqa: PLC0415
-    )
-    from shared_libs.services.db.postgresql.tables import (
-        JobStatus as JobStatusEnum,  # noqa: PLC0415
-    )
 
     # Two hours of activity with a pre-window baseline of 1 queued job.
     now = datetime.now(UTC).replace(minute=30, second=0, microsecond=0)
@@ -327,9 +299,6 @@ async def test_timeseries_reconstructs_contiguous_buckets(fastapi_app, monkeypat
 
 
 async def test_timeseries_fleetwide_denied_for_scoped_key(fastapi_app, monkeypatch) -> None:
-    from backend.context import CONTEXT  # noqa: PLC0415
-    from backend.routers.jobs.router import job_timeseries  # noqa: PLC0415
-
     probe = AsyncMock()
     monkeypatch.setattr(
         CONTEXT, "database", SimpleNamespace(jobs=SimpleNamespace(job_timeseries=probe))

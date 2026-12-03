@@ -1,13 +1,13 @@
-"""Collection-alias authorization ratchets (the pre-0.29 review findings).
-
-* alias writes are full-access only — a scoped admin re-pointing an alias would re-scope every key
-  bound to it, including keys it could never manage (H1);
-* an alias named by live keys cannot be deleted — a freed name would re-bind those keys to whoever
-  re-creates it (H2);
-* a scoped caller grants only what it STORES — never an alias's current target as a pinned UUID (M1);
-* an alias outside the caller's scope answers the same 404 as an unknown one, never a 403 naming its
-  target id, and a key lacking the route's capability never reaches the alias lookup (M2).
-"""
+# ====== Code Summary ======
+# Collection-alias authorization ratchets (the pre-0.29 review findings).
+#
+# * alias writes are full-access only — a scoped admin re-pointing an alias would re-scope every key
+#   bound to it, including keys it could never manage (H1);
+# * an alias named by live keys cannot be deleted — a freed name would re-bind those keys to whoever
+#   re-creates it (H2);
+# * a scoped caller grants only what it STORES — never an alias's current target as a pinned UUID (M1);
+# * an alias outside the caller's scope answers the same 404 as an unknown one, never a 403 naming its
+#   target id, and a key lacking the route's capability never reaches the alias lookup (M2).
 
 import uuid
 from types import SimpleNamespace
@@ -17,16 +17,19 @@ import pytest
 from fastapi import HTTPException
 from test_collection_aliases import HEADERS, A, B, _alias_store, _live_targets
 
+from backend.context import CONTEXT
+from backend.libs.auth import AuthPrincipal
+from backend.libs.auth.grant_guard import KeyGrantGuard
+from backend.libs.auth.permissions import KeyPermissions
+from shared_libs.services.db.facades import CollectionAliasInUseError
+
 ALIAS_URL = "/api/v1/collection-aliases/handbook"
 
 
 def _scoped(monkeypatch, capabilities: list[str], collections: list[str]) -> None:
     """Auth ON with ONE scoped key (cache bypassed so every request re-authenticates)."""
-    from backend.context import CONTEXT  # noqa: PLC0415
-    from backend.libs.auth.dependency import _KEY_CACHE  # noqa: PLC0415
-    from config import RUNTIME_CONFIG  # noqa: PLC0415
 
-    monkeypatch.setattr(RUNTIME_CONFIG, "AUTH_ENABLED", True)
+    monkeypatch.setattr(CONTEXT.auth_settings, "enabled", True)
     key = SimpleNamespace(
         id=uuid.uuid4(),
         permissions={"capabilities": capabilities, "collections": collections},
@@ -40,7 +43,7 @@ def _scoped(monkeypatch, capabilities: list[str], collections: list[str]) -> Non
         auth, "get_key_with_user", AsyncMock(return_value=(key, SimpleNamespace(is_active=True)))
     )
     monkeypatch.setattr(auth, "touch_key_last_used", AsyncMock())
-    monkeypatch.setattr(_KEY_CACHE, "get", lambda _hash: (False, None))
+    monkeypatch.setattr(CONTEXT.authenticator.key_cache, "get", lambda _hash: (False, None))
 
 
 def test_scoped_admin_cannot_write_an_alias(client, monkeypatch) -> None:
@@ -57,8 +60,6 @@ def test_scoped_admin_cannot_write_an_alias(client, monkeypatch) -> None:
 
 
 def test_delete_of_an_alias_named_by_live_keys_is_a_409(client, monkeypatch) -> None:
-    from shared_libs.services.db.facades import CollectionAliasInUseError  # noqa: PLC0415
-
     _alias_store(
         monkeypatch, delete=AsyncMock(side_effect=CollectionAliasInUseError("handbook", 2))
     )
@@ -92,10 +93,6 @@ def test_a_key_lacking_the_capability_cannot_probe_alias_existence(client, monke
 
 
 def test_alias_only_caller_cannot_pin_the_alias_target_as_a_uuid(fastapi_app) -> None:
-    from backend.libs.auth import AuthPrincipal  # noqa: PLC0415
-    from backend.libs.auth.grant_guard import KeyGrantGuard  # noqa: PLC0415
-    from backend.libs.auth.permissions import KeyPermissions  # noqa: PLC0415
-
     key = SimpleNamespace(permissions={"capabilities": ["admin"], "collections": ["alias:prod"]})
     caller = AuthPrincipal(user=None, key=key, is_full_access=False, alias_targets={"prod": str(A)})
 

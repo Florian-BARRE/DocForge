@@ -1,13 +1,13 @@
-"""TracePayloadFacade + TracePurgeHelper + the gc_trace_payloads cron — the trace READ/LIFECYCLE half.
-
-All serviceless (Postgres/S3 mocked, the data-access APIs patched on the facade module):
-  * read_payload — resolves the row (scoped to the job), then maps a stored ref → the parsed payload,
-    a shape-only row → has_full False, an over-cap object → truncated, an unknown row → found False.
-  * gc_before — resolves the expired job ids then delegates to purge_jobs (converging retention pass).
-  * TracePurgeHelper.purge — clears the DB refs THEN prefix-deletes each job's object-store namespace,
-    and is best-effort (a store error is swallowed, never raised — a purge can never fail a delete).
-  * gc_trace_payloads — the cron: keep-forever (retention 0) is a no-op; a positive window forwards a cutoff.
-"""
+# ====== Code Summary ======
+# TracePayloadFacade + TracePurgeHelper + the gc_trace_payloads cron — the trace READ/LIFECYCLE half.
+#
+# All serviceless (Postgres/S3 mocked, the data-access APIs patched on the facade module):
+#   * read_payload — resolves the row (scoped to the job), then maps a stored ref → the parsed payload,
+#     a shape-only row → has_full False, an over-cap object → truncated, an unknown row → found False.
+#   * gc_before — resolves the expired job ids then delegates to purge_jobs (converging retention pass).
+#   * TracePurgeHelper.purge — clears the DB refs THEN prefix-deletes each job's object-store namespace,
+#     and is best-effort (a store error is swallowed, never raised — a purge can never fail a delete).
+#   * gc_trace_payloads — the cron: keep-forever (retention 0) is a no-op; a positive window forwards a cutoff.
 
 import sys
 import uuid
@@ -246,8 +246,8 @@ def _gc_module(worker_jobs_modules):
 
 def _fake_context(*, retention_days: int, gc: AsyncMock) -> SimpleNamespace:
     return SimpleNamespace(
-        RUNTIME_CONFIG=SimpleNamespace(
-            WORKER_TRACE_RETENTION_DAYS=retention_days, WORKER_TRACE_GC_BATCH_SIZE=500
+        jobs_settings=SimpleNamespace(
+            retention=SimpleNamespace(trace_retention_days=retention_days, trace_gc_batch_size=500)
         ),
         database=SimpleNamespace(trace_payloads=SimpleNamespace(gc_before=gc)),
         logger=MagicMock(),

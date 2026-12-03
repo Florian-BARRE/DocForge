@@ -1,7 +1,7 @@
 // ====== Code Summary ======
 // Characterization (safety net) of App.tsx's routing: records, for every View variant, which page
 // renders and with which props — plus the CollectionShell wrapper and ITS props — so the route-table
-// refactor (R-34) cannot reroute a view. Every page, the shell chrome (Sidebar, CommandPalette) and
+// refactor cannot reroute a view. Every page, the shell chrome (Sidebar, CommandPalette) and
 // CollectionShell are replaced by inert stubs that print their own props, so the test pins the
 // routing table only (no data fetching, nothing visual). ErrorBoundary, ToastProvider, the hash
 // bootstrap and `useUrlSync` stay real.

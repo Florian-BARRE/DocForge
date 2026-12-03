@@ -11,8 +11,9 @@ from collections.abc import Sequence
 from loggerplusplus import loggerplusplus
 
 # ====== Internal Project Imports ======
+from shared_libs.observability import CorrelationContext
 from shared_libs.public_models import DisplayTitleResolver
-from shared_libs.services.db.facades import ChunkToggle, IRBundle
+from shared_libs.services.db.facades import ChunkToggle, IRBundle, ReplayFailureWarning
 from shared_libs.services.db.postgresql.tables import (
     Chunk,
     ChunkMetadata,
@@ -24,6 +25,8 @@ from shared_libs.services.db.postgresql.tables import (
 )
 
 # ====== Local Project Imports ======
+from ...libs.auth import AuthPrincipal
+from ...libs.error_redaction import FailureDisclosure
 from ...libs.reading import ChunkEnablement
 from .models import (
     ChunkEnabledResult,
@@ -34,6 +37,12 @@ from .models import (
     PageInfo,
 )
 from .models_ir import DocumentIRModel, IRBlock, IREnrichment, IRFigure, IRTable
+
+# The fixed sentence a caller without read_technical gets for a failed search-store sync.
+_SEARCH_SYNC_FAILED = (
+    "The search store could not be updated; it stays stale until a re-run or a backfill "
+    "reconciles it."
+)
 
 
 class ExplorerHelpers:
@@ -109,7 +118,7 @@ class ExplorerHelpers:
             language=document.language,
             enabled=document.enabled,
             chunk_count=document.chunk_count,
-            warning_reason=document.warning_reason,
+            warning_reason=ReplayFailureWarning.served(document.warning_reason),
         )
 
     @classmethod
@@ -149,7 +158,7 @@ class ExplorerHelpers:
             created_at=document.created_at,
             enabled=document.enabled,
             chunk_count=document.chunk_count,
-            warning_reason=document.warning_reason,
+            warning_reason=ReplayFailureWarning.served(document.warning_reason),
             failure_reason=failure_reason,
             searchable=cls._document_searchable(document),
             metadata=metadata,
@@ -275,6 +284,26 @@ class ExplorerHelpers:
     def _effective_enabled(cls, chunk: Chunk) -> bool:
         """Resolve a chunk's effective searchability: the user override wins, else the role default."""
         return ChunkEnablement.effective(chunk.role, chunk.enabled_override, chunk.id)
+
+    @staticmethod
+    def served_sync_error(raw: str | None, principal: AuthPrincipal) -> str | None:
+        """
+        Serve a chunk toggle's search-store sync failure as the caller may see it.
+
+        The raw text is the search store client's error (transport text, the server's response
+        body): a read_technical caller keeps it minus its credentials, any other caller gets a fixed
+        sentence and the request's correlation id (the facade logged the raw text under it).
+
+        Args:
+            raw (str | None): The facade's ``search_sync_error`` (None when the sync succeeded).
+            principal (AuthPrincipal): The authenticated caller.
+
+        Returns:
+            str | None: The served text, None when there was no failure.
+        """
+        return FailureDisclosure.optional(
+            raw, _SEARCH_SYNC_FAILED, principal, CorrelationContext.get()
+        )
 
     @staticmethod
     def chunk_toggle(

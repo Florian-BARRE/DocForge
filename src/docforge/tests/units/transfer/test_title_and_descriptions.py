@@ -1,7 +1,8 @@
-"""Collection transfer carries the agent-UX schema settings: each metadata field's ``description`` and
-the collection's ``title_field`` survive an export → import round trip, a bundle exported BEFORE
-either existed still imports (both default to NULL), and a bundle whose title_field names no restored
-document-scope field has it dropped to NULL (the uniform dangling-reference policy)."""
+# ====== Code Summary ======
+# Collection transfer carries the agent-UX schema settings: each metadata field's ``description`` and
+# the collection's ``title_field`` survive an export → import round trip, a bundle exported BEFORE
+# either existed still imports (both default to NULL), and a bundle whose title_field names no restored
+# document-scope field has it dropped to NULL (the uniform dangling-reference policy).
 
 from collection_transfer import BundleReader, CollectionExporter
 from collection_transfer.manifest import CollectionContractModel

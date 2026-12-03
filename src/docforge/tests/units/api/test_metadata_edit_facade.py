@@ -1,10 +1,10 @@
-"""MetadataEditFacade (document metadata value-edit) + DocumentApi.update_metadata.
-
-All serviceless: Postgres/Qdrant are mocked (pattern from test_filter_sync_facade.py). The tests
-prove WHAT is validated, WHAT is written, and WHICH changed fields trigger a re-embed — never a
-real store. DocumentApi.update_metadata is exercised directly against a statement-capturing fake
-session so the NUL-strip + ON CONFLICT upsert shape is asserted without a live database.
-"""
+# ====== Code Summary ======
+# MetadataEditFacade (document metadata value-edit) + DocumentApi.update_metadata.
+#
+# All serviceless: Postgres/Qdrant are mocked (pattern from test_filter_sync_facade.py). The tests
+# prove WHAT is validated, WHAT is written, and WHICH changed fields trigger a re-embed — never a
+# real store. DocumentApi.update_metadata is exercised directly against a statement-capturing fake
+# session so the NUL-strip + ON CONFLICT upsert shape is asserted without a live database.
 
 import uuid
 from contextlib import asynccontextmanager

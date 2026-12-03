@@ -96,8 +96,13 @@ pythonpath = [".", "tests"]
 
 [tool.mypy]
 python_version = "3.12"
+# The servers run in Linux images: type-check against Linux (os.sched_getaffinity), on any host.
+platform = "linux"
 strict = true
-files = ["model_server_core"]
+# The package and its tests, strictly; tests import their helpers as `support.*` (pytest pythonpath).
+files = ["model_server_core", "tests"]
+mypy_path = "tests"
+explicit_package_bases = true
 
 # Pillow and pypdfium2 are optional: the model server that uses ImageDecoder / PdfDecoder depends on
 # them, the core imports them lazily and never declares them.

@@ -83,7 +83,9 @@ def lifespan() -> Any:
             # 6. Provision the root credential when auth is on (idempotent, best-effort). Runs after
             #    the schema step, so the tables it needs are guaranteed present.
             log_step(5, "Authentication bootstrap")
-            await AuthBootstrap.ensure_root_credential()
+            await AuthBootstrap.ensure_root_credential(
+                CONTEXT.auth_settings.enabled, CONTEXT.RUNTIME_CONFIG.AUTH_ROOT_TOKEN
+            )
 
             # 7. Yield — the app is now serving.
             yield
@@ -92,6 +94,9 @@ def lifespan() -> Any:
             # Shutdown in reverse order. Each teardown is hasattr-guarded because the app can boot
             # with only a subset of services wired (design surface serves without stores/queue).
             CONTEXT.logger.info(f"Shutting down...")
+            # 0. Stop the background health probes BEFORE the stores they write to close.
+            if hasattr(CONTEXT, "health_probes"):
+                await CONTEXT.health_probes.aclose()
             # 1. Drain the enqueue-only Redis pool.
             if hasattr(CONTEXT, "queue"):
                 await CONTEXT.queue.close()

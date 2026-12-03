@@ -1,14 +1,13 @@
-"""Audit-trail coverage: the pure target parser + applicability/actor helpers, the AuditMiddleware
-(records a mutation with the right actor/target/status/correlation, skips reads, is FAIL-SAFE — a
-façade error never 500s the request — and honours AUDIT_ENABLED=false), and the root-only GET /audit
-handler (403 for a scoped key, keyset pagination + filter passthrough for a full-access key) plus its
-opaque cursor codec.
-
-All store access is mocked via CONTEXT.database; ``from backend...`` imports are deferred until the
-``fastapi_app`` fixture has registered app/ on sys.path (module-top imports would fail collection).
-The middleware is driven at the pure-ASGI layer (a stub downstream) because the real app mounts
-StaticFiles at ``/`` which would shadow a test route — this isolates the middleware contract itself.
-"""
+# ====== Code Summary ======
+# Audit-trail coverage: the pure applicability/actor helpers, the AuditMiddleware
+# (records a mutation with the right actor/target/status/correlation, skips reads, is FAIL-SAFE — a
+# façade error never 500s the request — and honours AUDIT_ENABLED=false), and the root-only GET /audit
+# handler (403 for a scoped key, keyset pagination + filter passthrough for a full-access key) plus its
+# opaque cursor codec.
+#
+# All store access is mocked via CONTEXT.database.
+# The middleware is driven at the pure-ASGI layer (a stub downstream) because the real app mounts
+# StaticFiles at ``/`` which would shadow a test route — this isolates the middleware contract itself.
 
 import uuid
 from datetime import UTC, datetime
@@ -17,6 +16,13 @@ from unittest.mock import AsyncMock
 
 import pytest
 from fastapi import HTTPException
+
+from backend.context import CONTEXT
+from backend.libs.audit import AuditHelpers, AuditMiddleware, AuditReadExclusion
+from backend.libs.auth.principal import AuthPrincipal
+from backend.routers.audit.helpers import AuditReadHelpers
+from backend.routers.audit.router import list_audit
+from shared_libs.observability import CorrelationContext
 
 COLL = "11111111-1111-1111-1111-111111111111"
 KEY_ID = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
@@ -32,9 +38,13 @@ def _audit_on_for_this_module(fastapi_app, monkeypatch):
     enabled to exercise it. Runs after the conftest fixture, so this override wins; the explicit
     ``AUDIT_ENABLED=false`` passthrough test flips it back off in its own body.
     """
-    from config import RUNTIME_CONFIG  # noqa: PLC0415 — deferred until app/ is on sys.path
 
-    monkeypatch.setattr(RUNTIME_CONFIG, "AUDIT_ENABLED", True)
+    monkeypatch.setattr(CONTEXT.audit_settings, "enabled", True)
+
+
+def _gate(downstream) -> AuditMiddleware:
+    """The audit middleware over the app's shared settings (wired at boot), wrapping ``downstream``."""
+    return AuditMiddleware(downstream, CONTEXT.audit_settings, CONTEXT.rate_limit_settings)
 
 
 # ── shared fakes ────────────────────────────────────────────────────────────────────────────────
@@ -42,7 +52,6 @@ def _audit_on_for_this_module(fastapi_app, monkeypatch):
 
 def _principal(*, permissions, user=None, key=None):
     """Build an AuthPrincipal directly (full access iff permissions is None)."""
-    from backend.libs.auth.principal import AuthPrincipal  # noqa: PLC0415
 
     return AuthPrincipal(user=user, key=key, is_full_access=permissions is None)
 
@@ -65,7 +74,6 @@ def _scoped():
 
 async def _drive_middleware(scope_overrides: dict, downstream_status: int = 200):
     """Run AuditMiddleware over a stub downstream and return the send messages captured."""
-    from backend.libs.audit import AuditMiddleware  # noqa: PLC0415
 
     scope = {
         "type": "http",
@@ -89,68 +97,8 @@ async def _drive_middleware(scope_overrides: dict, downstream_status: int = 200)
     async def _receive() -> dict:
         return {"type": "http.request", "body": b"", "more_body": False}
 
-    await AuditMiddleware(_downstream)(scope, _receive, _send)
+    await _gate(_downstream)(scope, _receive, _send)
     return sent
-
-
-# ── target parser (pure) ──────────────────────────────────────────────────────────────────────
-
-
-def test_target_parse_collection_with_uuid(fastapi_app) -> None:
-    from backend.libs.audit import AuditTargetParser  # noqa: PLC0415
-
-    assert AuditTargetParser.parse(f"/api/v1/collections/{COLL}/export") == ("collection", COLL)
-
-
-def test_target_parse_collection_create_has_no_id(fastapi_app) -> None:
-    from backend.libs.audit import AuditTargetParser  # noqa: PLC0415
-
-    assert AuditTargetParser.parse("/api/v1/collections") == ("collection", None)
-
-
-def test_target_parse_import_subaction_is_not_an_id(fastapi_app) -> None:
-    """A sub-action word ('import') is NOT a UUID → id stays None, type still recognised."""
-    from backend.libs.audit import AuditTargetParser  # noqa: PLC0415
-
-    assert AuditTargetParser.parse("/api/v1/collections/import") == ("collection", None)
-
-
-def test_target_parse_document_reingest(fastapi_app) -> None:
-    from backend.libs.audit import AuditTargetParser  # noqa: PLC0415
-
-    doc = "99999999-9999-9999-9999-999999999999"
-    assert AuditTargetParser.parse(f"/api/v1/documents/{doc}/reingest") == ("document", doc)
-
-
-def test_target_parse_chunk_bulk_enabled_has_no_id(fastapi_app) -> None:
-    from backend.libs.audit import AuditTargetParser  # noqa: PLC0415
-
-    assert AuditTargetParser.parse("/api/v1/chunks/enabled") == ("chunk", None)
-
-
-def test_target_parse_job_cancel(fastapi_app) -> None:
-    from backend.libs.audit import AuditTargetParser  # noqa: PLC0415
-
-    job = "77777777-7777-7777-7777-777777777777"
-    assert AuditTargetParser.parse(f"/api/v1/jobs/{job}/cancel") == ("job", job)
-
-
-def test_target_parse_api_key_rotate(fastapi_app) -> None:
-    from backend.libs.audit import AuditTargetParser  # noqa: PLC0415
-
-    assert AuditTargetParser.parse(f"/api/v1/auth/keys/{KEY_ID}/rotate") == ("key", KEY_ID)
-
-
-def test_target_parse_api_key_create_has_no_id(fastapi_app) -> None:
-    from backend.libs.audit import AuditTargetParser  # noqa: PLC0415
-
-    assert AuditTargetParser.parse("/api/v1/auth/keys") == ("key", None)
-
-
-def test_target_parse_unrecognised_is_none(fastapi_app) -> None:
-    from backend.libs.audit import AuditTargetParser  # noqa: PLC0415
-
-    assert AuditTargetParser.parse("/api/v1/pipelines/x/edit") == (None, None)
 
 
 # ── applicability + actor helpers (pure) ────────────────────────────────────────────────────────
@@ -158,21 +106,15 @@ def test_target_parse_unrecognised_is_none(fastapi_app) -> None:
 
 @pytest.mark.parametrize("method", ["POST", "PUT", "PATCH", "DELETE"])
 def test_is_auditable_mutating_api(fastapi_app, method) -> None:
-    from backend.libs.audit import AuditHelpers  # noqa: PLC0415
-
     assert AuditHelpers.is_auditable(method, "/api/v1/collections") is True
 
 
 @pytest.mark.parametrize("method", ["GET", "HEAD", "OPTIONS"])
 def test_is_auditable_skips_reads(fastapi_app, method) -> None:
-    from backend.libs.audit import AuditHelpers  # noqa: PLC0415
-
     assert AuditHelpers.is_auditable(method, "/api/v1/collections") is False
 
 
 def test_is_auditable_skips_non_api(fastapi_app) -> None:
-    from backend.libs.audit import AuditHelpers  # noqa: PLC0415
-
     assert AuditHelpers.is_auditable("POST", "/metrics") is False
 
 
@@ -190,7 +132,6 @@ def test_is_auditable_skips_non_api(fastapi_app) -> None:
 )
 def test_is_auditable_skips_post_shaped_reads(fastapi_app, path) -> None:
     """A read exposed over POST (search / query / estimate / pipeline design) is NOT audited."""
-    from backend.libs.audit import AuditHelpers  # noqa: PLC0415
 
     assert AuditHelpers.is_auditable("POST", path) is False
 
@@ -207,14 +148,12 @@ def test_is_auditable_skips_post_shaped_reads(fastapi_app, path) -> None:
 )
 def test_is_auditable_still_audits_mutations(fastapi_app, path) -> None:
     """State-changing POSTs (including READ-capability export/import) stay audited."""
-    from backend.libs.audit import AuditHelpers  # noqa: PLC0415
 
     assert AuditHelpers.is_auditable("POST", path) is True
 
 
 def test_read_exclusion_matcher_is_precise(fastapi_app) -> None:
     """The exclusion matcher flags the read templates and leaves near-miss mutations alone."""
-    from backend.libs.audit import AuditReadExclusion  # noqa: PLC0415
 
     assert AuditReadExclusion.is_read(f"/api/v1/collections/{COLL}/search") is True
     assert AuditReadExclusion.is_read(f"/api/v1/collections/{COLL}/documents/query") is True
@@ -224,8 +163,6 @@ def test_read_exclusion_matcher_is_precise(fastapi_app) -> None:
 
 
 def test_actor_from_key_prefers_key_name(fastapi_app) -> None:
-    from backend.libs.audit import AuditHelpers  # noqa: PLC0415
-
     actor = AuditHelpers.actor(_full())
     assert actor.key_id == uuid.UUID(KEY_ID)
     assert actor.user_id == uuid.UUID(USER_ID)
@@ -233,15 +170,11 @@ def test_actor_from_key_prefers_key_name(fastapi_app) -> None:
 
 
 def test_actor_synthetic_root_when_no_rows(fastapi_app) -> None:
-    from backend.libs.audit import AuditHelpers  # noqa: PLC0415
-
     actor = AuditHelpers.actor(_principal(permissions=None))  # user=None, key=None
     assert actor.key_id is None and actor.user_id is None and actor.label == "root"
 
 
 def test_actor_none_principal_is_unattributed(fastapi_app) -> None:
-    from backend.libs.audit import AuditHelpers  # noqa: PLC0415
-
     actor = AuditHelpers.actor(None)
     assert actor == actor.__class__(user_id=None, key_id=None, label=None)
 
@@ -251,8 +184,6 @@ def test_actor_none_principal_is_unattributed(fastapi_app) -> None:
 
 async def test_middleware_records_a_mutation(fastapi_app, monkeypatch) -> None:
     """A mutating /api/v1 request records one row with the right actor/target/status/correlation."""
-    from backend.context import CONTEXT  # noqa: PLC0415
-    from shared_libs.observability import CorrelationContext  # noqa: PLC0415
 
     record = AsyncMock()
     monkeypatch.setattr(CONTEXT, "database", SimpleNamespace(audit=SimpleNamespace(record=record)))
@@ -283,7 +214,6 @@ async def test_middleware_records_a_mutation(fastapi_app, monkeypatch) -> None:
 
 async def test_middleware_records_final_status_on_4xx(fastapi_app, monkeypatch) -> None:
     """A routed 4xx is still recorded with its final status (audit is inner to Auth/RateLimit)."""
-    from backend.context import CONTEXT  # noqa: PLC0415
 
     record = AsyncMock()
     monkeypatch.setattr(CONTEXT, "database", SimpleNamespace(audit=SimpleNamespace(record=record)))
@@ -303,8 +233,6 @@ async def test_middleware_records_on_unhandled_exception(fastapi_app, monkeypatc
     response-start, an audit row lands with the default 500 status; the exception then propagates
     untouched (auditing never swallows the failure).
     """
-    from backend.context import CONTEXT  # noqa: PLC0415
-    from backend.libs.audit import AuditMiddleware  # noqa: PLC0415
 
     record = AsyncMock()
     monkeypatch.setattr(CONTEXT, "database", SimpleNamespace(audit=SimpleNamespace(record=record)))
@@ -329,7 +257,7 @@ async def test_middleware_records_on_unhandled_exception(fastapi_app, monkeypatc
         return {"type": "http.request", "body": b"", "more_body": False}
 
     with pytest.raises(RuntimeError):
-        await AuditMiddleware(_boom)(scope, _receive, _send)
+        await _gate(_boom)(scope, _receive, _send)
 
     # The exception propagated, AND a row was still recorded with the default 500 status.
     record.assert_awaited_once()
@@ -338,7 +266,6 @@ async def test_middleware_records_on_unhandled_exception(fastapi_app, monkeypatc
 
 async def test_middleware_skips_reads(fastapi_app, monkeypatch) -> None:
     """A GET is never recorded (transparent passthrough)."""
-    from backend.context import CONTEXT  # noqa: PLC0415
 
     record = AsyncMock()
     monkeypatch.setattr(CONTEXT, "database", SimpleNamespace(audit=SimpleNamespace(record=record)))
@@ -350,7 +277,6 @@ async def test_middleware_skips_reads(fastapi_app, monkeypatch) -> None:
 
 async def test_middleware_skips_post_shaped_read(fastapi_app, monkeypatch) -> None:
     """A POST search (a read over POST) is never recorded — the trail stays reads-free."""
-    from backend.context import CONTEXT  # noqa: PLC0415
 
     record = AsyncMock()
     monkeypatch.setattr(CONTEXT, "database", SimpleNamespace(audit=SimpleNamespace(record=record)))
@@ -364,7 +290,6 @@ async def test_middleware_skips_post_shaped_read(fastapi_app, monkeypatch) -> No
 
 async def test_middleware_is_fail_safe(fastapi_app, monkeypatch) -> None:
     """A façade error is caught + swallowed — the user's request still completes (never a 500)."""
-    from backend.context import CONTEXT  # noqa: PLC0415
 
     record = AsyncMock(side_effect=RuntimeError("db down"))
     monkeypatch.setattr(CONTEXT, "database", SimpleNamespace(audit=SimpleNamespace(record=record)))
@@ -381,10 +306,8 @@ async def test_middleware_is_fail_safe(fastapi_app, monkeypatch) -> None:
 
 async def test_middleware_respects_disabled_flag(fastapi_app, monkeypatch) -> None:
     """With AUDIT_ENABLED=false the middleware is a transparent passthrough (no record)."""
-    from backend.context import CONTEXT  # noqa: PLC0415
-    from config import RUNTIME_CONFIG  # noqa: PLC0415
 
-    monkeypatch.setattr(RUNTIME_CONFIG, "AUDIT_ENABLED", False)
+    monkeypatch.setattr(CONTEXT.audit_settings, "enabled", False)
     record = AsyncMock()
     monkeypatch.setattr(CONTEXT, "database", SimpleNamespace(audit=SimpleNamespace(record=record)))
 
@@ -397,16 +320,12 @@ async def test_middleware_respects_disabled_flag(fastapi_app, monkeypatch) -> No
 
 
 def test_cursor_roundtrip(fastapi_app) -> None:
-    from backend.routers.audit.helpers import AuditReadHelpers  # noqa: PLC0415
-
     when = datetime(2026, 9, 1, 12, 30, 15, tzinfo=UTC)
     token = AuditReadHelpers.encode_cursor(when, 4242)
     assert AuditReadHelpers.decode_cursor(token) == (when, 4242)
 
 
 def test_cursor_malformed_is_400(fastapi_app) -> None:
-    from backend.routers.audit.helpers import AuditReadHelpers  # noqa: PLC0415
-
     with pytest.raises(HTTPException) as exc:
         AuditReadHelpers.decode_cursor("!!!not-base64!!!")
     assert exc.value.status_code == 400
@@ -434,8 +353,6 @@ def _row(row_id: int, when: datetime):
 
 
 async def test_endpoint_scoped_key_is_403(fastapi_app) -> None:
-    from backend.routers.audit.router import list_audit  # noqa: PLC0415
-
     with pytest.raises(HTTPException) as exc:
         await list_audit(
             limit=50,
@@ -454,9 +371,6 @@ async def test_endpoint_scoped_key_is_403(fastapi_app) -> None:
 
 async def test_endpoint_paginates_and_sets_next_cursor(fastapi_app, monkeypatch) -> None:
     """Over-fetching one row → has_more → next_cursor seeded from the last KEPT row."""
-    from backend.context import CONTEXT  # noqa: PLC0415
-    from backend.routers.audit.helpers import AuditReadHelpers  # noqa: PLC0415
-    from backend.routers.audit.router import list_audit  # noqa: PLC0415
 
     when = datetime(2026, 9, 1, tzinfo=UTC)
     # limit=2 → the endpoint asks the façade for 3; return 3 to trigger has_more.
@@ -487,8 +401,6 @@ async def test_endpoint_paginates_and_sets_next_cursor(fastapi_app, monkeypatch)
 
 async def test_endpoint_exhausted_has_null_cursor(fastapi_app, monkeypatch) -> None:
     """Fewer rows than limit+1 → the trail is exhausted → next_cursor is null."""
-    from backend.context import CONTEXT  # noqa: PLC0415
-    from backend.routers.audit.router import list_audit  # noqa: PLC0415
 
     rows = [_row(2, datetime(2026, 9, 1, tzinfo=UTC))]
     list_mock = AsyncMock(return_value=rows)
@@ -511,9 +423,6 @@ async def test_endpoint_exhausted_has_null_cursor(fastapi_app, monkeypatch) -> N
 
 async def test_endpoint_threads_filters_and_cursor(fastapi_app, monkeypatch) -> None:
     """Every filter + the decoded cursor is passed through to the façade."""
-    from backend.context import CONTEXT  # noqa: PLC0415
-    from backend.routers.audit.helpers import AuditReadHelpers  # noqa: PLC0415
-    from backend.routers.audit.router import list_audit  # noqa: PLC0415
 
     when = datetime(2026, 8, 1, tzinfo=UTC)
     list_mock = AsyncMock(return_value=[])
@@ -545,11 +454,8 @@ async def test_endpoint_threads_filters_and_cursor(fastapi_app, monkeypatch) -> 
 
 async def test_endpoint_clamps_limit(fastapi_app, monkeypatch) -> None:
     """A limit above AUDIT_MAX_PAGE_SIZE is clamped down (never an unbounded scan)."""
-    from backend.context import CONTEXT  # noqa: PLC0415
-    from backend.routers.audit.router import list_audit  # noqa: PLC0415
-    from config import RUNTIME_CONFIG  # noqa: PLC0415
 
-    monkeypatch.setattr(RUNTIME_CONFIG, "AUDIT_MAX_PAGE_SIZE", 25)
+    monkeypatch.setattr(CONTEXT.route_settings.paging, "audit_max_page_size", 25)
     list_mock = AsyncMock(return_value=[])
     monkeypatch.setattr(CONTEXT, "database", SimpleNamespace(audit=SimpleNamespace(list=list_mock)))
 

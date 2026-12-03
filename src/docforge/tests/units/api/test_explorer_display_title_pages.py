@@ -1,7 +1,8 @@
-"""Explorer read surface (wave A): the display title follows the collection's ``title_field``
-(read-time, the raw parsed ``title`` stays alongside), and every 0-based page carries its 1-based
-reader page next to it — ``page_number`` on chunks and IR blocks, ``page_label`` on pages (whose
-``page_number`` already meant the 0-based index and is left unchanged)."""
+# ====== Code Summary ======
+# Explorer read surface (wave A): the display title follows the collection's ``title_field``
+# (read-time, the raw parsed ``title`` stays alongside), and every 0-based page carries its 1-based
+# reader page next to it — ``page_number`` on chunks and IR blocks, ``page_label`` on pages (whose
+# ``page_number`` already meant the 0-based index and is left unchanged).
 
 import uuid
 from types import SimpleNamespace
@@ -9,6 +10,9 @@ from unittest.mock import AsyncMock
 
 import pytest
 
+from backend.context import CONTEXT
+from backend.libs.corpus.mapper import CorpusMapper
+from backend.routers.explorer.helpers import ExplorerHelpers
 from shared_libs.services.db.postgresql.tables import DocumentStatus, SourceKind
 
 DOC_ID = uuid.uuid4()
@@ -17,8 +21,6 @@ COLLECTION_ID = uuid.uuid4()
 
 @pytest.fixture
 def helpers(fastapi_app):
-    from backend.routers.explorer.helpers import ExplorerHelpers  # noqa: PLC0415
-
     return ExplorerHelpers
 
 
@@ -76,16 +78,12 @@ def test_list_item_and_detail_keep_raw_title_and_add_display_title(helpers) -> N
 
 
 def test_grid_row_resolves_display_title(fastapi_app) -> None:
-    from backend.libs.corpus.mapper import CorpusMapper  # noqa: PLC0415
-
     row = CorpusMapper.grid_row(_document(), [_meta(1, "Achats")], NAMES, "topic")
     assert (row.title, row.display_title) == ("1 GÉNÉRALITÉS", "Achats")
     assert CorpusMapper.grid_row(_document(), [], NAMES).display_title == "1 GÉNÉRALITÉS"
 
 
 def test_document_detail_route_returns_display_title(client, monkeypatch) -> None:
-    from backend.context import CONTEXT  # noqa: PLC0415
-
     collections = SimpleNamespace(
         get=AsyncMock(return_value=SimpleNamespace(id=COLLECTION_ID, title_field="topic")),
         get_schema=AsyncMock(return_value=[SimpleNamespace(id=1, field_name="topic")]),

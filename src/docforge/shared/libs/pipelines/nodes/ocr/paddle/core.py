@@ -4,15 +4,17 @@
 # head or tail of an OCR escalation, interchangeable with rapidocr/mistral behind the family
 # contract. Pure httpx client: zero new worker deps, no device logic (the sidecar owns cpu/gpu).
 # The sidecar reports the mean recognition confidence, which is what a ScoreBelow transition
-# escalates on.
+# escalates on. A crop goes through ModelServerCall: resent only when it never reached the sidecar
+# (refused, or 503 "loading"), never after a read timeout or a sidecar that died on it. A crop that
+# meets a STARTING sidecar waits for it, bounded by cold_start_wait_seconds and at most once per node
+# run: every crop shares the node's one wait.
 
 # ====== Third-Party Library Imports ======
 import httpx
 
 # ====== Internal Project Imports ======
-from shared_libs.pipelines.nodes.http_pool import HttpClientPool
+from shared_libs.pipelines.nodes.model_server import ModelServerCall, ModelServerStartup
 from shared_libs.pipelines.nodes.openai_compat import EndpointReachability
-from shared_libs.pipelines.nodes.retry import NetworkRetry
 from shared_libs.pipelines.registry import NodeRegistry
 
 # ====== Local Project Imports ======
@@ -34,19 +36,44 @@ class OcrPaddleNode(BaseOcrNode):
     )
     Config = OcrPaddleConfig
 
-    async def preflight(self) -> None:
-        """Verify the sidecar is reachable before any spend — probes its ``/health`` route."""
+    def __init__(self, id: str, config: OcrPaddleConfig) -> None:
+        super().__init__(id, config)
+        # One wait per node run, shared by every crop (a node is built once per run).
+        self.__call = ModelServerCall(
+            startup=ModelServerStartup(
+                node_kind=self.KIND,
+                base_url=config.base_url,
+                api_key=config.api_key,
+                wait_seconds=config.cold_start_wait_seconds,
+                probe_timeout_seconds=config.preflight_timeout_seconds,
+            ),
+            base_url=config.base_url,
+            timeout_seconds=config.timeout_seconds,
+            max_retries=config.max_retries,
+            retry_backoff_seconds=config.retry_backoff_seconds,
+            label=f"ocr '{self.KIND}'",
+        )
+
+    def startup_wait_seconds(self) -> float:
+        """The bound of the wait for this sidecar while it starts (the worker's preflight reads it)."""
         config: OcrPaddleConfig = self.config
-        await EndpointReachability.check(
+        return config.cold_start_wait_seconds
+
+    async def preflight(self) -> None:
+        """Verify the sidecar can serve before any spend: its ``/health`` must answer 200.
+
+        paddle_server answers 503 while its pipelines build (or after a failed build).
+        """
+        config: OcrPaddleConfig = self.config
+        await EndpointReachability.check_ready(
             node_kind=self.KIND,
             base_url=config.base_url,
             api_key=config.api_key,
             timeout_seconds=config.preflight_timeout_seconds,
-            path="/health",
         )
 
     async def _read(self, image: bytes, language: str) -> tuple[str, float]:
-        """Call the sidecar's OCR endpoint on one image, with a bounded transient retry.
+        """Call the sidecar's OCR endpoint on one image, resent only when it never reached it.
 
         ``language`` is part of the family contract but unused here — the paddle_server sidecar
         owns its own language configuration (only Tesseract consumes the detected language).
@@ -57,7 +84,7 @@ class OcrPaddleNode(BaseOcrNode):
             headers["Authorization"] = f"Bearer {config.api_key}"
 
         async def _post(client: httpx.AsyncClient) -> tuple[str, float]:
-            """POST the raw image bytes and read back {text, confidence} — the retryable call."""
+            """POST the raw image bytes and read back {text, confidence}."""
             response = await client.post("/ocr", content=image, headers=headers)
             response.raise_for_status()
             body = response.json()
@@ -66,16 +93,9 @@ class OcrPaddleNode(BaseOcrNode):
             confidence = max(0.0, min(1.0, float(body.get("confidence", 0.0))))
             return str(body.get("text", "")), confidence
 
-        # The pooled client keeps the connection alive across retries (headers ride per-request) and
-        # self-heals a dead socket left by a sidecar restart; a non-transient error re-raises at once.
-        return await NetworkRetry.run(
-            lambda: HttpClientPool.run(
-                _post, base_url=config.base_url, timeout=config.timeout_seconds
-            ),
-            max_retries=config.max_retries,
-            retry_backoff_seconds=config.retry_backoff_seconds,
-            label=f"ocr '{self.KIND}'",
-        )
+        # Resent only when it never reached the sidecar; a STARTING sidecar joins the node's one
+        # bounded wait, then the crop is read once more.
+        return await self.__call.run(_post)
 
 
 __all__ = ["OcrPaddleNode"]

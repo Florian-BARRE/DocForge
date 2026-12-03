@@ -1,12 +1,12 @@
-"""The engine's stage-cache seam (FlowEngine + RunContext.cache_hook).
-
-Proves the pure-engine contract: with NO hook the run is byte-for-byte unchanged; with a hook the
-engine consults it ONLY at a cacheable ROOT node — a HIT skips ``node.run`` and serves the stored
-artefact (so a fresh downstream stage runs on it), a MISS runs the node then hands the output to the
-hook to store. A cacheable node nested in a sub-group is never consulted (root boundary only). The
-equivalence test walks a cached producer → fresh consumer and asserts the delivered output is
-identical to a full fresh run — the "a wrong hit is worse than no cache" guarantee at graph level.
-"""
+# ====== Code Summary ======
+# The engine's stage-cache seam (FlowEngine + RunContext.cache_hook).
+#
+# Proves the pure-engine contract: with NO hook the run is byte-for-byte unchanged; with a hook the
+# engine consults it ONLY at a cacheable ROOT node — a HIT skips ``node.run`` and serves the stored
+# artefact (so a fresh downstream stage runs on it), a MISS runs the node then hands the output to the
+# hook to store. A cacheable node nested in a sub-group is never consulted (root boundary only). The
+# equivalence test walks a cached producer → fresh consumer and asserts the delivered output is
+# identical to a full fresh run — the "a wrong hit is worse than no cache" guarantee at graph level.
 
 import asyncio
 

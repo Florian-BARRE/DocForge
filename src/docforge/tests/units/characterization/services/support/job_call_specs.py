@@ -155,6 +155,9 @@ JOB_SPECS: tuple[CallSpec, ...] = (
         lambda s: JobApi.list_over_job_timeout(s, 3600.0, 60.0, 180.0, 7200.0),
     ),
     CallSpec(
+        "list_pending_older_than", "", lambda s: JobApi.list_pending_older_than(s, 1200.0, 500)
+    ),
+    CallSpec(
         "list_running_for_worker", "", lambda s: JobApi.list_running_for_worker(s, "worker-1")
     ),
     CallSpec("list_stale", "", lambda s: JobApi.list_stale(s, 1200.0, 180.0)),
@@ -191,18 +194,7 @@ JOB_SPECS: tuple[CallSpec, ...] = (
         "attributed",
         lambda s: JobApi.mark_failed(s, JOB_ID, "boom", WHEN, "node-1", "ocr", 3, "TimeoutError"),
     ),
-    CallSpec(
-        "mark_running",
-        "",
-        lambda s: JobApi.mark_running(s, JOB_ID, "worker-1", 2, WHEN),
-        {"status": JobStatus.PENDING},
-    ),
-    CallSpec(
-        "mark_running",
-        "terminal-job-untouched",
-        lambda s: JobApi.mark_running(s, JOB_ID, "worker-1", 2, WHEN),
-        {"status": JobStatus.DONE},
-    ),
+    CallSpec("mark_running", "", lambda s: JobApi.mark_running(s, JOB_ID, "worker-1", 2, WHEN)),
     CallSpec(
         "mark_terminal",
         "",

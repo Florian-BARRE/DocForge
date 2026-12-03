@@ -21,10 +21,17 @@ from .bundle import (
 
 # ---------------------- Engine ---------------------- #
 from .export import CollectionExporter, CollectionExportError
-from .restore import CollectionImporterV1, CollectionImportError, ImportResult, get_importer
+from .restore import (
+    INCOMPLETE_IMPORT_TAG,
+    CollectionImporterV1,
+    CollectionImportError,
+    ImportResult,
+    get_importer,
+)
 
 # ------------------- Public API ------------------- #
 __all__ = [
+    "INCOMPLETE_IMPORT_TAG",
     "CURRENT_FORMAT_VERSION",
     "SUPPORTED_FORMAT_VERSIONS",
     "CollectionContractModel",

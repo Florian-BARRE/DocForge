@@ -1,17 +1,17 @@
-"""JobApi.persist_execution_tree — the trace columns it writes per node: the cheap shape summary
-rides inline on the record for every captured node, while the full-payload refs + has_full_* flags
-come from the worker's pre-stored object-store keys (``refs``), keyed by materialized path. A node
-absent from ``refs`` keeps has_full false / refs None even though it has a shape summary. Postgres is
-a minimal fake session (no real DB) — this only exercises the INSERT branch (no pre-existing rows),
-which is enough to pin what gets written onto a fresh JobStageEvent.
-"""
+# ====== Code Summary ======
+# JobApi.persist_execution_tree — the trace columns it writes per node: the cheap shape summary
+# rides inline on the record for every captured node, while the full-payload refs + has_full_* flags
+# come from the worker's pre-stored object-store keys (``refs``), keyed by materialized path. A node
+# absent from ``refs`` keeps has_full false / refs None even though it has a shape summary. Postgres is
+# a minimal fake session (no real DB) — this only exercises the INSERT branch (no pre-existing rows),
+# which is enough to pin what gets written onto a fresh JobStageEvent.
 
 import uuid
 from unittest.mock import MagicMock
 
 from shared_libs.pipelines.base import NodeExecutionRecord, NodeStatus
-from shared_libs.services.db.postgresql.apis.execution_tree import TraceRefs
 from shared_libs.services.db.postgresql.apis.job_api import JobApi
+from shared_libs.services.db.trace import TraceRefs
 
 
 def _rec(

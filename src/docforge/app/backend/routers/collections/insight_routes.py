@@ -18,7 +18,7 @@ from ...libs.describe import CollectionDescriber, CollectionDescription
 from ...libs.estimate import CollectionEstimateRequest, EstimateInputError
 from ...libs.health import CollectionHealthResponse
 from ...utils.error_handling import auto_handle_errors
-from .models import CollectionStorageResponse
+from .models_storage import CollectionStorageResponse
 
 router = APIRouter(prefix="/collections", tags=["collections"])
 
@@ -63,7 +63,9 @@ async def describe_collection(collection_id: CollectionRef) -> CollectionDescrip
         CollectionDescription: The guide (404 when the collection is unknown).
     """
     # 1. Compose the guide (read-only, bounded per-field value reads).
-    description = await CollectionDescriber(CONTEXT.database).describe(collection_id)
+    description = await CollectionDescriber(CONTEXT.database, CONTEXT.describe_cache).describe(
+        collection_id
+    )
 
     # 2. Unknown collection → 404, mirroring the other collection reads.
     if description is None:

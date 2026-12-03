@@ -1,8 +1,9 @@
-"""QdrantFieldPurgeApi.residue — a name the post-change schema still has is NEVER purged (M4).
-
-A swap A↔B or a remove A + rename B→A hands a departed name back to a live field: blanking its payload
-key / meta vectors would make its filter match nothing until the backfill repaints. Only true residue
-(a departed name not reused, or an indexed key no current field explains) is cleared. Qdrant mocked."""
+# ====== Code Summary ======
+# QdrantFieldPurgeApi.residue — a name the post-change schema still has is NEVER purged (M4).
+#
+# A swap A↔B or a remove A + rename B→A hands a departed name back to a live field: blanking its payload
+# key / meta vectors would make its filter match nothing until the backfill repaints. Only true residue
+# (a departed name not reused, or an indexed key no current field explains) is cleared. Qdrant mocked.
 
 from types import SimpleNamespace
 from unittest.mock import AsyncMock

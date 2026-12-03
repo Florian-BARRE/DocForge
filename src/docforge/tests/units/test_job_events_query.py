@@ -1,10 +1,11 @@
-"""JobApi.events_query — the lean vs full stage-event SELECT (W1-12).
-
-The polled job timeline (the live SSE stream's per-tick delta) never renders the two wide JSONB shape
-summaries — they exist only at the run's end and are shown on node-expand. So the hot poll path defers
-``input_summary``/``output_summary`` OUT of the SELECT (``include_summaries=False``) and Postgres never
-reads or de-TOASTs them; the one-shot trace read keeps them. This asserts the rendered column set of
-each variant without a live DB (compile against the Postgres dialect)."""
+# ====== Code Summary ======
+# JobApi.events_query — the lean vs full stage-event SELECT (W1-12).
+#
+# The polled job timeline (the live SSE stream's per-tick delta) never renders the two wide JSONB shape
+# summaries — they exist only at the run's end and are shown on node-expand. So the hot poll path defers
+# ``input_summary``/``output_summary`` OUT of the SELECT (``include_summaries=False``) and Postgres never
+# reads or de-TOASTs them; the one-shot trace read keeps them. This asserts the rendered column set of
+# each variant without a live DB (compile against the Postgres dialect).
 
 import uuid
 

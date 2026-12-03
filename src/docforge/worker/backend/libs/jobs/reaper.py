@@ -8,8 +8,11 @@
 # error_type + reason and releases its document to FAILED via the JobsFacade. It ALSO prunes crashed
 # workers' stale heartbeats — a
 # fleet-wide DELETE that used to run on every GET /jobs/workers/live and now belongs to this cron, so
-# the read path is side-effect-free. Guarded by WORKER_REAP_ENABLED; idempotent (a reaped row no
-# longer matches RUNNING, a pruned heartbeat is already gone — a re-run or a second worker is a no-op).
+# the read path is side-effect-free. A third pass fails the LOST-QUEUED jobs: PENDING rows older than
+# the stale threshold whose message the arq queue no longer carries (Redis restarted without
+# persistence, or an expired message) — never run, they kept their locks forever. Guarded by
+# WORKER_REAP_ENABLED; idempotent (a reaped row no longer matches RUNNING or PENDING, a pruned
+# heartbeat is already gone — a re-run or a second worker is a no-op).
 
 # ====== Standard Library Imports ======
 import uuid
@@ -18,21 +21,31 @@ from typing import Any
 # ====== Internal Project Imports (worker) ======
 from backend.context import CONTEXT
 
+# ====== Local Project Imports ======
+from .queue_snapshot import ArqQueueSnapshot
+
+# Old PENDING rows checked against the queue per tick (bounded work; the next tick takes the rest).
+_LOST_QUEUED_BATCH = 500
+# The largest arq queue the lost-queued pass reads (a deeper backlog skips the pass for this tick).
+_LOST_QUEUED_MAX_SCAN = 50_000
+
 
 async def reap_stuck_jobs(ctx: dict[str, Any]) -> list[str]:
     """
-    Fail RUNNING jobs whose progress froze past the reap threshold (orphaned by a worker restart).
+    Fail RUNNING jobs whose progress froze past the reap threshold (orphaned by a worker restart),
+    and PENDING jobs the queue lost (never run, they would hold their locks forever).
 
     Args:
-        ctx (dict): arq's context dict (unused — services live on CONTEXT).
+        ctx (dict): arq's context dict (its ``redis`` connection feeds the lost-queued pass;
+            the other services live on CONTEXT).
 
     Returns:
         list[str]: The reaped job ids (empty when reaping is disabled or nothing was stale).
     """
-    config = CONTEXT.RUNTIME_CONFIG
+    settings = CONTEXT.jobs_settings.reaper
     # Belt-and-suspenders: the cron is not even registered when reaping is disabled (see app.py),
     # but a direct/scheduled call must still be a no-op rather than reaping behind the flag.
-    if not config.WORKER_REAP_ENABLED:
+    if not settings.enabled:
         return []
     # Two independent reap conditions, disjoint by worker-heartbeat freshness on the SAME cutoff
     # (WORKER_PRUNE_STALE_SECONDS), so a job lands in at most one:
@@ -45,22 +58,22 @@ async def reap_stuck_jobs(ctx: dict[str, Any]) -> list[str]:
     #    a hung / runaway native stage arq's async cancel cannot kill. This is the job-LEVEL watchdog that
     #    closes the heartbeat veto's blind spot (an alive worker holding a dead-wedged slot forever).
     reaped: list[uuid.UUID] = await CONTEXT.database.jobs.reap_stale(
-        config.WORKER_REAP_STALE_SECONDS, config.WORKER_PRUNE_STALE_SECONDS
+        settings.job_stale_seconds, settings.heartbeat_stale_seconds
     )
     if reaped:
-        minutes = config.WORKER_REAP_STALE_SECONDS // 60
+        minutes = settings.job_stale_seconds // 60
         CONTEXT.logger.warning(
             f"Reaped {len(reaped)} stuck job(s) idle >{minutes}m on a lost worker "
             f"(worker_killed): {[str(job_id) for job_id in reaped]}"
         )
 
     over_job_timeout: list[uuid.UUID] = await CONTEXT.database.jobs.reap_over_job_timeout(
-        config.WORKER_JOB_TIMEOUT_SECONDS,
-        config.WORKER_OVER_JOB_TIMEOUT_GRACE_SECONDS,
-        config.WORKER_PRUNE_STALE_SECONDS,
+        settings.job_timeout_seconds,
+        settings.over_job_timeout_grace_seconds,
+        settings.heartbeat_stale_seconds,
         # A rebuild copies the whole collection: its budget is arq's hard per-job ceiling, not an
         # ingest timeout (reaping it early would lift its upload/reingest guards mid-copy).
-        rebuild_job_timeout_seconds=config.WORKER_JOB_TIMEOUT_MAX_SECONDS,
+        rebuild_job_timeout_seconds=settings.job_timeout_max_seconds,
     )
     if over_job_timeout:
         CONTEXT.logger.warning(
@@ -72,11 +85,56 @@ async def reap_stuck_jobs(ctx: dict[str, Any]) -> list[str]:
     # Prune crashed workers' stale heartbeats here (moved off the GET /jobs/workers/live read path, so
     # a poll never triggers a fleet-wide DELETE). A cleanly-stopped worker already de-registered
     # itself; this clears the rest so the fleet view is not a graveyard.
-    pruned = await CONTEXT.database.jobs.prune_stale_heartbeats(config.WORKER_PRUNE_STALE_SECONDS)
+    pruned = await CONTEXT.database.jobs.prune_stale_heartbeats(settings.heartbeat_stale_seconds)
     if pruned:
         CONTEXT.logger.info(f"Pruned {len(pruned)} stale worker heartbeat(s): {pruned}")
 
+    # 3. LOST-QUEUED: PENDING rows whose queue message is gone are never run — fail them.
+    reaped = reaped + await _reap_lost_queued(ctx.get("redis"), settings.job_stale_seconds)
     return [str(job_id) for job_id in reaped]
+
+
+async def _reap_lost_queued(redis: Any, older_than_seconds: float) -> list[uuid.UUID]:
+    """
+    Fail the PENDING jobs older than the threshold that the arq queue no longer carries.
+
+    Best-effort: a Redis error skips the pass for this tick (logged), never the passes above.
+
+    Args:
+        redis (Any): arq's Redis connection (``ctx["redis"]``); None skips the pass.
+        older_than_seconds (float): Minimum age of a PENDING row before it is checked.
+
+    Returns:
+        list[uuid.UUID]: The jobs failed as lost from the queue.
+    """
+    # 1. Old PENDING rows first: almost always none, so the queue is read only when needed.
+    candidates = await CONTEXT.database.jobs.list_pending_older_than(
+        older_than_seconds, _LOST_QUEUED_BATCH
+    )
+    if not candidates or redis is None:
+        return []
+    # 2. What the queue still carries (a deeper backlog than the cap is not scanned this tick).
+    try:
+        carried = await ArqQueueSnapshot(redis, _LOST_QUEUED_MAX_SCAN).tracked_job_ids()
+    except Exception as exc:
+        CONTEXT.logger.warning(f"Lost-queued pass skipped: the queue could not be read ({exc})")
+        return []
+    if carried is None:
+        CONTEXT.logger.warning(
+            f"Lost-queued pass skipped: the queue holds more than {_LOST_QUEUED_MAX_SCAN} jobs"
+        )
+        return []
+    # 3. Fail the rows the queue lost (a row claimed or cancelled meanwhile is left alone).
+    lost = [job_id for job_id in candidates if str(job_id) not in carried]
+    if not lost:
+        return []
+    failed: list[uuid.UUID] = await CONTEXT.database.jobs.fail_lost_queued(lost)
+    if failed:
+        CONTEXT.logger.warning(
+            f"Failed {len(failed)} queued job(s) lost from the queue (lost_from_queue): "
+            f"{[str(job_id) for job_id in failed]}"
+        )
+    return failed
 
 
 __all__ = ["reap_stuck_jobs"]

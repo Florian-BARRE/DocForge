@@ -1,39 +1,42 @@
-"""Collection PATCH schema ops (wave E1 / finding D1): ``field_ops`` + ``dry_run`` + ``schema_diff``.
-
-Pins the pure planner/differ (add/update/remove/rename, rename collapse, validation errors,
-values_lost, reindex fields) and the route contract (fields+field_ops → 422, dry_run writes nothing,
-renames reach the facade spec, departed fields are purged post-commit). Stores are mocked.
-"""
+# ====== Code Summary ======
+# Collection PATCH schema ops (wave E1 / finding D1): ``field_ops`` + ``dry_run`` + ``schema_diff``.
+#
+# Pins the pure planner/differ (add/update/remove/rename, rename collapse, validation errors,
+# values_lost, reindex fields) and the route contract (fields+field_ops → 422, dry_run writes nothing,
+# renames reach the facade spec, departed fields are purged post-commit). Stores are mocked.
 
 import uuid
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
+from pydantic import TypeAdapter
 
+from backend.context import CONTEXT
+from backend.libs.schema_ops import (
+    FieldOp,
+    FieldSpecModel,
+    SchemaDiffer,
+    SchemaOpsError,
+    SchemaOpsPlanner,
+)
+from backend.routers.collections.schema_patch import ResolvedSchemaPatch
 from shared_libs.services.db.facades import CollectionUpdateResult
+from shared_libs.services.db.postgresql.tables import MetadataField
 
 FAKE_ID = "33333333-3333-3333-3333-333333333333"
 
 
 def _spec(name: str, **flags):
-    from backend.libs.schema_ops import FieldSpecModel  # noqa: PLC0415
-
     return FieldSpecModel(field_name=name, field_type="string", **flags)
 
 
 def _ops(*raw: dict):
-    from pydantic import TypeAdapter  # noqa: PLC0415
-
-    from backend.libs.schema_ops import FieldOp  # noqa: PLC0415
-
     return TypeAdapter(list[FieldOp]).validate_python(list(raw))
 
 
 # -------------------- planner --------------------
 def test_planner_applies_every_op_kind() -> None:
-    from backend.libs.schema_ops import SchemaOpsPlanner  # noqa: PLC0415
-
     current = [_spec("author"), _spec("region"), _spec("old")]
     plan = SchemaOpsPlanner.from_ops(
         current,
@@ -51,8 +54,6 @@ def test_planner_applies_every_op_kind() -> None:
 
 
 def test_planner_collapses_a_rename_chain() -> None:
-    from backend.libs.schema_ops import SchemaOpsPlanner  # noqa: PLC0415
-
     plan = SchemaOpsPlanner.from_ops(
         [_spec("a")],
         _ops(
@@ -79,23 +80,17 @@ def test_planner_collapses_a_rename_chain() -> None:
     ],
 )
 def test_planner_rejects_invalid_ops(ops) -> None:
-    from backend.libs.schema_ops import SchemaOpsError, SchemaOpsPlanner  # noqa: PLC0415
-
     with pytest.raises(SchemaOpsError):
         SchemaOpsPlanner.from_ops([_spec("a"), _spec("b")], _ops(*ops))
 
 
 def test_legacy_fields_plan_reports_omitted_fields_as_removed() -> None:
-    from backend.libs.schema_ops import SchemaOpsPlanner  # noqa: PLC0415
-
     plan = SchemaOpsPlanner.from_fields([_spec("a"), _spec("b")], [_spec("a")])
     assert plan.removed == ["b"] and plan.renames == {}
 
 
 # -------------------- differ --------------------
 def test_differ_reports_every_bucket_and_values_lost() -> None:
-    from backend.libs.schema_ops import SchemaDiffer, SchemaOpsPlanner  # noqa: PLC0415
-
     current = [_spec("author", semantic=True), _spec("region"), _spec("old")]
     plan = SchemaOpsPlanner.from_ops(
         current,
@@ -115,15 +110,12 @@ def test_differ_reports_every_bucket_and_values_lost() -> None:
 
 
 def test_differ_never_requires_reindex_on_a_never_indexed_collection() -> None:
-    from backend.libs.schema_ops import SchemaDiffer, SchemaOpsPlanner  # noqa: PLC0415
-
     plan = SchemaOpsPlanner.from_fields([], [_spec("a", semantic=True)])
     assert SchemaDiffer.build([], plan, {}, indexed=False).reindex_required_fields == []
 
 
 def test_differ_rename_then_add_same_name_reports_an_add() -> None:
     """M3: rename A→B then add a NEW A — the new A has no stored origin (the stored A is now B)."""
-    from backend.libs.schema_ops import SchemaDiffer, SchemaOpsPlanner  # noqa: PLC0415
 
     current = [_spec("a", filterable=True)]
     plan = SchemaOpsPlanner.from_ops(
@@ -140,8 +132,6 @@ def test_differ_rename_then_add_same_name_reports_an_add() -> None:
 
 
 def test_differ_swap_is_two_renames_no_add() -> None:
-    from backend.libs.schema_ops import SchemaDiffer, SchemaOpsPlanner  # noqa: PLC0415
-
     current = [_spec("a", semantic=True), _spec("b", filterable=True)]
     plan = SchemaOpsPlanner.from_ops(
         current,
@@ -159,8 +149,6 @@ def test_differ_swap_is_two_renames_no_add() -> None:
 
 
 def test_differ_rename_chain_is_one_rename() -> None:
-    from backend.libs.schema_ops import SchemaDiffer, SchemaOpsPlanner  # noqa: PLC0415
-
     current = [_spec("a")]
     plan = SchemaOpsPlanner.from_ops(
         current,
@@ -176,9 +164,6 @@ def test_differ_rename_chain_is_one_rename() -> None:
 
 # -------------------- departed (M4: never purge a live name) --------------------
 def _departed(current, *ops) -> list[str]:
-    from backend.libs.schema_ops import SchemaOpsPlanner  # noqa: PLC0415
-    from backend.routers.collections.schema_patch import ResolvedSchemaPatch  # noqa: PLC0415
-
     plan = SchemaOpsPlanner.from_ops(current, _ops(*ops))
     return ResolvedSchemaPatch(plan=plan, rows=[], diff=None).departed
 
@@ -209,8 +194,6 @@ def test_departed_plain_rename_purges_the_old_name() -> None:
 
 # -------------------- route --------------------
 def _row(name: str):
-    from shared_libs.services.db.postgresql.tables import MetadataField  # noqa: PLC0415
-
     return MetadataField(
         field_name=name,
         field_type="string",
@@ -224,8 +207,6 @@ def _row(name: str):
 
 
 def _mock(monkeypatch, *, values: dict[str, int] | None = None):
-    from backend.context import CONTEXT  # noqa: PLC0415
-
     fake = SimpleNamespace(
         id=uuid.UUID(FAKE_ID),
         name="c1",

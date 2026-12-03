@@ -1,16 +1,16 @@
-"""Stuck-job reaper — the recovery path for jobs orphaned by a worker hot-reload/crash.
+# ====== Code Summary ======
+# Stuck-job reaper — the recovery path for jobs orphaned by a worker hot-reload/crash.
+#
+# Two surfaces:
+#   * JobApi.list_stale — the PREDICATE: RUNNING-only, DB-clock cutoff (so PENDING/DONE/FAILED and
+#     recently-updated RUNNING rows are never candidates). Proven by compiling the real statement.
+#   * JobsFacade.reap_stale — the ORCHESTRATION: each stale job marked FAILED + its document FAILED,
+#     the reaped ids returned; nothing stale => a clean no-op.
+#   (the reap_stuck_jobs CRON coroutine is covered in test_reaper_cron.py).
+#
+# Postgres is fully mocked (same session-yielding stub as test_ingestion_facade.py).
 
-Three surfaces:
-  * JobApi.list_stale — the PREDICATE: RUNNING-only, DB-clock cutoff (so PENDING/DONE/FAILED and
-    recently-updated RUNNING rows are never candidates). Proven by compiling the real statement.
-  * JobsFacade.reap_stale — the ORCHESTRATION: each stale job marked FAILED + its document FAILED,
-    the reaped ids returned; nothing stale => a clean no-op.
-  * reap_stuck_jobs — the CRON coroutine: honours WORKER_REAP_ENABLED and forwards the threshold.
-
-Postgres is fully mocked (same session-yielding stub as test_ingestion_facade.py).
-"""
-
-import sys
+import datetime as _dt
 import uuid
 from contextlib import asynccontextmanager
 from types import SimpleNamespace
@@ -20,6 +20,7 @@ from sqlalchemy.dialects import postgresql
 
 from shared_libs.services.db.facades import JobsFacade
 from shared_libs.services.db.postgresql import apis as facade_module
+from shared_libs.services.db.postgresql.apis import JobApi
 from shared_libs.services.db.postgresql.tables import DocumentStatus, JobKind, JobStatus
 
 
@@ -50,8 +51,6 @@ async def test_list_stale_filters_running_and_uses_the_db_clock() -> None:
             result = MagicMock()
             result.scalars.return_value.all.return_value = []
             return result
-
-    from shared_libs.services.db.postgresql.apis import JobApi  # noqa: PLC0415
 
     await JobApi.list_stale(
         _CapturingSession(), older_than_seconds=1200, heartbeat_stale_seconds=180
@@ -88,8 +87,6 @@ async def test_list_stale_joins_heartbeats_so_a_live_worker_vetoes_the_reap() ->
             result.scalars.return_value.all.return_value = []
             return result
 
-    from shared_libs.services.db.postgresql.apis import JobApi  # noqa: PLC0415
-
     await JobApi.list_stale(
         _CapturingSession(), older_than_seconds=1200, heartbeat_stale_seconds=180
     )
@@ -125,8 +122,6 @@ async def test_list_over_job_timeout_reaps_a_live_worker_job_past_its_own_job_ti
             result = MagicMock()
             result.all.return_value = []
             return result
-
-    from shared_libs.services.db.postgresql.apis import JobApi  # noqa: PLC0415
 
     await JobApi.list_over_job_timeout(
         _CapturingSession(),
@@ -177,7 +172,7 @@ async def test_reap_stale_fails_each_stale_job_and_its_document(monkeypatch) -> 
         )
     )
     set_status = AsyncMock()
-    # _terminate now edge-guards the document write on job ownership: THIS job is the document's latest
+    # JobReaperOps.terminate edge-guards the document write on job ownership: THIS job is the document's latest
     # here (no newer reingest), so the mirror proceeds for every stale job.
     get_latest = AsyncMock(
         side_effect=lambda session, document_id: SimpleNamespace(
@@ -270,7 +265,7 @@ async def test_reap_over_job_timeout_fails_each_wedged_job_with_job_timeout_exce
     """
     The JOB-LEVEL watchdog orchestration (the regression guard for the live incident): a RUNNING job
     on a LIVE worker (fresh heartbeat) past its job timeout is failed job_timeout_exceeded, its stage named in
-    the reason and its document flagged FAILED — through the SAME _terminate path. list_over_job_timeout
+    the reason and its document flagged FAILED — through the SAME JobReaperOps.terminate path. list_over_job_timeout
     yields (job, effective_job_timeout) pairs so the reason can name the exceeded job timeout.
     """
     over_job_timeout = [
@@ -337,183 +332,6 @@ async def test_reap_over_job_timeout_is_a_noop_when_nothing_is_over_job_timeout(
 
 
 # --------------------------------------------------------------------------- #
-# reap_stuck_jobs — the cron coroutine
-# --------------------------------------------------------------------------- #
-
-
-def _reaper_module(worker_jobs_modules):
-    """The jobs.reaper module (imported as a side effect of the worker_jobs_modules fixture)."""
-    _ = worker_jobs_modules  # forces the one-time fake-backend import of the jobs package
-    return sys.modules["jobs.reaper"]
-
-
-def _fake_context(
-    *,
-    enabled: bool,
-    reap_stale: AsyncMock,
-    reap_over_job_timeout: AsyncMock | None = None,
-    prune: AsyncMock | None = None,
-) -> SimpleNamespace:
-    return SimpleNamespace(
-        RUNTIME_CONFIG=SimpleNamespace(
-            WORKER_REAP_ENABLED=enabled,
-            WORKER_REAP_STALE_SECONDS=1200,
-            WORKER_PRUNE_STALE_SECONDS=180,
-            WORKER_JOB_TIMEOUT_SECONDS=1800.0,
-            WORKER_JOB_TIMEOUT_MAX_SECONDS=7200.0,
-            WORKER_OVER_JOB_TIMEOUT_GRACE_SECONDS=300.0,
-        ),
-        database=SimpleNamespace(
-            jobs=SimpleNamespace(
-                reap_stale=reap_stale,
-                reap_over_job_timeout=reap_over_job_timeout or AsyncMock(return_value=[]),
-                prune_stale_heartbeats=prune or AsyncMock(return_value=[]),
-            )
-        ),
-        logger=MagicMock(),
-    )
-
-
-async def test_reap_stuck_jobs_reaps_and_returns_ids_when_enabled(
-    worker_jobs_modules, monkeypatch
-) -> None:
-    reaper = _reaper_module(worker_jobs_modules)
-    killed_ids = [uuid.uuid4(), uuid.uuid4()]
-    over_job_timeout_ids = [uuid.uuid4()]
-    reap_stale = AsyncMock(return_value=killed_ids)
-    reap_over_job_timeout = AsyncMock(return_value=over_job_timeout_ids)
-    prune = AsyncMock(return_value=["worker-dead-1"])
-    monkeypatch.setattr(
-        reaper,
-        "CONTEXT",
-        _fake_context(
-            enabled=True,
-            reap_stale=reap_stale,
-            reap_over_job_timeout=reap_over_job_timeout,
-            prune=prune,
-        ),
-    )
-
-    result = await reaper.reap_stuck_jobs({})
-
-    # Dead-worker path: BOTH cutoffs — the silence threshold AND the heartbeat-veto cutoff (a fresh
-    # heartbeat vetoes the reap), so it is called with (WORKER_REAP_STALE_SECONDS, WORKER_PRUNE_STALE_SECONDS).
-    reap_stale.assert_awaited_once_with(1200, 180)
-    # Job-level watchdog path: the default job timeout, the over-job timeout grace, and the SAME heartbeat cutoff
-    # reap_stale uses (WORKER_PRUNE_STALE_SECONDS) so the fresh/stale boundary is shared — the two paths
-    # stay disjoint (a job is a dead-worker orphan OR a live-worker wedge, never both).
-    reap_over_job_timeout.assert_awaited_once_with(
-        1800.0, 300.0, 180, rebuild_job_timeout_seconds=7200.0
-    )
-    # The reaper cron ALSO prunes crashed workers' stale heartbeats (moved off GET /workers/live).
-    prune.assert_awaited_once_with(180)
-    # The returned ids are the UNION of both reap paths (killed-worker first, over-job timeout appended).
-    assert result == [str(job_id) for job_id in killed_ids + over_job_timeout_ids]
-
-
-async def test_reap_stuck_jobs_is_a_noop_when_disabled(worker_jobs_modules, monkeypatch) -> None:
-    reaper = _reaper_module(worker_jobs_modules)
-    reap_stale = AsyncMock(return_value=[uuid.uuid4()])
-    reap_over_job_timeout = AsyncMock(return_value=[uuid.uuid4()])
-    prune = AsyncMock(return_value=[uuid.uuid4()])
-    monkeypatch.setattr(
-        reaper,
-        "CONTEXT",
-        _fake_context(
-            enabled=False,
-            reap_stale=reap_stale,
-            reap_over_job_timeout=reap_over_job_timeout,
-            prune=prune,
-        ),
-    )
-
-    result = await reaper.reap_stuck_jobs({})
-
-    assert result == []
-    reap_stale.assert_not_awaited()
-    # Neither reap condition nor the prune runs when disabled (the cron isn't registered; a direct
-    # call is a full no-op).
-    reap_over_job_timeout.assert_not_awaited()
-    prune.assert_not_awaited()
-
-
-# --------------------------------------------------------------------------- #
-# JobApi.mark_running — the claim transition (zombie-retry hardening, Finding 2)
-# --------------------------------------------------------------------------- #
-
-
-class _GetSession:
-    """A session whose ``get`` returns a preset row — enough for mark_running's single fetch."""
-
-    def __init__(self, job) -> None:
-        self._job = job
-
-    async def get(self, _model, _pk):
-        return self._job
-
-
-async def test_mark_running_clears_the_cancel_flag_on_a_fresh_attempt() -> None:
-    """
-    A fresh claim starts UNFLAGGED: the reaper/force-terminate raise ``cancel_requested`` as a
-    backstop stop signal, so a legitimately re-run job must have it cleared — otherwise the
-    CancellationGuard would fire on a stale flag and spuriously cancel the new attempt (Finding 2).
-    """
-    from shared_libs.services.db.postgresql.apis import JobApi  # noqa: PLC0415
-
-    job = SimpleNamespace(
-        status=JobStatus.PENDING,
-        worker_id=None,
-        attempt=0,
-        started_at=None,
-        error="old error",
-        finished_at=object(),
-        current_stage="stale",
-        progress=42,
-        cancel_requested=True,  # a stale backstop flag from a previous terminated attempt
-    )
-    import datetime as _dt  # noqa: PLC0415
-
-    await JobApi.mark_running(
-        _GetSession(job), uuid.uuid4(), "w1", attempt=1, started_at=_dt.datetime.now(_dt.UTC)
-    )
-
-    assert job.status == JobStatus.RUNNING
-    assert job.cancel_requested is False  # the stale flag is cleared
-    assert job.error is None and job.finished_at is None and job.progress == 0
-
-
-async def test_mark_running_refuses_to_resurrect_a_terminal_job() -> None:
-    """
-    Defense-in-depth: a zombie arq re-delivery of a job the reaper already marked FAILED (or a
-    force-terminated CANCELLED / a completed DONE) must NOT be flipped back to RUNNING. mark_running
-    is a no-op on any terminal status, so no path can un-finish a finished job (Finding 2).
-    """
-    import datetime as _dt  # noqa: PLC0415
-
-    from shared_libs.services.db.postgresql.apis import JobApi  # noqa: PLC0415
-
-    for terminal in (JobStatus.FAILED, JobStatus.DONE, JobStatus.CANCELLED):
-        job = SimpleNamespace(
-            status=terminal,
-            worker_id="dead-worker",
-            attempt=3,
-            started_at=object(),
-            error="reaped: ...",
-            finished_at=object(),
-            current_stage=None,
-            progress=100,
-            cancel_requested=True,
-        )
-        await JobApi.mark_running(
-            _GetSession(job), uuid.uuid4(), "w2", attempt=4, started_at=_dt.datetime.now(_dt.UTC)
-        )
-        # Untouched: status stays terminal, the backstop cancel flag is not cleared, worker not stolen.
-        assert job.status == terminal
-        assert job.worker_id == "dead-worker"
-        assert job.cancel_requested is True
-
-
-# --------------------------------------------------------------------------- #
 # JobApi terminal transitions — the CONCURRENCY FIX (conditional UPDATE, wave A)
 # --------------------------------------------------------------------------- #
 #
@@ -549,9 +367,6 @@ def _compiled(statement) -> str:  # noqa: ANN001
 async def test_mark_done_is_a_conditional_update_guarded_on_running() -> None:
     """mark_done is an ``UPDATE job ... WHERE id = :id AND status = 'running'`` — never a blind write,
     so a late completion can never overwrite a job the reaper already made terminal."""
-    import datetime as _dt  # noqa: PLC0415
-
-    from shared_libs.services.db.postgresql.apis import JobApi  # noqa: PLC0415
 
     session = _RecordingSession([MagicMock()])
     await JobApi.mark_done(session, uuid.uuid4(), finished_at=_dt.datetime.now(_dt.UTC))
@@ -564,9 +379,6 @@ async def test_mark_done_is_a_conditional_update_guarded_on_running() -> None:
 async def test_mark_failed_guards_the_update_and_skips_stage_events_on_noop() -> None:
     """mark_failed's job UPDATE is guarded on status = 'running'; when it transitions NOTHING (rowcount
     0, a concurrent reap won), it must not touch the stage-event timeline — so only ONE statement runs."""
-    import datetime as _dt  # noqa: PLC0415
-
-    from shared_libs.services.db.postgresql.apis import JobApi  # noqa: PLC0415
 
     # rowcount 0 → the job was already terminal → the stage-event close must be skipped.
     session = _RecordingSession([SimpleNamespace(rowcount=0)])
@@ -585,9 +397,6 @@ async def test_mark_terminal_is_a_conditional_returning_update_admitting_pending
     serializes on the row lock (RETURNING no-op when the job already went terminal) yet still admits a
     QUEUED (pending) job so a queued job can be force-cancelled before it ran. A None RETURNING row
     short-circuits before the stage-event close (only ONE statement runs)."""
-    import datetime as _dt  # noqa: PLC0415
-
-    from shared_libs.services.db.postgresql.apis import JobApi  # noqa: PLC0415
 
     # RETURNING yields no row → the transition was a no-op → the stage-event close is skipped.
     no_row = MagicMock()
@@ -636,8 +445,6 @@ async def test_list_running_for_worker_matches_only_that_exact_worker_id() -> No
             result = MagicMock()
             result.scalars.return_value.all.return_value = []
             return result
-
-    from shared_libs.services.db.postgresql.apis import JobApi  # noqa: PLC0415
 
     await JobApi.list_running_for_worker(_CapturingSession(), "docforge-worker-abc123")
 

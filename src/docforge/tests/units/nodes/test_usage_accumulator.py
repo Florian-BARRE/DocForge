@@ -11,10 +11,10 @@ from langchain_core.outputs import ChatGeneration, LLMResult
 
 # ====== Internal Project Imports ======
 from shared_libs.pipelines.nodes.openai_compat import (
-    OpenAICompatConfig,
     OpenAICompatHelpers,
     UsageAccumulator,
 )
+from shared_libs.public_models import OpenAICompatConfig
 
 
 def _cfg() -> OpenAICompatConfig:

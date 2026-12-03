@@ -1,14 +1,17 @@
-"""Search router: the query-to-hits wiring with the graph-based search pipeline mocked out at the
-CONTEXT.search_service seam. Asserts the route stays the request-side gate (404 / 409 / 422 ladder),
-resolves the query knobs, DELEGATES retrieval to the search service with the right arguments, and
-flattens the graph's Hits (chunk_index/token_count lifted out of Hit.metadata) into the client
-response. No network, no live stack, no hand-rolled facade retrieval."""
+# ====== Code Summary ======
+# Search router: the query-to-hits wiring with the graph-based search pipeline mocked out at the
+# CONTEXT.search_service seam. Asserts the route stays the request-side gate (404 / 409 / 422 ladder),
+# resolves the query knobs, DELEGATES retrieval to the search service with the right arguments, and
+# flattens the graph's Hits (chunk_index/token_count lifted out of Hit.metadata) into the client
+# response. No network, no live stack, no hand-rolled facade retrieval.
 
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
 
+from backend.libs.search import QueryEmbedderProbe
+from shared_libs.pipelines.reachability import ProbeStatus, ProviderEgressPolicy
 from shared_libs.public_models import FieldType
 from shared_libs.public_models.search import Hit, SearchResult
 
@@ -112,7 +115,7 @@ def test_search_health_route_is_registered(fastapi_app) -> None:
 def test_search_health_returns_the_reader_summary(client, monkeypatch) -> None:
     """The route delegates to SearchHealthReader and serialises the full tile shape verbatim."""
     from backend.libs.metrics.search_health import SearchHealthReader
-    from backend.routers.search.models import SearchHealthSummary
+    from backend.routers.search.models_health import SearchHealthSummary
 
     summary = SearchHealthSummary(
         total_runs=10,
@@ -137,7 +140,7 @@ def test_search_health_returns_the_reader_summary(client, monkeypatch) -> None:
 def test_search_health_serialises_null_when_no_searches(client, monkeypatch) -> None:
     """A cold process (no searches yet) serialises zero rates and null latency/mean, never a made-up 0."""
     from backend.libs.metrics.search_health import SearchHealthReader
-    from backend.routers.search.models import SearchHealthSummary
+    from backend.routers.search.models_health import SearchHealthSummary
 
     empty = SearchHealthSummary(
         total_runs=0,
@@ -414,7 +417,7 @@ def test_read_port_hydrate_threads_heading_path_onto_the_hit(fastapi_app) -> Non
             get_block_locations_for_chunks=AsyncMock(return_value={}),
         )
     )
-    port = CollectionReadPortImpl(database, _uuid.uuid4())
+    port = CollectionReadPortImpl(database, _uuid.uuid4(), max_disabled_exclusions=2000)
     hydrated = asyncio.run(port.hydrate([str(chunk_uuid)]))
 
     hit = hydrated[str(chunk_uuid)]
@@ -462,7 +465,7 @@ def test_read_port_hydrate_threads_block_location_onto_the_hit(fastapi_app) -> N
             get_block_locations_for_chunks=AsyncMock(return_value=locations),
         )
     )
-    port = CollectionReadPortImpl(database, _uuid.uuid4())
+    port = CollectionReadPortImpl(database, _uuid.uuid4(), max_disabled_exclusions=2000)
     hit = asyncio.run(port.hydrate([str(chunk_uuid)]))[str(chunk_uuid)]
 
     # 1. The location rides in the metadata bag: block ids, primary page/bbox, and per-block list.
@@ -746,12 +749,6 @@ async def test_query_embedder_probe_blocks_a_disallowed_host(fastapi_app, monkey
     client proves no probe happened (a probe would classify UNREACHABLE, not BLOCKED)."""
     import httpx
 
-    from backend.libs.search import QueryEmbedderProbe  # noqa: PLC0415
-    from config import RUNTIME_CONFIG  # noqa: PLC0415
-    from shared_libs.pipelines.reachability import ProbeStatus  # noqa: PLC0415
-
-    monkeypatch.setattr(RUNTIME_CONFIG, "PROVIDER_EGRESS_ALLOWLIST", "only-other-host")
-
     class _Boom:
         def __init__(self, *a: object, **k: object) -> None: ...
         async def __aenter__(self) -> "_Boom":
@@ -763,7 +760,8 @@ async def test_query_embedder_probe_blocks_a_disallowed_host(fastapi_app, monkey
 
     monkeypatch.setattr(httpx, "AsyncClient", _Boom)
 
-    status = await QueryEmbedderProbe().classify(_pipeline_with_embed())
+    probe = QueryEmbedderProbe(ProviderEgressPolicy.from_spec("only-other-host"))
+    status = await probe.classify(_pipeline_with_embed())
     assert status is ProbeStatus.BLOCKED
 
 
@@ -896,7 +894,9 @@ def _hydrate_with_title(title_field, value) -> str | None:
             document_values=AsyncMock(return_value={doc_uuid: value} if value else {})
         ),
     )
-    port = CollectionReadPortImpl(database, _uuid.uuid4(), title_field=title_field)
+    port = CollectionReadPortImpl(
+        database, _uuid.uuid4(), max_disabled_exclusions=2000, title_field=title_field
+    )
     hit = asyncio.run(port.hydrate([str(chunk_uuid)]))[str(chunk_uuid)]
     return hit.metadata["document_title"]
 

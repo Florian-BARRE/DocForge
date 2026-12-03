@@ -1,11 +1,11 @@
-"""ActionNode.describe() is memoized per concrete class.
-
-Building a node's card runs ``Config.model_json_schema()`` (a non-trivial Pydantic op), and the card
-is rebuilt per request by the palette (``GET /pipelines/{key}``) and ``GET /capabilities`` (every
-family × node). Node classes/Configs are immutable after import, so the card is computed ONCE per
-class and reused — proven here by counting the schema build across repeated ``describe()`` /
-``catalog()`` calls.
-"""
+# ====== Code Summary ======
+# ActionNode.describe() is memoized per concrete class.
+#
+# Building a node's card runs ``Config.model_json_schema()`` (a non-trivial Pydantic op), and the card
+# is rebuilt per request by the palette (``GET /pipelines/{key}``) and ``GET /capabilities`` (every
+# family × node). Node classes/Configs are immutable after import, so the card is computed ONCE per
+# class and reused — proven here by counting the schema build across repeated ``describe()`` /
+# ``catalog()`` calls.
 
 from shared_libs.pipelines.registry import NodeRegistry
 

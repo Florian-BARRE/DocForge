@@ -14,7 +14,6 @@ import uuid
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 # ====== Internal Project Imports ======
-from config import RUNTIME_CONFIG
 from shared_libs.pipelines.ingest import BlobNormalizationError, BlobNormalizer
 from shared_libs.services.db.postgresql.tables import Collection
 
@@ -108,7 +107,7 @@ async def query_documents(
         raise HTTPException(status_code=422, detail=str(exc))
 
     # 3. Clamp the page size, run the page + total under one set of predicates, bulk-load metadata.
-    limit = min(request.pagination.limit, RUNTIME_CONFIG.CORPUS_MAX_PAGE_SIZE)
+    limit = min(request.pagination.limit, CONTEXT.route_settings.paging.corpus_max_page_size)
     documents, total = await CONTEXT.database.documents.query(
         collection_id, spec, limit, request.pagination.offset
     )
@@ -150,7 +149,7 @@ async def bulk_delete(
     """
     # 1. Existence + scope, then resolve the selector — bounded to the selection cap. Probing one past
     #    the cap tells us whether more matched than this call will delete (the capped signal).
-    cap = RUNTIME_CONFIG.CORPUS_MAX_DELETE_SELECTION
+    cap = CONTEXT.route_settings.bulk.max_delete_selection
     resolved = await _resolve_targets(collection_id, selector, principal, limit=cap + 1)
     capped = len(resolved) > cap
     target_ids = resolved[:cap] if capped else resolved
@@ -265,7 +264,7 @@ async def bulk_reingest(
     # 3b. A LARGE reingest must be acknowledged (409 estimate_required carries the estimate over the
     #     SAME targets, priced on the replayed stages only when replay_from is set).
     await ReingestEstimateGate(
-        CONTEXT.estimate_service, RUNTIME_CONFIG.CORPUS_REINGEST_CONFIRM_THRESHOLD
+        CONTEXT.estimate_service, CONTEXT.route_settings.bulk.reingest_confirm_threshold
     ).require(
         collection_id,
         len(matched),
@@ -281,11 +280,13 @@ async def bulk_reingest(
     result = await BulkReingestService(CONTEXT.database, CONTEXT.queue).enqueue_capped(
         collection,
         matched,
-        RUNTIME_CONFIG.CORPUS_MAX_REINGEST_FANOUT,
+        CONTEXT.route_settings.bulk.max_reingest_fanout,
         force=force,
         replay_from=replay_from,
         admission=QueueAdmission(
-            CONTEXT.queue, RUNTIME_CONFIG.QUEUE_MAX_DEPTH, RUNTIME_CONFIG.QUEUE_RETRY_AFTER_SECONDS
+            CONTEXT.queue,
+            CONTEXT.route_settings.bulk.queue_max_depth,
+            CONTEXT.route_settings.bulk.queue_retry_after_seconds,
         ),
     )
     return BulkReingestResponse(

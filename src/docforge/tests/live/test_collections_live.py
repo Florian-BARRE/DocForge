@@ -1,8 +1,8 @@
-"""Collections CRUD against the REAL running API + Postgres: the full 11-field-type contract,
-the enum/semantic guards (422, no store mutation), and PATCH rename/409/schema-diff/needs_reindex.
-
-Every collection created here is deleted in a fixture ``finally`` — nothing survives the run.
-"""
+# ====== Code Summary ======
+# Collections CRUD against the REAL running API + Postgres: the full 11-field-type contract,
+# the enum/semantic guards (422, no store mutation), and PATCH rename/409/schema-diff/needs_reindex.
+#
+# Every collection created here is deleted in a fixture ``finally`` — nothing survives the run.
 
 import uuid
 

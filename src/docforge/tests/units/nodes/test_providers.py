@@ -1,6 +1,6 @@
-"""Per-item provider contracts: registry, lazy imports, describes, and a REAL local OCR read
-through the node contract. Ported from the scratchpad's test_providers.py.
-"""
+# ====== Code Summary ======
+# Per-item provider contracts: registry, lazy imports, describes, and a REAL local OCR read
+# through the node contract. Ported from the scratchpad's test_providers.py.
 
 import sys
 

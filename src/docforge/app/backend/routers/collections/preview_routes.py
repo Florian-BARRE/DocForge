@@ -11,14 +11,15 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Uplo
 
 # ====== Internal Project Imports ======
 from shared_libs.pipelines.ingest import BlobNormalizationError
+from shared_libs.pipelines.preview import PreviewGraphError, PreviewInputError, PreviewResponse
 
 # ====== Local Project Imports ======
 from ...context import CONTEXT
 from ...libs.auth import AuthPrincipal, AuthzGuard, Capability, require
 from ...libs.collection_ref import CollectionRef
-from ...libs.preview import PreviewGraphError, PreviewInputError, PreviewResponse
+from ...libs.error_redaction import TechnicalTextRedactor
 from ...utils.error_handling import auto_handle_errors
-from .models import PreviewJobAccepted, PreviewJobResult
+from .models_preview import PreviewJobAccepted, PreviewJobResult
 from .preview_helpers import CollectionPreviewHelpers
 
 router = APIRouter(prefix="/collections", tags=["collections"])
@@ -76,9 +77,9 @@ async def preview_pipeline(
 
     # 3. Parse the optional candidate blob (JSON object) + resolve the chunk ceiling.
     blob_override = CollectionPreviewHelpers.parse_blob(blob)
-    ceiling = CONTEXT.RUNTIME_CONFIG.PREVIEW_MAX_CHUNKS
+    ceiling = CONTEXT.route_settings.preview.max_chunks
     effective_max_chunks = ceiling if max_chunks is None else max(0, min(max_chunks, ceiling))
-    size_cap = min(collection.max_file_size_bytes, CONTEXT.RUNTIME_CONFIG.PREVIEW_MAX_BYTES)
+    size_cap = min(collection.max_file_size_bytes, CONTEXT.route_settings.preview.max_bytes)
 
     # 4. Build the SourceDocument: an uploaded body (read under the preview cap) or a rehydrated doc.
     try:
@@ -101,7 +102,8 @@ async def preview_pipeline(
         raise HTTPException(status_code=422, detail=f"Collection {collection_id}: {exc}")
     if result is None:
         raise HTTPException(status_code=404, detail=f"Collection {collection_id} not found.")
-    return result
+    # 6. The failure texts are served raw to this read_technical caller, never their credentials.
+    return TechnicalTextRedactor.preview(result)
 
 
 @router.post(
@@ -157,7 +159,7 @@ async def submit_preview_job(
 
     # 3. Parse the optional candidate blob (JSON object).
     blob_override = CollectionPreviewHelpers.parse_blob(blob)
-    size_cap = min(collection.max_file_size_bytes, CONTEXT.RUNTIME_CONFIG.PREVIEW_MAX_BYTES)
+    size_cap = min(collection.max_file_size_bytes, CONTEXT.route_settings.preview.max_bytes)
 
     # 4. Resolve the source payload carried to the worker: uploaded bytes read under the cap, OR an
     #    existing document id validated to exist in this collection (the worker rehydrates its bytes).
@@ -219,8 +221,10 @@ async def get_preview_job(
     return PreviewJobResult(
         preview_id=preview_id,
         status=status,
-        result=PreviewResponse(**result) if result is not None else None,
-        error=error,
+        result=TechnicalTextRedactor.preview(PreviewResponse(**result))
+        if result is not None
+        else None,
+        error=TechnicalTextRedactor.text(error),
     )
 
 

@@ -1,0 +1,214 @@
+{
+ "default.connect_refused": {
+  "message": "Connection error.",
+  "pauses": [
+   0.5,
+   1.0,
+   0.5,
+   1.0
+  ],
+  "raised": "langchain_openai.chat_models.base.OpenAIConnectionError",
+  "sends": 6
+ },
+ "default.read_timeout": {
+  "message": "Request timed out.",
+  "pauses": [
+   0.5,
+   1.0
+  ],
+  "raised": "langchain_openai.chat_models.base.OpenAITimeoutError",
+  "sends": 3
+ },
+ "default.status_400": {
+  "message": "Error code: 400 - {'error': {'message': 'refused by the characterization endpoint', 'type': 'test'}}",
+  "pauses": [],
+  "raised": "langchain_openai.chat_models.base.OpenAIInvalidRequestError",
+  "sends": 1
+ },
+ "default.status_401": {
+  "message": "Error code: 401 - {'error': {'message': 'refused by the characterization endpoint', 'type': 'test'}}",
+  "pauses": [],
+  "raised": "langchain_openai.chat_models.base.OpenAIAuthenticationError",
+  "sends": 1
+ },
+ "default.status_408": {
+  "message": "Error code: 408 - {'error': {'message': 'refused by the characterization endpoint', 'type': 'test'}}",
+  "pauses": [
+   0.5,
+   1.0
+  ],
+  "raised": "openai.APIStatusError",
+  "sends": 3
+ },
+ "default.status_409": {
+  "message": "Error code: 409 - {'error': {'message': 'refused by the characterization endpoint', 'type': 'test'}}",
+  "pauses": [
+   0.5,
+   1.0
+  ],
+  "raised": "openai.ConflictError",
+  "sends": 3
+ },
+ "default.status_413": {
+  "message": "Error code: 413 - {'error': {'message': 'refused by the characterization endpoint', 'type': 'test'}}",
+  "pauses": [],
+  "raised": "openai.APIStatusError",
+  "sends": 1
+ },
+ "default.status_429": {
+  "message": "Error code: 429 - {'error': {'message': 'refused by the characterization endpoint', 'type': 'test'}}",
+  "pauses": [
+   0.5,
+   1.0
+  ],
+  "raised": "langchain_openai.chat_models.base.OpenAIRateLimitError",
+  "sends": 3
+ },
+ "default.status_429_ratelimit_headers": {
+  "message": "Error code: 429 - {'error': {'message': 'refused by the characterization endpoint', 'type': 'test'}}",
+  "pauses": [
+   0.5,
+   1.0
+  ],
+  "raised": "langchain_openai.chat_models.base.OpenAIRateLimitError",
+  "sends": 3
+ },
+ "default.status_429_retry_after_300s": {
+  "message": "Error code: 429 - {'error': {'message': 'refused by the characterization endpoint', 'type': 'test'}}",
+  "pauses": [],
+  "raised": "langchain_openai.chat_models.base.OpenAIRateLimitError",
+  "sends": 1
+ },
+ "default.status_429_retry_after_7s": {
+  "message": "Error code: 429 - {'error': {'message': 'refused by the characterization endpoint', 'type': 'test'}}",
+  "pauses": [
+   7.0,
+   7.0
+  ],
+  "raised": "langchain_openai.chat_models.base.OpenAIRateLimitError",
+  "sends": 3
+ },
+ "default.status_429_retry_after_ms": {
+  "message": "Error code: 429 - {'error': {'message': 'refused by the characterization endpoint', 'type': 'test'}}",
+  "pauses": [
+   2.5,
+   2.5
+  ],
+  "raised": "langchain_openai.chat_models.base.OpenAIRateLimitError",
+  "sends": 3
+ },
+ "default.status_429_should_retry_false": {
+  "message": "Error code: 429 - {'error': {'message': 'refused by the characterization endpoint', 'type': 'test'}}",
+  "pauses": [],
+  "raised": "langchain_openai.chat_models.base.OpenAIRateLimitError",
+  "sends": 1
+ },
+ "default.status_500": {
+  "message": "Error code: 500 - {'error': {'message': 'refused by the characterization endpoint', 'type': 'test'}}",
+  "pauses": [
+   0.5,
+   1.0
+  ],
+  "raised": "langchain_openai.chat_models.base.OpenAIAPIError",
+  "sends": 3
+ },
+ "default.status_503": {
+  "message": "Error code: 503 - {'error': {'message': 'refused by the characterization endpoint', 'type': 'test'}}",
+  "pauses": [
+   0.5,
+   1.0
+  ],
+  "raised": "langchain_openai.chat_models.base.OpenAIAPIError",
+  "sends": 3
+ },
+ "max_retries=0.connect_refused": {
+  "message": "Connection error.",
+  "pauses": [],
+  "raised": "langchain_openai.chat_models.base.OpenAIConnectionError",
+  "sends": 2
+ },
+ "max_retries=0.read_timeout": {
+  "message": "Request timed out.",
+  "pauses": [],
+  "raised": "langchain_openai.chat_models.base.OpenAITimeoutError",
+  "sends": 1
+ },
+ "max_retries=0.status_400": {
+  "message": "Error code: 400 - {'error': {'message': 'refused by the characterization endpoint', 'type': 'test'}}",
+  "pauses": [],
+  "raised": "langchain_openai.chat_models.base.OpenAIInvalidRequestError",
+  "sends": 1
+ },
+ "max_retries=0.status_401": {
+  "message": "Error code: 401 - {'error': {'message': 'refused by the characterization endpoint', 'type': 'test'}}",
+  "pauses": [],
+  "raised": "langchain_openai.chat_models.base.OpenAIAuthenticationError",
+  "sends": 1
+ },
+ "max_retries=0.status_408": {
+  "message": "Error code: 408 - {'error': {'message': 'refused by the characterization endpoint', 'type': 'test'}}",
+  "pauses": [],
+  "raised": "openai.APIStatusError",
+  "sends": 1
+ },
+ "max_retries=0.status_409": {
+  "message": "Error code: 409 - {'error': {'message': 'refused by the characterization endpoint', 'type': 'test'}}",
+  "pauses": [],
+  "raised": "openai.ConflictError",
+  "sends": 1
+ },
+ "max_retries=0.status_413": {
+  "message": "Error code: 413 - {'error': {'message': 'refused by the characterization endpoint', 'type': 'test'}}",
+  "pauses": [],
+  "raised": "openai.APIStatusError",
+  "sends": 1
+ },
+ "max_retries=0.status_429": {
+  "message": "Error code: 429 - {'error': {'message': 'refused by the characterization endpoint', 'type': 'test'}}",
+  "pauses": [],
+  "raised": "langchain_openai.chat_models.base.OpenAIRateLimitError",
+  "sends": 1
+ },
+ "max_retries=0.status_429_ratelimit_headers": {
+  "message": "Error code: 429 - {'error': {'message': 'refused by the characterization endpoint', 'type': 'test'}}",
+  "pauses": [],
+  "raised": "langchain_openai.chat_models.base.OpenAIRateLimitError",
+  "sends": 1
+ },
+ "max_retries=0.status_429_retry_after_300s": {
+  "message": "Error code: 429 - {'error': {'message': 'refused by the characterization endpoint', 'type': 'test'}}",
+  "pauses": [],
+  "raised": "langchain_openai.chat_models.base.OpenAIRateLimitError",
+  "sends": 1
+ },
+ "max_retries=0.status_429_retry_after_7s": {
+  "message": "Error code: 429 - {'error': {'message': 'refused by the characterization endpoint', 'type': 'test'}}",
+  "pauses": [],
+  "raised": "langchain_openai.chat_models.base.OpenAIRateLimitError",
+  "sends": 1
+ },
+ "max_retries=0.status_429_retry_after_ms": {
+  "message": "Error code: 429 - {'error': {'message': 'refused by the characterization endpoint', 'type': 'test'}}",
+  "pauses": [],
+  "raised": "langchain_openai.chat_models.base.OpenAIRateLimitError",
+  "sends": 1
+ },
+ "max_retries=0.status_429_should_retry_false": {
+  "message": "Error code: 429 - {'error': {'message': 'refused by the characterization endpoint', 'type': 'test'}}",
+  "pauses": [],
+  "raised": "langchain_openai.chat_models.base.OpenAIRateLimitError",
+  "sends": 1
+ },
+ "max_retries=0.status_500": {
+  "message": "Error code: 500 - {'error': {'message': 'refused by the characterization endpoint', 'type': 'test'}}",
+  "pauses": [],
+  "raised": "langchain_openai.chat_models.base.OpenAIAPIError",
+  "sends": 1
+ },
+ "max_retries=0.status_503": {
+  "message": "Error code: 503 - {'error': {'message': 'refused by the characterization endpoint', 'type': 'test'}}",
+  "pauses": [],
+  "raised": "langchain_openai.chat_models.base.OpenAIAPIError",
+  "sends": 1
+ }
+}

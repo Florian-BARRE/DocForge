@@ -54,6 +54,7 @@ FROZEN_PUBLIC_METHODS: frozenset[str] = frozenset(
         "list_job_ids_for_document",
         "list_job_ids_for_documents",
         "list_over_job_timeout",
+        "list_pending_older_than",
         "list_running_for_worker",
         "list_stale",
         "list_terminal_job_ids_for_collection",

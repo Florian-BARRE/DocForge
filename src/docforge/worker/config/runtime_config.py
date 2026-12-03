@@ -1,36 +1,24 @@
 # ====== Code Summary ======
-# Worker runtime config — the HEAVY execution side: queue, stores and run limits. The worker's
-# bootstrap twin of app/config (same shape: UTF-8 console guard, logger sinks, sys.path + the
-# shared_libs alias registration); the variables differ — the worker talks to Redis/Postgres/
-# Qdrant/S3, the app does not execute pipelines.
+# Worker runtime config — the HEAVY execution side: queue, stores and run limits, one banner per
+# section. The worker's twin of app/config (same shape: bootstrap.py readies the process and loads the
+# local .env, checks.py holds the cross-variable rules); the variables differ — the worker talks to
+# Redis/Postgres/Qdrant/S3, the app does not execute pipelines. Every variable is read once, when this
+# module is imported: the bootstrap first, then the class body reads the environment, then the checks
+# refuse an inconsistent configuration, then the log sinks and the import paths are installed.
 
 # ====== Standard Library Imports ======
 import pathlib
-import sys
 
 # ====== Third-Party Library Imports ======
-from configplusplus import EnvConfigLoader, env, safe_load_envs
-from loggerplusplus import formats as lpp_formats
-from loggerplusplus import loggerplusplus
+from configplusplus import EnvConfigLoader, env
 
 # ====== Local Project Imports ======
+from .bootstrap import RuntimeBootstrap
+from .checks import WorkerConfigChecks
 from .helpers import RuntimePathHelpers
 
-# ─── Console must speak UTF-8 (Windows defaults to cp1252 and chokes on the config dump) ───
-if hasattr(sys.stdout, "reconfigure"):
-    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-
-# ─── Reset logger before anything else ───
-loggerplusplus.remove()
-
-# ─── Local development: load services/docforge/.env ───
-# In containers the variables are injected by compose and this loads nothing.
-safe_load_envs(
-    path=pathlib.Path(__file__).resolve().parent.parent.parent.parent.parent
-    / "services"
-    / "docforge",
-    verbose=False,
-)
+# ─── UTF-8 console, logger reset and the local .env: BEFORE the class body reads the environment ───
+RuntimeBootstrap.prepare_process()
 
 
 class RUNTIME_CONFIG(EnvConfigLoader):
@@ -379,70 +367,11 @@ class RUNTIME_CONFIG(EnvConfigLoader):
     LOGGING_LPP_FORMAT = env("LOGGING_LPP_FORMAT")
 
 
-# ─── Validate the reaper threshold: below a minute it would race legitimate short runs ───
-if RUNTIME_CONFIG.WORKER_REAP_STALE_SECONDS < 60:
-    raise ValueError(
-        "WORKER_REAP_STALE_SECONDS must be >= 60 seconds "
-        f"(got {RUNTIME_CONFIG.WORKER_REAP_STALE_SECONDS})."
-    )
-
-# ─── The global default job timeout must fit under the hard ceiling (arq's cap is derived from MAX) ───
-if RUNTIME_CONFIG.WORKER_JOB_TIMEOUT_SECONDS > RUNTIME_CONFIG.WORKER_JOB_TIMEOUT_MAX_SECONDS:
-    raise ValueError(
-        "WORKER_JOB_TIMEOUT_SECONDS must be <= WORKER_JOB_TIMEOUT_MAX_SECONDS "
-        f"(got {RUNTIME_CONFIG.WORKER_JOB_TIMEOUT_SECONDS} > "
-        f"{RUNTIME_CONFIG.WORKER_JOB_TIMEOUT_MAX_SECONDS})."
-    )
-
-# ─── The transfer-reap horizon must sit ABOVE arq's hard job_timeout ceiling, or a legitimately-long
-#     transfer (which arq kills first) could be falsely reaped mid-run — its updated_at freezes at the
-#     run's start, so the horizon must clear the longest run arq permits. ───
-_ARQ_JOB_CEILING = (
-    RUNTIME_CONFIG.WORKER_JOB_TIMEOUT_MAX_SECONDS + RUNTIME_CONFIG.WORKER_JOB_TIMEOUT_GRACE_SECONDS
-)
-if RUNTIME_CONFIG.WORKER_TRANSFER_REAP_STALE_SECONDS < _ARQ_JOB_CEILING:
-    raise ValueError(
-        "WORKER_TRANSFER_REAP_STALE_SECONDS must be >= the arq job_timeout ceiling "
-        "(WORKER_JOB_TIMEOUT_MAX_SECONDS + WORKER_JOB_TIMEOUT_GRACE_SECONDS) so a legitimately long "
-        f"transfer is never falsely reaped (got {RUNTIME_CONFIG.WORKER_TRANSFER_REAP_STALE_SECONDS} "
-        f"< {_ARQ_JOB_CEILING})."
-    )
+# ─── Refuse an inconsistent configuration at import (reaper floor, job-timeout ceiling, transfer reap) ───
+WorkerConfigChecks.validate(RUNTIME_CONFIG)
 
 # ─── Apply logging configuration AFTER class definition ───
-lpp_format = getattr(
-    lpp_formats,
-    RUNTIME_CONFIG.LOGGING_LPP_FORMAT,
-    lpp_formats.DebugFormat,
-)()
-
-# Surface the request/job correlation id at the tail of every line so a job's logs share the id of
-# the request that enqueued it. The field name here is a raw loguru template token (like {message})
-# and MUST match CorrelationContext.FIELD — shared_libs cannot be imported this early. The neutral "-"
-# default is seeded below so this token always resolves; the real per-record value is written by
-# CorrelationContext's patcher (installed in the worker startup hook).
-lpp_format = f"{lpp_format} <light-black>| cid=</light-black><cyan>{{extra[correlation_id]}}</cyan>"
-loggerplusplus.configure(extra={"correlation_id": "-"})
-
-if RUNTIME_CONFIG.LOGGING_ENABLE_CONSOLE:
-    loggerplusplus.add(
-        sink=sys.stdout,
-        level=RUNTIME_CONFIG.LOGGING_CONSOLE_LEVEL,
-        format=lpp_format,
-    )
-
-if RUNTIME_CONFIG.LOGGING_ENABLE_FILE:
-    loggerplusplus.add(
-        pathlib.Path("logs"),
-        level=RUNTIME_CONFIG.LOGGING_FILE_LEVEL,
-        format=lpp_format,
-        rotation="1 week",
-        retention="30 days",
-        compression="zip",
-        encoding="utf-8",
-        enqueue=True,
-        backtrace=True,
-        diagnose=False,
-    )
+RuntimeBootstrap.install_log_sinks(RUNTIME_CONFIG)
 
 # ─── Register runtime import paths AFTER logger setup ───
 RuntimePathHelpers.add_to_python_path(RUNTIME_CONFIG.PATH_ROOT_DIR_WORKER)

@@ -3,39 +3,21 @@
 # global defaults. Locks the per-field precedence documented in merger.py: an absent subtree falls
 # through untouched, a provided rate MAP overlays only its own keys (never a wholesale replace), and
 # the collection's ACTUAL chunker config always wins on top for chunk sizing, even when an override
-# also names it. `EstimateOverrideMerger` lives under `backend.libs.estimate` (the app namespace), so
-# this module bootstraps `app/` onto sys.path itself rather than depending on the `tests/units/api/`
-# fixture — see the ``_app_on_path`` fixture below.
+# also names it. `EstimateOverrideMerger` lives under `backend.libs.estimate` (the app namespace).
 
 # ====== Standard Library Imports ======
-import pathlib
-import sys
 
-# ====== Third-Party Library Imports ======
-import pytest
-
-REPO_ROOT = pathlib.Path(__file__).resolve().parents[3]
-APP_DIR = REPO_ROOT / "app"
-
-
-@pytest.fixture(scope="module", autouse=True)
-def _app_on_path():
-    """Register app/ on sys.path (idempotent) so ``backend.libs.estimate.*`` resolves."""
-    app_dir_str = str(APP_DIR)
-    if app_dir_str not in sys.path:
-        sys.path.insert(0, app_dir_str)
-    from config import RUNTIME_CONFIG  # noqa: F401,PLC0415 — side-effect import (path registration)
+# ====== Internal Project Imports ======
+from backend.libs.estimate.merger import EstimateOverrideMerger
+from backend.libs.estimate.overrides import EstimateOverrides
+from shared_libs.pipelines.ingest.estimate import RateTable
 
 
 def _merger():
-    from backend.libs.estimate.merger import EstimateOverrideMerger  # noqa: PLC0415
-
     return EstimateOverrideMerger
 
 
 def _overrides_cls():
-    from backend.libs.estimate.overrides import EstimateOverrides  # noqa: PLC0415
-
     return EstimateOverrides
 
 
@@ -43,8 +25,6 @@ def _overrides_cls():
 
 
 def test_merged_rates_with_no_overrides_returns_the_canonical_defaults():
-    from shared_libs.pipelines.ingest.estimate import RateTable  # noqa: PLC0415
-
     merger, defaults = _merger(), RateTable.default()
     merged = merger.merged_rates(None)
 
@@ -54,8 +34,6 @@ def test_merged_rates_with_no_overrides_returns_the_canonical_defaults():
 
 
 def test_merged_rates_with_an_empty_override_object_returns_the_defaults():
-    from shared_libs.pipelines.ingest.estimate import RateTable  # noqa: PLC0415
-
     merger, defaults = _merger(), RateTable.default()
     merged = merger.merged_rates(_overrides_cls()())  # rates=None inside a present overrides object
 
@@ -64,8 +42,6 @@ def test_merged_rates_with_an_empty_override_object_returns_the_defaults():
 
 
 def test_merged_rates_model_override_adds_a_new_entry_without_dropping_defaults():
-    from shared_libs.pipelines.ingest.estimate import RateTable  # noqa: PLC0415
-
     defaults = RateTable.default()
     override = _overrides_cls()(rates={"models": {"custom-model": {"input": 1.0, "output": 2.0}}})
 
@@ -78,8 +54,6 @@ def test_merged_rates_model_override_adds_a_new_entry_without_dropping_defaults(
 
 
 def test_merged_rates_model_override_replaces_an_existing_key_only():
-    from shared_libs.pipelines.ingest.estimate import RateTable  # noqa: PLC0415
-
     defaults = RateTable.default()
     known_model = next(iter(defaults.chat))
     override = _overrides_cls()(rates={"models": {known_model: {"input": 99.0, "output": 100.0}}})
@@ -91,8 +65,6 @@ def test_merged_rates_model_override_replaces_an_existing_key_only():
 
 
 def test_merged_rates_embed_and_ocr_overrides_are_independent_overlays():
-    from shared_libs.pipelines.ingest.estimate import RateTable  # noqa: PLC0415
-
     defaults = RateTable.default()
     override = _overrides_cls()(rates={"embed": {"custom-embed": 0.5}, "ocr": {"custom-ocr": 2.0}})
 

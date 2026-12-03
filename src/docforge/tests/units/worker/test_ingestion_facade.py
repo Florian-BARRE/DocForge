@@ -1,8 +1,8 @@
-"""IngestionFacade — the worker's persistence path (dedup, blob storage, the one-transaction
-save, vector indexing). Never exercised before (mocked away entirely in test_jobs_core.py); this
-proves its ACTUAL ordering + derivation contracts. Postgres/Qdrant/S3 fully mocked, same
-``_postgres_yielding``-style session stub as test_filter_sync_facade.py — no real store touched.
-"""
+# ====== Code Summary ======
+# IngestionFacade — the worker's persistence path (dedup, blob storage, the one-transaction
+# save, vector indexing). Never exercised before (mocked away entirely in test_jobs_core.py); this
+# proves its ACTUAL ordering + derivation contracts. Postgres/Qdrant/S3 fully mocked, same
+# ``_postgres_yielding``-style session stub as test_filter_sync_facade.py — no real store touched.
 
 import uuid
 from contextlib import asynccontextmanager
@@ -21,6 +21,7 @@ from shared_libs.services.db.facades import (
 )
 from shared_libs.services.db.facades.rebuild_guard import RebuildGuard
 from shared_libs.services.db.facades.trace_purge import TracePurgeHelper
+from shared_libs.services.db.facades.undeclared_vector_error import UndeclaredVectorError
 from shared_libs.services.db.postgresql.apis import (
     BlobApi,
     ChunkApi,
@@ -29,7 +30,7 @@ from shared_libs.services.db.postgresql.apis import (
     IRApi,
     JobApi,
 )
-from shared_libs.services.db.postgresql.apis.execution_tree import ExecutionTreeFlattener
+from shared_libs.services.db.postgresql.tables import DocumentStatus
 from shared_libs.services.db.qdrant import (
     DeclaredVectors,
     PayloadType,
@@ -38,7 +39,9 @@ from shared_libs.services.db.qdrant import (
     QdrantPoint,
     SparseVec,
 )
+from shared_libs.services.db.qdrant.apis import index_api
 from shared_libs.services.db.s3 import S3ObjectApi
+from shared_libs.services.db.trace import ExecutionTreeFlattener
 
 
 def _integrity_error(constraint_name: str) -> IntegrityError:
@@ -504,7 +507,6 @@ async def test_index_upserts_before_purging_stale_points_so_a_failed_upsert_keep
 
 async def test_delete_stale_for_document_keeps_the_new_ids() -> None:
     """The purge filter is (document_id == X) AND NOT has_id(new ids) — the fresh points survive."""
-    from shared_libs.services.db.qdrant.apis import index_api  # noqa: PLC0415
 
     client = MagicMock()
     client.delete = AsyncMock()
@@ -525,9 +527,6 @@ async def test_index_fails_clearly_on_an_undeclared_chunk_scope_vector(monkeypat
     """A chunk-scope semantic field whose named vector the store never declared would make Qdrant
     400 "Not existing vector name" on every ingest. The facade refuses BEFORE purging/upserting with
     a typed error (its class name is the job's error_type) naming the field and the rebuild route."""
-    from shared_libs.services.db.facades.undeclared_vector_error import (  # noqa: PLC0415
-        UndeclaredVectorError,
-    )
 
     collection_id = uuid.uuid4()
     schema = [_field("Résumé", FieldType.TEXT, semantic=True)]
@@ -770,7 +769,6 @@ async def _reingest_with_status(monkeypatch, status, replay_from):
 async def test_replay_admission_keeps_a_done_or_failed_document_status(monkeypatch) -> None:
     """M-1: a replay does not reset a DONE/FAILED document to PENDING — so a failed replay can leave
     it exactly as it was (its old chunks/points are still served). A full run still resets it."""
-    from shared_libs.services.db.postgresql.tables import DocumentStatus  # noqa: PLC0415
 
     for status in (DocumentStatus.DONE, DocumentStatus.FAILED):
         (await _reingest_with_status(monkeypatch, status, "chunk")).assert_not_awaited()
@@ -781,9 +779,6 @@ async def test_replay_admission_keeps_a_done_or_failed_document_status(monkeypat
 
 
 async def test_flag_replay_failure_keeps_status_and_stamps_the_warning() -> None:
-    from shared_libs.services.db.postgresql.apis import DocumentApi  # noqa: PLC0415
-    from shared_libs.services.db.postgresql.tables import DocumentStatus  # noqa: PLC0415
-
     for prior, expected in (
         (DocumentStatus.DONE, DocumentStatus.DONE),
         (DocumentStatus.FAILED, DocumentStatus.FAILED),
@@ -799,9 +794,6 @@ async def test_flag_replay_failure_keeps_status_and_stamps_the_warning() -> None
 async def test_index_refuses_a_sparse_vector_declared_for_another_encoder(monkeypatch) -> None:
     """A bm25_local layout (IDF) writing into a store whose content_bm25 was declared WITHOUT IDF
     (a bge_server-era store) would mix two encoders: refused with the rebuild hint, nothing written."""
-    from shared_libs.services.db.facades.undeclared_vector_error import (  # noqa: PLC0415
-        UndeclaredVectorError,
-    )
 
     monkeypatch.setattr(CollectionApi, "get_schema", AsyncMock(return_value=[]))
     ensure = AsyncMock(return_value={"content"})

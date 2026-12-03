@@ -1,12 +1,13 @@
-"""V8 write-atomicity: a collection PATCH applies EVERY DB part in ONE transaction.
-
-Before this, the router applied contract / schema / config / overrides as separate facade calls, each
-in its own session — a mid-sequence failure left a half-patched collection (e.g. contract renamed but
-schema not). ``CollectionsFacade.apply_update`` now threads a SINGLE session through all the parts, so
-any failure rolls the WHOLE patch back. These pin the transaction semantics with a session mock that
-mirrors ``PostgresClient.session`` exactly (commit on clean exit, rollback + re-raise on error) — the
-Qdrant reconcile/backfill deliberately stays OUT of this transaction (it is the router's post-commit
-best-effort step, covered by test_collections_schema_reconcile)."""
+# ====== Code Summary ======
+# V8 write-atomicity: a collection PATCH applies EVERY DB part in ONE transaction.
+#
+# Before this, the router applied contract / schema / config / overrides as separate facade calls, each
+# in its own session — a mid-sequence failure left a half-patched collection (e.g. contract renamed but
+# schema not). ``CollectionsFacade.apply_update`` now threads a SINGLE session through all the parts, so
+# any failure rolls the WHOLE patch back. These pin the transaction semantics with a session mock that
+# mirrors ``PostgresClient.session`` exactly (commit on clean exit, rollback + re-raise on error) — the
+# Qdrant reconcile/backfill deliberately stays OUT of this transaction (it is the router's post-commit
+# best-effort step, covered by test_collections_schema_reconcile).
 
 import uuid
 from contextlib import asynccontextmanager
@@ -14,6 +15,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+from sqlalchemy.exc import IntegrityError
 
 from shared_libs.services.db.facades import CollectionUpdateSpec
 from shared_libs.services.db.facades import collections_facade as cf_module
@@ -149,7 +151,6 @@ async def test_rename_unique_race_maps_to_duplicate_name_error(monkeypatch) -> N
     """A rename that loses the uq_collection_name race at commit surfaces as the domain
     DuplicateCollectionNameError (the router turns it into a 409), not a raw IntegrityError → 500 —
     parity with create's own race handling. The transaction still rolls back."""
-    from sqlalchemy.exc import IntegrityError  # noqa: PLC0415
 
     monkeypatch.setattr(cf_module.DatabaseHelpers, "validate_vector_slugs", lambda _fields: None)
     # The contract rename write trips the UNIQUE constraint; is_duplicate_name confirms it's the name.

@@ -1,9 +1,9 @@
-"""Structgen capability: the field types force the schema, every returned value is strictly coerced
-to its contract type (parity with metagen's old _generate+coerce), the endpoint is dual-sourced (a
-step override wins, else the request's own), and the node is NOT scored.
-
-The model call is faked exactly as test_metagen_stage.py fakes _generate — the coercion path is real.
-"""
+# ====== Code Summary ======
+# Structgen capability: the field types force the schema, every returned value is strictly coerced
+# to its contract type (parity with metagen's old _generate+coerce), the endpoint is dual-sourced (a
+# step override wins, else the request's own), and the node is NOT scored.
+#
+# The model call is faked exactly as test_metagen_stage.py fakes _generate — the coercion path is real.
 
 from shared_libs.pipelines.nodes.structgen.base import (
     StructGenConfig,

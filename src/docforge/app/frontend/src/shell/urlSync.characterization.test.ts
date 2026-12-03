@@ -1,6 +1,6 @@
 // ====== Code Summary ======
 // Characterization (safety net) of shell/urlSync.ts: records TODAY's View <-> hash mapping so the
-// route-table refactor (R-34) cannot move a URL. Pins the serialize golden and the
+// route-table refactor cannot move a URL. Pins the serialize golden and the
 // parse(serialize(v)) == v round-trip for EVERY View variant (with and without each optional
 // health / stage / section / tab), the lenient parse of legacy hashes, id encoding, and the
 // fall-back to the overview for anything unknown. A diff here changes users' bookmarks.

@@ -1,12 +1,12 @@
-"""Unit guard for CollectionIndexSignature — the DERIVED reindex fingerprint that replaced the broken
-sticky ``needs_reindex`` boolean.
-
-The crux of the fix: the signature must move ONLY for changes that truly invalidate the indexed
-vectors — a semantic/lexical/type change on the metadata surface, or an embed-space change — and must
-stay STABLE for a ``filterable``-only toggle (its Qdrant payload index is added live by
-reconcile_store, needing no reindex). These pins prove exactly that, so the derived flag can never
-over-flag a filterable edit nor miss a real vector-space change.
-"""
+# ====== Code Summary ======
+# Unit guard for CollectionIndexSignature — the DERIVED reindex fingerprint that replaced the broken
+# sticky ``needs_reindex`` boolean.
+#
+# The crux of the fix: the signature must move ONLY for changes that truly invalidate the indexed
+# vectors — a semantic/lexical/type change on the metadata surface, or an embed-space change — and must
+# stay STABLE for a ``filterable``-only toggle (its Qdrant payload index is added live by
+# reconcile_store, needing no reindex). These pins prove exactly that, so the derived flag can never
+# over-flag a filterable edit nor miss a real vector-space change.
 
 # ====== Standard Library Imports ======
 import copy
@@ -17,6 +17,7 @@ from shared_libs.pipelines.nodes.embed.dense_sparse import EmbedLegacyMigration
 
 # ====== Internal Project Imports ======
 from shared_libs.public_models import FieldType
+from shared_libs.services.db.index_embed_baseline import EmbedBaseline
 from shared_libs.services.db.index_signature import CollectionIndexSignature
 from shared_libs.services.db.postgresql.tables import MetadataField
 
@@ -180,9 +181,9 @@ def test_legacy_baselines_stay_current_after_the_slot_heal() -> None:
         legacy = _legacy(kind, config)
         candidates = CollectionIndexSignature.candidates(_migrated(legacy), schema)
         assert _pre_slots_signature(legacy, schema) in candidates, (kind, config)
-        assert _pre_slots_embed_signature(legacy) in CollectionIndexSignature.embed_candidates(
-            _migrated(legacy)
-        )
+        # The pre-slots embed baseline still reads as the current dense AND sparse space.
+        assert EmbedBaseline.dense_matches(_pre_slots_embed_signature(legacy), _migrated(legacy))
+        assert EmbedBaseline.sparse_matches(_pre_slots_embed_signature(legacy), _migrated(legacy))
         # The canonical fingerprint is the same whichever spelling is stored.
         assert CollectionIndexSignature.compute(legacy, schema) == CollectionIndexSignature.compute(
             _migrated(legacy), schema

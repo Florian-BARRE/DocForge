@@ -1,12 +1,12 @@
-"""Transfer GC cron — reclaim expired export bundles (S3 object + tracking row).
-
-Two surfaces:
-  * CollectionTransferFacade.gc_expired_bundles — the ORCHESTRATION: every expired export row has its
-    S3 object dropped THEN its row deleted (bytes-first), and the reclaimed ids are returned.
-  * gc_expired_transfers — the CRON coroutine: honours WORKER_TRANSFER_GC_ENABLED and forwards now().
-
-Postgres + S3 are mocked (the same session-yielding stub the other facade tests use).
-"""
+# ====== Code Summary ======
+# Transfer GC cron — reclaim expired export bundles (S3 object + tracking row).
+#
+# Two surfaces:
+#   * CollectionTransferFacade.gc_expired_bundles — the ORCHESTRATION: every expired export row has its
+#     S3 object dropped THEN its row deleted (bytes-first), and the reclaimed ids are returned.
+#   * gc_expired_transfers — the CRON coroutine: honours WORKER_TRANSFER_GC_ENABLED and forwards now().
+#
+# Postgres + S3 are mocked (the same session-yielding stub the other facade tests use).
 
 import sys
 import uuid
@@ -142,7 +142,7 @@ def _gc_module(worker_jobs_modules):
 
 def _fake_context(*, enabled: bool, gc: AsyncMock) -> SimpleNamespace:
     return SimpleNamespace(
-        RUNTIME_CONFIG=SimpleNamespace(WORKER_TRANSFER_GC_ENABLED=enabled),
+        jobs_settings=SimpleNamespace(retention=SimpleNamespace(transfer_gc_enabled=enabled)),
         database=SimpleNamespace(transfer=SimpleNamespace(gc_expired_bundles=gc)),
         logger=MagicMock(),
     )

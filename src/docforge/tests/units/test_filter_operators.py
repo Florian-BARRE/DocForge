@@ -1,8 +1,9 @@
-"""The filter-operator grammar ({field: {"<op>": value}}) — pure, qdrant-free: FilterOperatorGrammar
-validation messages (unknown op, op not valid for the field type, forbidden combinations, malformed
-operands, range typing), build_match_conditions mapping every operator to its condition, and the
-search api translation (Not → nested must_not, IsEmpty, DatetimeRange only for datetime bounds, an
-unexpanded keyword pattern refused)."""
+# ====== Code Summary ======
+# The filter-operator grammar ({field: {"<op>": value}}) — pure, qdrant-free: FilterOperatorGrammar
+# validation messages (unknown op, op not valid for the field type, forbidden combinations, malformed
+# operands, range typing), build_match_conditions mapping every operator to its condition, and the
+# search api translation (Not → nested must_not, IsEmpty, DatetimeRange only for datetime bounds, an
+# unexpanded keyword pattern refused).
 
 from datetime import datetime
 

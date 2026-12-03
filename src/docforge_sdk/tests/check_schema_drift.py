@@ -15,6 +15,9 @@
 # remembers to regenerate openapi_snapshot.json, but this script runs against the CURRENT API on every
 # PR (see .github/workflows/gate.yml, job `sdk-parity`).
 #
+# ALSO checks every enum schema's VALUES against the SDK enum mirroring it (tests/enum_parity_map.py):
+# the field diff above never sees a value added to a served enum, which breaks every SDK parsing it.
+#
 # Usage: uv run python tests/check_schema_drift.py <path-to-current-openapi.json>
 
 # ====== Standard Library Imports ======
@@ -24,6 +27,7 @@ from pathlib import Path
 from typing import Any
 
 # ====== Local Project Imports ======
+from tests.enum_parity_map import EnumParityChecker
 from tests.parity_map import MODELS, SKIPPED
 from tests.route_map import EXEMPT_ROUTES, ROUTES
 
@@ -46,7 +50,7 @@ _COMPLETENESS_FIX_MESSAGE = (
 
 def _load_spec(path: Path) -> dict[str, Any]:
     """Load a full OpenAPI document from disk."""
-    spec: dict[str, Any] = json.loads(path.read_text())
+    spec: dict[str, Any] = json.loads(path.read_text(encoding="utf-8"))
     return spec
 
 
@@ -170,7 +174,10 @@ def main() -> int:
     #    catches a brand-new endpoint the moment it ships, before anyone regenerates the snapshot.
     completeness_problems = _completeness_problems(current_spec)
 
-    # 5. Report both kinds of problem, each with its own fix instruction.
+    # 5. Enum-value guard: every value the CURRENT API serves must be known to the SDK enum.
+    drift_problems.extend(EnumParityChecker().problems(current_schemas))
+
+    # 6. Report both kinds of problem, each with its own fix instruction.
     if drift_problems or completeness_problems:
         print("SDK <-> backend OpenAPI contract drift detected:", file=sys.stderr)
         for problem in drift_problems:

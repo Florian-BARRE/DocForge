@@ -1,7 +1,8 @@
-"""The bm25_local sparse encoder (A8): analysis (fold/stopwords/stem), determinism, the
-"Passation before Exécution" ranking regression with an in-test IDF, the config-derived IDF vector
-schema (all-or-none across the sparse vectors), the single-sparse-query routing of the target
-resolver, and the rerank skip for metadata-only searches."""
+# ====== Code Summary ======
+# The bm25_local sparse encoder (A8): analysis (fold/stopwords/stem), determinism, the
+# "Passation before Exécution" ranking regression with an in-test IDF, the config-derived IDF vector
+# schema (all-or-none across the sparse vectors), the single-sparse-query routing of the target
+# resolver, and the rerank skip for metadata-only searches.
 
 import math
 

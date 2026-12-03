@@ -1,8 +1,10 @@
-"""DocumentsFacade.delete_many — the batched, set-based bulk delete (prod-safety #2). It must:
-process the matched set in BOUNDED chunks (one short transaction each), stay set-based (no per-doc
-round-trip), keep the single-delete's coherent order (Qdrant points via MatchAny per collection →
-Postgres cascade → orphan-only S3 purge), de-duplicate ids, and never silently drop targets. All
-three stores are mocked; the data-access APIs are patched on the facade module."""
+# ====== Code Summary ======
+# DocumentsFacade.delete_many — the batched, set-based bulk delete (prod-safety #2). It must:
+# process the matched set in BOUNDED chunks (one short transaction each), stay set-based (no per-doc
+# round-trip), keep the single-delete's coherent order (Qdrant points via MatchAny per collection →
+# Postgres cascade → orphan-only S3 purge), de-duplicate ids, and never silently drop targets. All
+# three stores are mocked; the data-access APIs are patched on the deleter module the facade
+# delegates to.
 
 import uuid
 from contextlib import asynccontextmanager
@@ -10,7 +12,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
 from shared_libs.services.db.facades import DocumentsFacade
-from shared_libs.services.db.facades import documents_facade as df_module
+from shared_libs.services.db.facades import document_deleter as df_module
 
 
 def _session_mock() -> MagicMock:

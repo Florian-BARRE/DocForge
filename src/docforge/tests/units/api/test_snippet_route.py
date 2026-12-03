@@ -1,9 +1,10 @@
-"""Config-snippet router: GET/POST /collections/{id}/snippets/{kind}. The database façade is mocked at
-the CONTEXT.database seam (no DB/S3/Qdrant), so the test asserts the route wiring, the exported snippet
-WRAPPER shape ({kind, format_version, docforge_version, body}) with provider secrets masked, and the
-apply path's contract: version-gate + kind-match (both 422), the SnippetImportResult with its
-needs_reindex signal, and the 404 on an unknown collection. The pure shaping/merge is locked elsewhere;
-this exercises the endpoint contract the SDK/MCP/frontend mirror."""
+# ====== Code Summary ======
+# Config-snippet router: GET/POST /collections/{id}/snippets/{kind}. The database façade is mocked at
+# the CONTEXT.database seam (no DB/S3/Qdrant), so the test asserts the route wiring, the exported snippet
+# WRAPPER shape ({kind, format_version, docforge_version, body}) with provider secrets masked, and the
+# apply path's contract: version-gate + kind-match (both 422), the SnippetImportResult with its
+# needs_reindex signal, and the 404 on an unknown collection. The pure shaping/merge is locked elsewhere;
+# this exercises the endpoint contract the SDK/MCP/frontend mirror.
 
 import uuid
 from types import SimpleNamespace
@@ -11,6 +12,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
+from backend.context import CONTEXT
 from shared_libs.pipelines.ingest.stages import IngestAssembler, default_state
 
 COLLECTION_ID = "b7ac3cda-9070-4bd3-983c-27851179106b"
@@ -31,7 +33,6 @@ def _collection() -> SimpleNamespace:
 @pytest.fixture
 def wired(fastapi_app, monkeypatch):
     """Patch the collection read + schema and the config-write seams the applier touches."""
-    from backend.context import CONTEXT  # noqa: PLC0415 — deferred until app/ is on sys.path
 
     monkeypatch.setattr(CONTEXT.database.collections, "get", AsyncMock(return_value=_collection()))
     monkeypatch.setattr(CONTEXT.database.collections, "get_schema", AsyncMock(return_value=[]))
@@ -74,7 +75,6 @@ def test_export_schema_snippet_carries_fields(client, wired) -> None:
 
 def test_export_unknown_collection_is_404(client, fastapi_app, monkeypatch) -> None:
     """An unknown collection is a 404, mirroring the other collection reads."""
-    from backend.context import CONTEXT  # noqa: PLC0415
 
     monkeypatch.setattr(CONTEXT.database.collections, "get", AsyncMock(return_value=None))
     response = client.get(f"/api/v1/collections/{uuid.uuid4()}/snippets/pipeline")

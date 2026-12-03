@@ -1,8 +1,9 @@
-"""P5 enablement facade: reversible enable/disable as a flag flip, never a re-embed. A document
-toggle is a pure Postgres flag. A chunk toggle sets enabled_override, recomputes the effective state
-(override ?? role_default_enabled(role)) and flips the `enabled` scalar on the chunk's EXISTING
-Qdrant point via set_payload — the vector is untouched. Enabling a NEVER-embedded chunk fabricates
-no point: it comes back reindex_required=True. Postgres + Qdrant are mocked."""
+# ====== Code Summary ======
+# P5 enablement facade: reversible enable/disable as a flag flip, never a re-embed. A document
+# toggle is a pure Postgres flag. A chunk toggle sets enabled_override, recomputes the effective state
+# (override ?? role_default_enabled(role)) and flips the `enabled` scalar on the chunk's EXISTING
+# Qdrant point via set_payload — the vector is untouched. Enabling a NEVER-embedded chunk fabricates
+# no point: it comes back reindex_required=True. Postgres + Qdrant are mocked.
 
 import uuid
 from contextlib import asynccontextmanager

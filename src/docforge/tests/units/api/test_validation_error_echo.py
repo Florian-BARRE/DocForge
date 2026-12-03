@@ -1,5 +1,6 @@
-"""A 422 must never echo the submitted values: FastAPI's default puts each error's `input` (for a
-missing field, the WHOLE body) in the response, so a malformed request would reflect its own secret."""
+# ====== Code Summary ======
+# A 422 must never echo the submitted values: FastAPI's default puts each error's `input` (for a
+# missing field, the WHOLE body) in the response, so a malformed request would reflect its own secret.
 
 
 def test_422_keeps_the_shape_but_never_echoes_the_input(client) -> None:

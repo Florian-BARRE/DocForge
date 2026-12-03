@@ -1,4 +1,5 @@
-"""SetProvider: every available kind of every provider stage (parse, chunk, embed)."""
+# ====== Code Summary ======
+# SetProvider: every available kind of every provider stage (parse, chunk, embed).
 
 import pytest
 

@@ -160,7 +160,7 @@ def test_golden_covers_every_field_type() -> None:
     """A new FieldType member must get its snapshots (and a handler) before this goes green."""
     import json
 
-    snapshots = json.loads(GOLDEN._path.read_text())  # noqa: SLF001 — the net checks its own file
+    snapshots = json.loads(GOLDEN._path.read_text(encoding="utf-8"))  # noqa: SLF001 — the net checks its own file
     for field_type in FieldType:
         for kind in ("admission", "coerce", "schema"):
             assert f"{kind}.{field_type.value}" in snapshots

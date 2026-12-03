@@ -24,16 +24,16 @@ async def gc_artifact_cache(ctx: dict[str, Any]) -> int:
     Returns:
         int: The number of cache pointer rows evicted (0 when disabled or nothing was stale).
     """
-    config = CONTEXT.RUNTIME_CONFIG
+    settings = CONTEXT.jobs_settings.retention
     # Belt-and-suspenders: the cron is not registered when GC is off (see app.py), but a direct or
     # scheduled call must still be a no-op rather than pruning behind the flag.
-    if not config.WORKER_ARTIFACT_GC_ENABLED:
+    if not settings.artifact_gc_enabled:
         return 0
     summary = await CONTEXT.database.artifact_cache.prune(
         datetime.now(UTC),
-        timedelta(days=config.CACHE_TTL_DAYS),
-        config.CACHE_MAX_BYTES_PER_COLLECTION,
-        blob_grace=timedelta(minutes=config.CACHE_BLOB_GRACE_MINUTES),
+        timedelta(days=settings.cache_ttl_days),
+        settings.cache_max_bytes_per_collection,
+        blob_grace=timedelta(minutes=settings.cache_blob_grace_minutes),
     )
     if summary.evicted_rows or summary.freed_blobs:
         CONTEXT.logger.info(

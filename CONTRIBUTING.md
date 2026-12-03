@@ -1,6 +1,6 @@
 # Contributing to DocForge
 
-Thanks for your interest! This is a monorepo of five standalone [uv](https://docs.astral.sh/uv/)
+Thanks for your interest! This is a monorepo of eight standalone [uv](https://docs.astral.sh/uv/)
 projects, each with its own `pyproject.toml` / `uv.lock` and its own quality gate:
 
 | Package | What it is | Gate |
@@ -10,7 +10,11 @@ projects, each with its own `pyproject.toml` / `uv.lock` and its own quality gat
 | `src/mcp` | The MCP server (thin `docforge-sdk` client) | ruff format · ruff · mypy · pytest |
 | `src/bge_server` | Local BGE-M3 embed/rerank host | ruff format · ruff · mypy · pytest |
 | `src/paddle_server` | Optional PP-StructureV3 layout-parsing sidecar (PaddleX host) | ruff format · ruff · mypy · pytest |
+| `src/mineru_server` | GPU-only MinerU2.5-Pro VLM layout-parsing sidecar | ruff format · ruff · mypy · pytest |
+| `src/dots_ocr_server` | GPU-only dots.ocr layout-parsing sidecar | ruff format · ruff · mypy · pytest |
+| `src/model_server_core` | The torch-free library the four model servers build on | ruff format · ruff · mypy (strict) · pytest |
 
+Every project's gate job first runs `uv lock --check`: a `pyproject.toml` that moved without a relock fails.
 ## Prerequisites
 
 - [uv](https://docs.astral.sh/uv/getting-started/installation/) (Python 3.12).
@@ -21,7 +25,8 @@ projects, each with its own `pyproject.toml` / `uv.lock` and its own quality gat
 Each package is self-contained — `cd` into it and use uv:
 
 ```bash
-cd src/docforge_sdk          # (or docforge / mcp / bge_server / paddle_server)
+cd src/docforge_sdk          # (or any project of the table above)
+uv lock --check              # the lock matches pyproject.toml
 uv sync --frozen             # install locked deps
 uv run ruff format .         # auto-format
 uv run ruff check .          # lint
@@ -77,7 +82,11 @@ coherent or CI's `sdk-parity` job goes red:
    module (`resources/<name>/async_<name>.py`): the sync twin (`sync_<name>.py`) and
    `_transport_sync.py` are generated from the async source, never edited by hand. Regenerate them
    with `cd src/docforge_sdk && uv run python scripts/generate_sync.py` (a drift test fails when a
-   committed sync file differs from the generator output).
+   committed sync file differs from the generator output). A value added to an enum the API serves
+   goes into the SDK enum too (`sdk-parity` compares enum values through
+   `src/docforge_sdk/tests/enum_parity_map.py`), and the SDK releases with it: an SDK already
+   installed fails to parse the new value unless its enum is tolerant (`TolerantStrEnum`, an unknown
+   value parsed as `UNKNOWN`), as the document-status and health enums are.
 3. `cd src/docforge_sdk && uv run pytest -q -m "not live"` (and `-m live` against a running stack if you can).
 
 ## Commit & PR conventions

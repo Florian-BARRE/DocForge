@@ -12,14 +12,15 @@
 # chunks/points are untouched and still served).
 
 # ====== Standard Library Imports ======
-import asyncio
 import uuid
 from datetime import UTC, datetime
 
 # ====== Internal Project Imports ======
 from shared_libs.observability import ConfigDumpHelpers
+from shared_libs.services.db.facades import ReplayFailureWarning
 
 # ====== Local Project Imports ======
+from ..shielded_write import ShieldedTerminalWrite
 from .ingest_services import IngestServices
 
 
@@ -33,26 +34,22 @@ class FailureHandler:
         """
         self._services = services
 
-    async def mark_document_failed(
-        self, doc_uuid: uuid.UUID, replay_from: str | None, error: str
-    ) -> None:
+    async def mark_document_failed(self, doc_uuid: uuid.UUID, replay_from: str | None) -> None:
         """Flag the document after a failed run: FAILED for a full run; for a REPLAY, keep its status.
 
         A replay commits nothing before its single downstream save, so on failure the document's
         previous chunks/points are untouched and still served — demoting a DONE document to FAILED
-        would lie. The job carries the FAILED verdict; the document only gets a warning naming the
-        failed replay.
+        would lie. The job carries the FAILED verdict and the cause; the document only gets a fixed
+        warning naming the failed replay.
         """
         database = self._services.database
         if replay_from is None:
             await database.ingestion.mark_failed(doc_uuid)
             return
+        # The document's warning is read by every read_text reader: a fixed sentence, never the
+        # cause (it stays on the job, served by the job-error rule).
         await database.ingestion.mark_replay_failed(
-            doc_uuid,
-            ConfigDumpHelpers.redact_text(
-                f"Replay from '{replay_from}' failed ({error}) — the previous chunks and vectors are "
-                f"still served; re-run the replay or a full reingest."
-            ),
+            doc_uuid, ReplayFailureWarning.build(replay_from)
         )
 
     async def on_cooperative_cancel(
@@ -117,10 +114,10 @@ class FailureHandler:
                     f"Persisting the partial execution tree failed for document {document_id} "
                     f"(the job is still marked failed): {persist_exc}"
                 )
-        await self.mark_document_failed(doc_uuid, replay_from, f"{type(exc).__name__}: {exc}")
-        # Redact any URL userinfo (credentials before the host) a provider exception may echo (a
-        # credential-bearing base_url surfaced in a transport/auth error) before it is persisted on
-        # the job row — the message is otherwise preserved verbatim for diagnostics.
+        await self.mark_document_failed(doc_uuid, replay_from)
+        # Redact the credentials a provider exception may echo (URL userinfo, a secret parameter, an
+        # authorization value) before it is persisted on the job row — the message is otherwise
+        # preserved verbatim for diagnostics.
         await database.jobs.mark_failed(
             job_uuid,
             error=ConfigDumpHelpers.redact_text(f"{type(exc).__name__}: {exc}"),
@@ -136,21 +133,9 @@ class FailureHandler:
     ) -> None:
         """Commit BOTH terminal truths (document + job FAILED) for a hard-cancelled run, guaranteed.
 
-        A hard cancel tears the task down with ``asyncio.CancelledError``. The terminal write must
-        still commit so the job is terminal and the document re-ingestable — otherwise the row is
-        left RUNNING forever (a stalled orphan). Two hazards are handled here:
-
-        1. A SECOND cancellation racing the write. ``asyncio.shield`` stops the FIRST cancellation
-           from killing the write, but a second cancellation raised while awaiting the shield
-           abandons the await — the shielded task keeps running unobserved, so a naive
-           ``await asyncio.shield(...)`` can skip the write entirely. The write is therefore driven
-           to completion here: repeated cancellations of OUR wait are absorbed and the same shielded
-           task is re-awaited until it is truly done.
-        2. ``CancelledError`` is a BaseException, so a bare ``except Exception`` would MISS it. It is
-           handled explicitly (the ``except asyncio.CancelledError`` inside the loop).
-
-        Best-effort by contract: the startup reclaim + reaper are the backstops for a hard kill that
-        skips this path entirely, so a genuine write error is logged, never raised.
+        Both writes form ONE shielded unit (a second cancel cannot land between them, which is how
+        the old two-await form left the JOB row non-terminal), driven to completion by the shared
+        ``ShieldedTerminalWrite`` (best-effort: a write error is logged, never raised).
 
         Args:
             doc_uuid (uuid.UUID): The document to mark FAILED (re-ingestable).
@@ -161,9 +146,7 @@ class FailureHandler:
         database = self._services.database
 
         async def _writes() -> None:
-            # 1. Both truths in one shielded unit so a second cancel cannot land BETWEEN them (which
-            #    is exactly how the old two-await form left the JOB row non-terminal).
-            await self.mark_document_failed(doc_uuid, replay_from, "cancelled or timed out")
+            await self.mark_document_failed(doc_uuid, replay_from)
             await database.jobs.mark_failed(
                 job_uuid,
                 error="cancelled or timed out (worker shutdown / job timeout) — re-ingest to retry",
@@ -171,28 +154,7 @@ class FailureHandler:
                 error_type="CancelledError",
             )
 
-        # 2. Drive the shielded write to completion, absorbing repeated cancellations of our own wait.
-        task = asyncio.ensure_future(_writes())
-        while not task.done():
-            try:
-                await asyncio.shield(task)
-            except asyncio.CancelledError:
-                # OUR wait was cancelled again (a second cancel); the shielded write keeps running —
-                # re-await it. Only stop if the task itself was somehow cancelled (it is shielded, so
-                # this cannot happen in practice, but the guard keeps the loop honest).
-                if task.cancelled():  # pragma: no cover - the write is shielded, never cancelled
-                    return
-                continue
-            except Exception:
-                # The write itself raised; the task is now done — fall through to report it below.
-                break
-
-        # 3. Report a genuine write failure (best-effort). A cancellation of the write itself cannot
-        #    happen (it is shielded), so ``task.exception()`` is safe to read once done.
-        if not task.cancelled() and task.exception() is not None:  # pragma: no cover - best-effort
-            self._services.logger.warning(
-                f"Terminal write during cancel failed (backstops cover it): {task.exception()}"
-            )
+        await ShieldedTerminalWrite.drive(_writes, self._services.logger, f"ingest job {job_uuid}")
 
 
 __all__ = ["FailureHandler"]

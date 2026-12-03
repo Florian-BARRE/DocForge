@@ -1,6 +1,7 @@
-"""The shared sidecar parser base — what the four sidecar parsers (dots_ocr, mineru, paddleocr_vl,
-pp_structure) inherit: the abstract-node contract, the mapper skeleton driven by a subclass vocabulary,
-the bbox normalisation, and the registered kinds staying put. Offline: canned responses only."""
+# ====== Code Summary ======
+# The shared sidecar parser base — what the four sidecar parsers (dots_ocr, mineru, paddleocr_vl,
+# pp_structure) inherit: the abstract-node contract, the mapper skeleton driven by a subclass vocabulary,
+# the bbox normalisation, and the registered kinds staying put. Offline: canned responses only.
 
 import pytest
 

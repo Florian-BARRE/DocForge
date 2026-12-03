@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING, Any
 
 # ====== Third-Party Library Imports ======
 from loggerplusplus import LoggerClass
-from model_server_core import ModelService
+from model_server_core import ModelComponent, ModelService
 
 # ====== Local Project Imports ======
 from .embed_encoder import BgeEmbedEncoder
@@ -182,6 +182,17 @@ class BgeModelsService(ModelService, LoggerClass):
             bool: The readiness reported by GET /health.
         """
         return self._embed_model is not None and (self.reranker_loaded or not self._load_reranker)
+
+    def components(self) -> list[ModelComponent]:
+        """The embed model, then the reranker unless it is gated off (BGE_LOAD_RERANKER=false).
+
+        Returns:
+            list[ModelComponent]: The parts GET /health details, in load order.
+        """
+        parts = [ModelComponent(name="BGE-M3 embed model", loaded=self._embed_model is not None)]
+        if self._load_reranker:
+            parts.append(ModelComponent(name="BGE reranker", loaded=self.reranker_loaded))
+        return parts
 
     @property
     def resolved_device(self) -> str | None:

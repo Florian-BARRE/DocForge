@@ -1,6 +1,7 @@
-"""Finding D5 — IngestionFacade.index must NOT advance the indexed baseline (which clears
-needs_reindex) while the Qdrant store lacks a semantic/lexical field's named vector: the field is not
-searchable, and a reingest never adds the vector (only an index rebuild does)."""
+# ====== Code Summary ======
+# Finding D5 — IngestionFacade.index must NOT advance the indexed baseline (which clears
+# needs_reindex) while the Qdrant store lacks a semantic/lexical field's named vector: the field is not
+# searchable, and a reingest never adds the vector (only an index rebuild does).
 
 import uuid
 from contextlib import asynccontextmanager

@@ -10,8 +10,11 @@
 # re-reads its own row while waiting and between copy batches: a cooperative cancel (or a reap that
 # turned the row terminal) aborts BEFORE the swap — the temp is dropped, the old store stays live —
 # and the row ends CANCELLED. Once the swap happened, the rebuild finishes (the new store is live).
+# A hard cancel (arq's job_timeout cap, a worker SIGTERM) still writes the row FAILED before the
+# cancellation propagates, so the collection's ingest lock never outlives the task.
 
 # ====== Standard Library Imports ======
+import asyncio
 import uuid
 from datetime import UTC, datetime
 from typing import Any
@@ -21,6 +24,9 @@ from backend.context import CONTEXT
 from shared_libs.pipelines.build.validation_message import ValidationMessage
 from shared_libs.services.db.facades import AbortProbe, RebuildCancelledError
 from shared_libs.services.db.postgresql.tables import JobStatus
+
+# ====== Local Project Imports ======
+from .shielded_write import ShieldedTerminalWrite
 
 
 def _abort_probe(job_uuid: uuid.UUID) -> AbortProbe:
@@ -35,13 +41,13 @@ def _abort_probe(job_uuid: uuid.UUID) -> AbortProbe:
 
 async def _run(collection_uuid: uuid.UUID, job_uuid: uuid.UUID) -> dict[str, Any]:
     """Run the rebuild steps in order and return the summary (raises on any failure)."""
-    database = CONTEXT.database
+    database, settings = CONTEXT.database, CONTEXT.jobs_settings.rebuild_index
     should_abort = _abort_probe(job_uuid)
     # 1. Never copy a moving store: wait for the jobs that were live when this one started.
     await database.index_rebuild.wait_for_idle(
         collection_uuid,
         job_uuid,
-        CONTEXT.RUNTIME_CONFIG.WORKER_REBUILD_INDEX_WAIT_SECONDS,
+        settings.wait_seconds,
         should_abort=should_abort,
     )
     # 2. Copy into a schema-derived store and swap it in (drops the temp on a pre-swap failure or
@@ -49,7 +55,7 @@ async def _run(collection_uuid: uuid.UUID, job_uuid: uuid.UUID) -> dict[str, Any
     await database.jobs.set_progress(job_uuid, "copy", 10)
     copy = await database.store_rebuild.rebuild(
         collection_uuid,
-        CONTEXT.RUNTIME_CONFIG.WORKER_REBUILD_INDEX_BATCH_SIZE,
+        settings.batch_size,
         should_abort=should_abort,
     )
     # 3. Refill the denormalised metadata from Postgres (meta BM25 vectors were dropped on copy).
@@ -84,6 +90,21 @@ async def _cancelled(job_uuid: uuid.UUID, job_id: str, reason: str) -> dict[str,
     return {"cancelled": True}
 
 
+async def _hard_cancelled(job_uuid: uuid.UUID, job_id: str) -> None:
+    """Close the row FAILED on a hard cancel (a no-op when a cancel or the reaper closed it first)."""
+    CONTEXT.logger.warning(f"Rebuild job {job_id} hard-cancelled (job timeout or worker shutdown)")
+
+    async def _write() -> None:
+        await CONTEXT.database.jobs.mark_failed(
+            job_uuid,
+            error="cancelled or timed out (worker shutdown / job timeout) — run rebuild_index again",
+            finished_at=datetime.now(UTC),
+            error_type="CancelledError",
+        )
+
+    await ShieldedTerminalWrite.drive(_write, CONTEXT.logger, f"rebuild job {job_id}")
+
+
 async def rebuild_collection_index(
     ctx: dict[str, Any], collection_id: str, job_id: str
 ) -> dict[str, Any]:
@@ -97,7 +118,8 @@ async def rebuild_collection_index(
 
     Returns:
         dict[str, Any]: The new physical store, copied points, swap mode, residual missing vectors
-            (``{"skipped": True}`` when the row was already terminal at dequeue).
+            (``{"skipped": True}`` when the row was terminal at dequeue or no longer pending at
+            claim).
     """
     database = CONTEXT.database
     collection_uuid, job_uuid = uuid.UUID(collection_id), uuid.UUID(job_id)
@@ -109,21 +131,31 @@ async def rebuild_collection_index(
         state = existing.status.value if existing is not None else "deleted"
         CONTEXT.logger.info(f"Skipping rebuild job {job_id} (status={state}) at dequeue")
         return {"skipped": True}
-    # 1. Claim the job.
-    await database.jobs.mark_running(
+    # 1. Claim the job (PENDING → RUNNING, a conditional update): a cancel that committed after the
+    #    read above wins, and the rebuild never starts. A hard cancel landing between this claim and
+    #    the ``try`` below leaves the row RUNNING: the reaper (reap_stale / the watchdog) recovers it.
+    claimed = await database.jobs.mark_running(
         job_uuid,
         worker_id=CONTEXT.worker_id,
         attempt=ctx.get("job_try") or 1,
         started_at=datetime.now(UTC),
     )
+    if not claimed:
+        CONTEXT.logger.info(f"Skipping rebuild job {job_id}: no longer pending at claim")
+        return {"skipped": True}
     try:
         # 2. The rebuild proper.
         summary = await _run(collection_uuid, job_uuid)
     except RebuildCancelledError as exc:
         # 3a. Own-row stop before the swap: the temp is already dropped, the old store untouched.
         return await _cancelled(job_uuid, job_id, str(exc))
+    except asyncio.CancelledError:
+        # 3b. Hard cancel (a BaseException, missed by ``except Exception``): close the row so the
+        #     ingest lock is released, then let the cancellation finish.
+        await _hard_cancelled(job_uuid, job_id)
+        raise
     except Exception as exc:
-        # 3b. Fail the job with the cause; a pre-swap failure left the old store live and untouched.
+        # 3c. Fail the job with the cause; a pre-swap failure left the old store live and untouched.
         await database.jobs.mark_failed(
             job_uuid,
             error=ValidationMessage.describe(exc),

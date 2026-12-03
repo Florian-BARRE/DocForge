@@ -29,7 +29,6 @@ from ...libs.search import (
     DefaultTargetCorrection,
     HitProjection,
     MinScoreHint,
-    QueryEmbedderProbe,
     ScoreKindClassifier,
     SearchCollectionSpecs,
     SearchRetrievalProbe,
@@ -44,16 +43,13 @@ from ...libs.search import (
 )
 from ...libs.search.hit_projection import TECHNICAL_GEOMETRY_FIELDS
 from ...utils.error_handling import auto_handle_errors
-from .encode_failure import EncodeFailureMapper
+from .failure_responses import SearchFailureResponses
 from .filter_gate import SearchFilterGate
 from .hit_mapper import SearchHitMapper
 from .model_mapper import SearchModelMapper
-from .models import (
-    SearchCostModel,
-    SearchHealthSummary,
-    SearchRequest,
-    SearchResponse,
-)
+from .models import SearchRequest
+from .models_health import SearchHealthSummary
+from .models_response import SearchCostModel, SearchResponse
 
 router = APIRouter(tags=["search"])
 
@@ -200,6 +196,8 @@ async def search_collection(
     #      - SearchRunError        → 422 (a genuinely invalid stored graph — re-save its blob)
     #    The subclasses are caught FIRST (Python matches except clauses in order), so only a real
     #    build/validate/output-contract failure keeps the alarming "invalid search graph" message.
+    #    The run's failure text (provider messages) is served to a read_technical caller only;
+    #    anyone else gets a fixed sentence and the request's correlation id (SearchFailureResponses).
     probe = SearchRetrievalProbe()
     try:
         result, usage = await CONTEXT.search_service.search(
@@ -219,21 +217,14 @@ async def search_collection(
     except SearchTuningError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
     except SearchRunTimeout as exc:
-        raise HTTPException(
-            status_code=504,
-            detail={"code": "search_timeout", "detail": f"Search timed out. ({exc})"},
-        )
+        raise SearchFailureResponses.timeout(str(exc), principal)
     except SearchUnavailableError as exc:
         # The encode failed — probe the query embedder to classify permanent vs transient (bounded
         # by the sweep's own ~5s per-probe cap; it spends no real call, only preflight()).
-        status = await QueryEmbedderProbe().classify(collection.pipeline)
-        raise EncodeFailureMapper.encode_failure_http(status, str(exc))
+        status = await CONTEXT.query_embedder_probe.classify(collection.pipeline)
+        raise SearchFailureResponses.encode_failure(status, str(exc), principal)
     except SearchRunError as exc:
-        raise HTTPException(
-            status_code=422,
-            detail=f"The collection's stored search graph is invalid — re-save its search "
-            f"blob. ({exc})",
-        )
+        raise SearchFailureResponses.invalid_graph(str(exc), principal)
 
     # 6. Shape the flat, client-facing response from the graph's Hits. The run's debug bag is
     #    surfaced as debug_info so a DEGRADED search (an encode axis was dropped — the note the

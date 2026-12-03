@@ -17,7 +17,8 @@ from typing import Any
 from shared_libs.services.db.postgresql.tables import JobStatus as JobStatusEnum
 
 # ====== Local Project Imports ======
-from .models import JobEvent, JobStatus
+from .models import JobStatus
+from .models_trace import JobEvent
 
 
 def _frame(kind: str, payload: dict[str, Any]) -> str:

@@ -2,8 +2,9 @@
 # IdempotencyFacade — the data-layer gateway for the Stripe-style idempotency store. The app's
 # idempotency middleware calls `begin(...)` (the guard INSERT: it either wins the race and gets a
 # fresh in-progress record, or catches the UNIQUE violation and returns the existing row so the
-# middleware can replay / 409 / 422), then `complete(...)` to cache a definitive response or
-# `delete(...)` to drop a failed one so a retry re-runs; the worker GC cron calls `prune(now)` to age
+# middleware can replay / 409 / 422), `renew(...)` while its handler runs, then `complete(...)` to
+# cache a definitive response or `delete(...)` to drop a failed one so a retry re-runs (all three
+# only while the caller still holds the record's claim clock); the worker GC cron calls `prune(now)` to age
 # out expired rows. Postgres-only. This façade OWNS the one non-obvious rule: translating the UNIQUE
 # constraint violation (uq_idempotency_key_scope) into a "someone else got there first" signal.
 
@@ -31,7 +32,7 @@ _SCOPE_CONSTRAINT = "uq_idempotency_key_scope"
 
 
 class IdempotencyFacade(LoggerClass):
-    """Guard-insert, complete, drop, read, and prune Stripe-style idempotency records."""
+    """Guard-insert, renew, complete, drop, read, and prune Stripe-style idempotency records."""
 
     def __init__(self, postgres: PostgresClient) -> None:
         """
@@ -65,6 +66,7 @@ class IdempotencyFacade(LoggerClass):
         idempotency_key: str,
         request_fingerprint: str,
         expires_at: datetime,
+        claimed_at: datetime,
     ) -> IdempotencyBegin:
         """
         Attempt the guard INSERT; on a lost race, return the existing record instead of raising.
@@ -72,10 +74,11 @@ class IdempotencyFacade(LoggerClass):
         Args:
             actor_scope (str): The resolved actor identity ("key:<uuid>"/"user:<uuid>"/"anon").
             method (str): The request's HTTP method.
-            path (str): The eligible route TEMPLATE.
+            path (str): The concrete request path of an eligible route.
             idempotency_key (str): The client-supplied ``Idempotency-Key`` header value.
             request_fingerprint (str): sha256 hex of the request body.
             expires_at (datetime): The TTL horizon for this record.
+            claimed_at (datetime): The caller's claim clock (the record's ``created_at``).
 
         Returns:
             IdempotencyBegin: ``created=True`` + the fresh in-progress snapshot when this request won
@@ -95,6 +98,7 @@ class IdempotencyFacade(LoggerClass):
                     idempotency_key=idempotency_key,
                     request_fingerprint=request_fingerprint,
                     expires_at=expires_at,
+                    claimed_at=claimed_at,
                 )
                 return IdempotencyBegin(created=True, record=IdempotencyRecord.from_row(row))
             except IntegrityError as error:
@@ -124,23 +128,29 @@ class IdempotencyFacade(LoggerClass):
         response_body: bytes,
         response_media_type: str | None,
         completed_at: datetime,
-    ) -> None:
+        claimed_at: datetime,
+    ) -> bool:
         """
-        Cache a definitive response on the record so retries replay it (state → completed).
+        Cache a definitive response on the caller's record so retries replay it (state → completed).
 
         Args:
             actor_scope (str): The resolved actor identity.
             method (str): The request's HTTP method.
-            path (str): The eligible route TEMPLATE.
+            path (str): The concrete request path.
             idempotency_key (str): The client-supplied key.
             response_status (int): The definitive (< 500) response status.
             response_body (bytes): The buffered response body bytes.
             response_media_type (str | None): The buffered response content-type.
             completed_at (datetime): The instant the handler finished.
+            claimed_at (datetime): The caller's claim clock.
+
+        Returns:
+            bool: True when the caller still owned the record; False when another request reclaimed
+                it (or it vanished) and nothing was written.
         """
-        # 1. One committed UPDATE flipping the record to completed with its cached response.
+        # 1. One committed conditional UPDATE flipping the caller's record to completed.
         async with self._postgres.session() as session:
-            await IdempotencyApi.complete(
+            return await IdempotencyApi.complete(
                 session,
                 actor_scope=actor_scope,
                 method=method,
@@ -150,6 +160,7 @@ class IdempotencyFacade(LoggerClass):
                 response_body=response_body,
                 response_media_type=response_media_type,
                 completed_at=completed_at,
+                claimed_at=claimed_at,
             )
 
     async def reclaim_stale(
@@ -170,7 +181,7 @@ class IdempotencyFacade(LoggerClass):
         Args:
             actor_scope (str): The resolved actor identity.
             method (str): The request's HTTP method.
-            path (str): The eligible route TEMPLATE.
+            path (str): The concrete request path.
             idempotency_key (str): The client-supplied key.
             request_fingerprint (str): sha256 hex of the reclaiming request's body.
             expires_at (datetime): The fresh TTL horizon for the reclaimed record.
@@ -195,6 +206,42 @@ class IdempotencyFacade(LoggerClass):
                 stale_before=stale_before,
             )
 
+    async def renew(
+        self,
+        *,
+        actor_scope: str,
+        method: str,
+        path: str,
+        idempotency_key: str,
+        claimed_at: datetime,
+        renewed_at: datetime,
+    ) -> bool:
+        """
+        Move the caller's in-progress claim clock forward (the running owner's heartbeat).
+
+        Args:
+            actor_scope (str): The resolved actor identity.
+            method (str): The request's HTTP method.
+            path (str): The concrete request path.
+            idempotency_key (str): The client-supplied key.
+            claimed_at (datetime): The caller's current claim clock.
+            renewed_at (datetime): The new claim clock.
+
+        Returns:
+            bool: True when the caller still owned the in-progress record and its clock moved.
+        """
+        # 1. One committed conditional UPDATE — the API owns the ownership predicate.
+        async with self._postgres.session() as session:
+            return await IdempotencyApi.renew(
+                session,
+                actor_scope=actor_scope,
+                method=method,
+                path=path,
+                idempotency_key=idempotency_key,
+                claimed_at=claimed_at,
+                renewed_at=renewed_at,
+            )
+
     async def delete(
         self,
         *,
@@ -202,17 +249,19 @@ class IdempotencyFacade(LoggerClass):
         method: str,
         path: str,
         idempotency_key: str,
+        claimed_at: datetime,
     ) -> None:
         """
-        Drop the in-progress record so a retry with the same key re-runs the handler.
+        Drop the caller's in-progress record so a retry with the same key re-runs the handler.
 
         Args:
             actor_scope (str): The resolved actor identity.
             method (str): The request's HTTP method.
-            path (str): The eligible route TEMPLATE.
+            path (str): The concrete request path.
             idempotency_key (str): The client-supplied key.
+            claimed_at (datetime): The caller's claim clock (another owner's record is kept).
         """
-        # 1. One committed DELETE on the UNIQUE key columns.
+        # 1. One committed DELETE on the UNIQUE key columns and the caller's claim.
         async with self._postgres.session() as session:
             await IdempotencyApi.delete(
                 session,
@@ -220,6 +269,7 @@ class IdempotencyFacade(LoggerClass):
                 method=method,
                 path=path,
                 idempotency_key=idempotency_key,
+                claimed_at=claimed_at,
             )
 
     async def get(
@@ -231,12 +281,12 @@ class IdempotencyFacade(LoggerClass):
         idempotency_key: str,
     ) -> IdempotencyRecord | None:
         """
-        Return the record snapshot for one (actor, method, route template, key), if it exists.
+        Return the record snapshot for one (actor, method, path, key), if it exists.
 
         Args:
             actor_scope (str): The resolved actor identity.
             method (str): The request's HTTP method.
-            path (str): The eligible route TEMPLATE.
+            path (str): The concrete request path.
             idempotency_key (str): The client-supplied key.
 
         Returns:

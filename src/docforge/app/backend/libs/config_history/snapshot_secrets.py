@@ -2,7 +2,7 @@
 # SnapshotSecretResolver — the secret rule of a config-version RESTORE. A stored snapshot holds REAL
 # secrets, but restoring it must neither resurrect a rotated key nor carry a key across endpoints:
 #   1. the snapshot is masked, then healed against the CURRENT blob through the PATCH rule
-#      (restore_blob_secrets): the same provider at the same endpoint keeps the CURRENT key (a key
+#      (BlobSecrets.restore): the same provider at the same endpoint keeps the CURRENT key (a key
 #      rotated since the snapshot is never rolled back), and a provider whose current key lives at a
 #      DIFFERENT endpoint than the snapshot's raises SecretReentryRequired (→ 422, re-enter the key with
 #      a PATCH) — the operator moved away from that host, so its old key is never silently re-sent;
@@ -15,11 +15,7 @@
 from typing import Any
 
 # ====== Internal Project Imports ======
-from shared_libs.pipelines.blob_secrets import (
-    is_masked,
-    redact_blob_secrets,
-    restore_blob_secrets,
-)
+from shared_libs.pipelines.secrets import BlobSecrets
 
 
 class SnapshotSecretResolver:
@@ -45,8 +41,8 @@ class SnapshotSecretResolver:
         """
         # 1. The PATCH rule over the masked snapshot: current same-endpoint keys win, a moved endpoint
         #    is refused (raises), a provider without a current key comes back blank.
-        masked = redact_blob_secrets(snapshot)
-        healed = restore_blob_secrets(masked, current)
+        masked = BlobSecrets.redact(snapshot)
+        healed = BlobSecrets.restore(masked, current)
         # 2. Refill each blanked mask with the snapshot's own key at the same position (same endpoint).
         return cls._backfill(healed, masked, snapshot)
 
@@ -54,8 +50,10 @@ class SnapshotSecretResolver:
     def _backfill(cls, healed: Any, masked: Any, original: Any) -> Any:
         """Walk the three same-shaped trees; a mask healed to "" takes the snapshot's real value."""
         # 1. A masked leaf the heal blanked → the snapshot's own live key (never a stale mask).
-        if is_masked(masked) and healed == "":
-            real = isinstance(original, str) and original != "" and not is_masked(original)
+        if BlobSecrets.is_masked(masked) and healed == "":
+            real = (
+                isinstance(original, str) and original != "" and not BlobSecrets.is_masked(original)
+            )
             return original if real else healed
         # 2. Containers recurse position by position (masking/healing never change the shape).
         if isinstance(healed, dict) and isinstance(masked, dict) and isinstance(original, dict):

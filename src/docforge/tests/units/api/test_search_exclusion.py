@@ -1,9 +1,10 @@
-"""P5 search exclusion (facade level). The SearchFacade injects the searchability invariants into
-EVERY query, unbypassable from the router, ALL as ``must_not`` exclusions: an ``enabled == false``
-match (drops explicitly-disabled chunks' points, while legacy points that predate the payload flag
-stay searchable) and a ``must_not`` over the collection's disabled document ids (drops disabled
-documents' points), the latter fed by a bounded Postgres lookup. Qdrant + Postgres are fully mocked
-— the test proves the FILTER shape, which is what makes Qdrant hide those points at query time."""
+# ====== Code Summary ======
+# P5 search exclusion (facade level). The SearchFacade injects the searchability invariants into
+# EVERY query, unbypassable from the router, ALL as ``must_not`` exclusions: an ``enabled == false``
+# match (drops explicitly-disabled chunks' points, while legacy points that predate the payload flag
+# stay searchable) and a ``must_not`` over the collection's disabled document ids (drops disabled
+# documents' points), the latter fed by a bounded Postgres lookup. Qdrant + Postgres are fully mocked
+# — the test proves the FILTER shape, which is what makes Qdrant hide those points at query time.
 
 import uuid
 from contextlib import asynccontextmanager

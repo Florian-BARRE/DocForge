@@ -1,6 +1,6 @@
 # ====== Code Summary ======
 # SecretIdentity — decides WHICH previously-stored node config a provider secret may be carried from,
-# shared by the write-side restore (blob_secrets.restore_blob_secrets) and the stage compiler's chain
+# shared by the write-side restore (BlobSecrets.restore) and the stage compiler's chain
 # rebuilds (ChainSecretCarry). A secret belongs to a provider AT AN ENDPOINT, never to a position:
 # chain step ids are positional (``f"{prefix}_{index}"``), so a reorder would otherwise hand one
 # provider's key to another, and an endpoint edit would otherwise ship the stored key to whatever host

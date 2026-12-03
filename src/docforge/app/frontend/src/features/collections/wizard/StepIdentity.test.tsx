@@ -9,14 +9,15 @@
 import { render, screen, waitFor, fireEvent } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import * as collectionsApi from "../../../api/collections";
-import type { Collection } from "../../../api/collections";
+import type { CollectionListItem } from "../../../api/collections";
 import type { JsonSchema } from "../../../api/types";
 import { StepIdentity } from "./StepIdentity";
 
-const OTHER_COLLECTION: Collection = {
+const OTHER_COLLECTION: CollectionListItem = {
   id: "col-other", name: "Contracts", supported_formats: ["pdf"], max_file_size_bytes: 1000,
   job_timeout_seconds: null, needs_reindex: false, created_at: "2026-01-01T00:00:00Z",
   pipeline: {}, search: {}, fields: [], estimate_overrides: null, trace_verbosity: "shape", title_field: null, tags: [],
+  health: { verdict: "empty", probe: null, doc_count: 0, chunk_count: 0, last_ingest_at: null },
 };
 
 const SCHEMA: JsonSchema = {

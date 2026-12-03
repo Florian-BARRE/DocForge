@@ -1,13 +1,13 @@
-"""DocumentAdmissionHelpers.extension_rejection — the anti-garbage gate the upload route layers on
-top of the content sniff: a PRESENT-but-foreign filename extension is rejected with a clear message,
-while an extensionless upload defers to content-truth. Pure/static — no fastapi_app needed for the
-helper import (it pulls in no backend context), but we defer the import behind the fixture to keep
-the app/ path registration consistent with the rest of tests/units/api."""
+# ====== Code Summary ======
+# DocumentAdmissionHelpers.extension_rejection — the anti-garbage gate the upload route layers on
+# top of the content sniff: a PRESENT-but-foreign filename extension is rejected with a clear message,
+# while an extensionless upload defers to content-truth. Pure/static: the helper pulls in no backend
+# context.
+
+from backend.routers.documents.helpers import DocumentAdmissionHelpers
 
 
 def _reject(filename, formats):
-    from backend.routers.documents.helpers import DocumentAdmissionHelpers  # noqa: PLC0415
-
     return DocumentAdmissionHelpers.extension_rejection(filename, formats)
 
 

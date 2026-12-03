@@ -4,7 +4,9 @@
 # blocking call, it (a) rejects a grossly oversized upload on its declared Content-Length before a
 # single byte is read, then (b) streams the body in fixed windows, content-addressing it (sha256)
 # as it goes and aborting the instant the cumulative size crosses the collection's ceiling. The full
-# bytes are still returned (S3 needs them), but never accumulated past the limit.
+# bytes are still returned (S3 needs them), but never accumulated past the limit. "Read" means read
+# into memory from the already-parsed upload: the network body itself is held to the route's
+# deployment-wide ceiling earlier, by the body-limit gate (libs/bodylimit), before it is parsed.
 
 # ====== Standard Library Imports ======
 import hashlib

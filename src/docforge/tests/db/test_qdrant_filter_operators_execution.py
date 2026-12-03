@@ -1,8 +1,9 @@
-"""EXECUTES the filter-operator conditions against a real Qdrant (dev store, port 10043): the pure
-build_match_conditions → QdrantSearchApi._to_filter translation of `not`/`not_in` (nested must_not,
-every listed case variant excluded), `exists` true/false (IsEmpty: absent key, null and [] all count as
-"no value"), `in`, full-text `contains`, and a DATETIME range over a DATETIME payload index holding the
-ISO strings admission accepts. Skipped when Qdrant is not reachable."""
+# ====== Code Summary ======
+# EXECUTES the filter-operator conditions against a real Qdrant (dev store, port 10043): the pure
+# build_match_conditions → QdrantSearchApi._to_filter translation of `not`/`not_in` (nested must_not,
+# every listed case variant excluded), `exists` true/false (IsEmpty: absent key, null and [] all count as
+# "no value"), `in`, full-text `contains`, and a DATETIME range over a DATETIME payload index holding the
+# ISO strings admission accepts. Skipped when Qdrant is not reachable.
 
 # ====== Standard Library Imports ======
 import socket

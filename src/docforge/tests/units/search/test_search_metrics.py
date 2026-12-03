@@ -1,8 +1,9 @@
-"""Per-search telemetry (slice 1A): the SearchMetricsEmitter is a pure function of a built graph's
-family map + a hand-built execution record tree + the delivered result + the retrieval probe. No
-engine run is needed — these assert the SERIES and LABELS the emitter feeds, the family `stage`
-label (never a node_id), the outcome/shape counters, the rerank rank-displacement, and the D2
-containment invariant (an emitter that raises never fails the search)."""
+# ====== Code Summary ======
+# Per-search telemetry (slice 1A): the SearchMetricsEmitter is a pure function of a built graph's
+# family map + a hand-built execution record tree + the delivered result + the retrieval probe. No
+# engine run is needed — these assert the SERIES and LABELS the emitter feeds, the family `stage`
+# label (never a node_id), the outcome/shape counters, the rerank rank-displacement, and the D2
+# containment invariant (an emitter that raises never fails the search).
 
 import asyncio
 

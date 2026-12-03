@@ -1,10 +1,8 @@
-"""Reading a document piecemeal (agent-UX wave D): page-range views, outline, chunk context and the
-paginated / lean chunk listing.
-
-All store access is mocked (CONTEXT.database / CONTEXT.document_reader). ``from backend...`` and
-``from shared_libs...`` imports are deferred behind the ``fastapi_app`` fixture (module-top imports
-would run before app/ is on sys.path).
-"""
+# ====== Code Summary ======
+# Reading a document piecemeal (agent-UX wave D): page-range views, outline, chunk context and the
+# paginated / lean chunk listing.
+#
+# All store access is mocked (CONTEXT.database / CONTEXT.document_reader).
 
 import uuid
 from types import SimpleNamespace
@@ -13,6 +11,19 @@ from unittest.mock import AsyncMock
 import pytest
 from fastapi import HTTPException
 
+from backend.context import CONTEXT
+from backend.libs.auth.principal import AuthPrincipal
+from backend.libs.reading import (
+    ChunkWindow,
+    DocumentReader,
+    OutlineBuilder,
+    PageRangeError,
+    PageRangeParser,
+)
+from backend.routers.explorer.view_routes import get_document_chunks, get_document_markdown
+from backend.routers.reading.router import get_chunk_context, get_document_outline
+from shared_libs.services.db.facades import ChunkIndexEntry, HeadingEntry, IRBundle
+
 COLL_A = "11111111-1111-1111-1111-111111111111"
 COLL_B = "22222222-2222-2222-2222-222222222222"
 
@@ -20,7 +31,6 @@ COLL_B = "22222222-2222-2222-2222-222222222222"
 # ── fakes ────────────────────────────────────────────────────────────────────────────────────────
 def _principal(collection_id: str):
     """A scoped key granting read on exactly one collection."""
-    from backend.libs.auth.principal import AuthPrincipal  # noqa: PLC0415
 
     key = SimpleNamespace(
         permissions={"capabilities": ["read"], "collections": [collection_id]},
@@ -57,14 +67,10 @@ def _block(block_id: str, page: int, order: int, text: str, block_type: str = "p
 
 
 def _bundle(blocks):
-    from shared_libs.services.db.facades import IRBundle  # noqa: PLC0415
-
     return IRBundle(blocks=blocks, tables=[], figures=[], enrichments=[])
 
 
 def _mock_views(monkeypatch, document, bundle) -> None:
-    from backend.context import CONTEXT  # noqa: PLC0415
-
     documents = SimpleNamespace(
         get=AsyncMock(return_value=document), get_ir=AsyncMock(return_value=bundle)
     )
@@ -94,23 +100,17 @@ def _three_page_bundle():
     ],
 )
 def test_page_range_parses_singles_ranges_and_lists(fastapi_app, spec, expected) -> None:
-    from backend.libs.reading import PageRangeParser  # noqa: PLC0415
-
     assert PageRangeParser.parse(spec, 10) == expected
 
 
 @pytest.mark.parametrize("spec", ["", "a", "1-", "-2", "1--2", "0", "3-1", "1;2", "1,,2"])
 def test_page_range_rejects_bad_syntax_naming_page_count(fastapi_app, spec) -> None:
-    from backend.libs.reading import PageRangeError, PageRangeParser  # noqa: PLC0415
-
     with pytest.raises(PageRangeError) as exc:
         PageRangeParser.parse(spec, 6)
     assert "6 pages" in str(exc.value)
 
 
 def test_page_range_out_of_range_and_huge_range_rejected_without_expansion(fastapi_app) -> None:
-    from backend.libs.reading import PageRangeError, PageRangeParser  # noqa: PLC0415
-
     with pytest.raises(PageRangeError, match="Page 7 is out of range — this document has 6 pages"):
         PageRangeParser.parse("2,7", 6)
     with pytest.raises(PageRangeError):
@@ -118,8 +118,6 @@ def test_page_range_out_of_range_and_huge_range_rejected_without_expansion(fasta
 
 
 def test_page_range_on_pageless_document_is_rejected(fastapi_app) -> None:
-    from backend.libs.reading import PageRangeError, PageRangeParser  # noqa: PLC0415
-
     with pytest.raises(PageRangeError, match="no pages"):
         PageRangeParser.parse("1", 0)
 
@@ -191,8 +189,6 @@ def test_view_bad_pages_is_422_naming_page_count(
 
 
 async def test_view_pages_scoped_key_foreign_is_403(fastapi_app, monkeypatch) -> None:
-    from backend.routers.explorer.router import get_document_markdown  # noqa: PLC0415
-
     _mock_views(monkeypatch, _document(collection_id=COLL_B), _three_page_bundle())
     with pytest.raises(HTTPException) as exc:
         await get_document_markdown(
@@ -203,14 +199,10 @@ async def test_view_pages_scoped_key_foreign_is_403(fastapi_app, monkeypatch) ->
 
 # ── D-2: outline ─────────────────────────────────────────────────────────────────────────────────
 def _heading(text, level, page, order):
-    from shared_libs.services.db.facades import HeadingEntry  # noqa: PLC0415
-
     return HeadingEntry(text=text, level=level, page=page, reading_order=order)
 
 
 def _entry(index, path, role="body", override=None, last_order=None):
-    from shared_libs.services.db.facades import ChunkIndexEntry  # noqa: PLC0415
-
     return ChunkIndexEntry(
         id=uuid.UUID(int=index + 1),
         chunk_index=index,
@@ -222,8 +214,6 @@ def _entry(index, path, role="body", override=None, last_order=None):
 
 
 def test_outline_levels_pages_and_chunk_links(fastapi_app) -> None:
-    from backend.libs.reading import OutlineBuilder  # noqa: PLC0415
-
     headings = [
         _heading("Part A", 1, 0, 0),
         _heading("Introduction", 2, 0, 1),
@@ -260,7 +250,6 @@ def test_outline_levels_pages_and_chunk_links(fastapi_app) -> None:
 def test_outline_links_repeated_titles_by_position_not_text(fastapi_app) -> None:
     """Ratchet for the text-matching mis-link: a title repeated under two chapters, and a chunk
     breadcrumb that skips a level, must still link every heading to its own section."""
-    from backend.libs.reading import OutlineBuilder  # noqa: PLC0415
 
     headings = [
         _heading("Chapter 1", 1, 0, 0),
@@ -288,8 +277,6 @@ def test_outline_links_repeated_titles_by_position_not_text(fastapi_app) -> None
 
 
 def test_outline_skips_block_less_chunks(fastapi_app) -> None:
-    from backend.libs.reading import OutlineBuilder  # noqa: PLC0415
-
     headings = [_heading("Only", 1, 0, 1)]
     chunks = [_entry(0, ["Only"]), _entry(1, ["Only"], last_order=2)]
 
@@ -297,9 +284,6 @@ def test_outline_skips_block_less_chunks(fastapi_app) -> None:
 
 
 def _mock_reader(monkeypatch, documents, collections=None):
-    from backend.context import CONTEXT  # noqa: PLC0415
-    from backend.libs.reading import DocumentReader  # noqa: PLC0415
-
     collections = collections or SimpleNamespace(
         get=AsyncMock(return_value=SimpleNamespace(title_field=None)),
         get_schema=AsyncMock(return_value=[]),
@@ -357,8 +341,6 @@ def test_outline_unknown_document_is_404(client, fastapi_app, monkeypatch) -> No
 
 
 async def test_outline_scoped_key_foreign_is_403(fastapi_app, monkeypatch) -> None:
-    from backend.routers.reading.router import get_document_outline  # noqa: PLC0415
-
     documents = SimpleNamespace(
         get=AsyncMock(return_value=_document(collection_id=COLL_B)),
         get_headings=AsyncMock(),
@@ -372,8 +354,6 @@ async def test_outline_scoped_key_foreign_is_403(fastapi_app, monkeypatch) -> No
 
 # ── D-3: chunk context ───────────────────────────────────────────────────────────────────────────
 def test_chunk_window_bounds_edges_and_disabled_skip(fastapi_app) -> None:
-    from backend.libs.reading import ChunkWindow  # noqa: PLC0415
-
     entries = [
         _entry(0, []),
         _entry(1, [], role="toc"),
@@ -449,8 +429,6 @@ def test_chunk_context_bounds_are_validated(client, fastapi_app, query) -> None:
 
 
 async def test_chunk_context_scoped_key_foreign_is_403(fastapi_app, monkeypatch) -> None:
-    from backend.routers.reading.router import get_chunk_context  # noqa: PLC0415
-
     document = _document(collection_id=COLL_B)
     documents = SimpleNamespace(
         get=AsyncMock(return_value=document),
@@ -483,8 +461,6 @@ def _full_chunk(index):
 
 
 def _mock_chunks(monkeypatch, chunks, total):
-    from backend.context import CONTEXT  # noqa: PLC0415
-
     documents = SimpleNamespace(
         get=AsyncMock(return_value=_document()),
         get_chunks=AsyncMock(return_value=chunks),
@@ -555,9 +531,6 @@ def test_chunks_include_geometry_false_drops_geometry(client, fastapi_app, monke
 
 
 async def test_chunks_scoped_key_foreign_is_403(fastapi_app, monkeypatch) -> None:
-    from backend.context import CONTEXT  # noqa: PLC0415
-    from backend.routers.explorer.router import get_document_chunks  # noqa: PLC0415
-
     documents = SimpleNamespace(
         get=AsyncMock(return_value=_document(collection_id=COLL_B)), get_chunks=AsyncMock()
     )

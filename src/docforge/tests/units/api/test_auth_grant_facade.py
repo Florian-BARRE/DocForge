@@ -1,9 +1,9 @@
-"""AuthFacade.grant_collection_to_key — the reusable creator-ownership step shared by the normal
-create path and the async collection import. Postgres fully mocked (pattern from
-test_filter_sync_facade.py): the test proves WHAT the façade reads and WHETHER it persists, never a
-real store. It appends + persists for a list-scoped key, and no-ops (returns False, zero write) on a
-wildcard scope, a duplicate id, a full-access (NULL-permission) key, and an absent key.
-"""
+# ====== Code Summary ======
+# AuthFacade.grant_collection_to_key — the reusable creator-ownership step shared by the normal
+# create path and the async collection import. Postgres fully mocked (pattern from
+# test_filter_sync_facade.py): the test proves WHAT the façade reads and WHETHER it persists, never a
+# real store. It appends + persists for a list-scoped key, and no-ops (returns False, zero write) on a
+# wildcard scope, a duplicate id, a full-access (NULL-permission) key, and an absent key.
 
 import uuid
 from contextlib import asynccontextmanager

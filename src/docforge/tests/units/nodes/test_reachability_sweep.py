@@ -1,11 +1,11 @@
-"""ReachabilitySweep — the public seam behind the worker preflight and the collection-health probe.
-
-Covers the honest projection of each provider leaf's preflight() onto a ProviderProbeResult
-(provider answered → ok, transport error → unreachable, 401/403 → auth_failed, local leaf → skipped),
-that the walk recurses groups + ForEach bodies, and the SearchReachabilitySweep composing the query
-embedder (from the pipeline blob) + the reranker (from the search graph). httpx is mocked — no
-network. The worker's delegation to this seam is covered in tests/units/worker/test_worker_runner.py.
-"""
+# ====== Code Summary ======
+# ReachabilitySweep — the public seam behind the worker preflight and the collection-health probe.
+#
+# Covers the honest projection of each provider leaf's preflight() onto a ProviderProbeResult
+# (provider answered → ok, transport error → unreachable, 401/403 → auth_failed, local leaf → skipped),
+# that the walk recurses groups + ForEach bodies, and the SearchReachabilitySweep composing the query
+# embedder (from the pipeline blob) + the reranker (from the search graph). httpx is mocked — no
+# network. The worker's delegation to this seam is covered in tests/units/worker/test_worker_runner.py.
 
 import httpx
 
@@ -95,6 +95,18 @@ async def test_transport_error_is_unreachable(monkeypatch) -> None:
     [result] = await ReachabilitySweep().probe_nodes([_provider()], "search")
     assert result.status is ProbeStatus.UNREACHABLE
     assert result.side == "search"
+
+
+async def test_unreachable_detail_never_carries_a_credential(monkeypatch) -> None:
+    """The health route serves the probe detail to read_technical: an echoed credential is redacted."""
+    echoed = httpx.ConnectError(
+        "refused: https://u:pw@bge:80/health?api_key=fake-key-123"  # gitleaks:allow — fake
+    )
+    monkeypatch.setattr(httpx, "AsyncClient", _fake_client(raises=echoed))
+    [result] = await ReachabilitySweep().probe_nodes([_provider()], "ingest")
+    assert result.status is ProbeStatus.UNREACHABLE
+    assert "fake-key-123" not in result.detail and "pw@" not in result.detail
+    assert "api_key=***" in result.detail and "bge:80" in result.detail
 
 
 async def test_local_leaf_is_skipped() -> None:

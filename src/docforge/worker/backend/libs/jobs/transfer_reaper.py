@@ -7,7 +7,9 @@
 # transfer whose ``updated_at`` froze past WORKER_TRANSFER_REAP_STALE_SECONDS as FAILED (via the
 # TransferTrackerFacade), making it terminal + GC-reclaimable. Reuses WORKER_REAP_ENABLED as its
 # master switch; idempotent (a reaped row no longer matches RUNNING, so a re-run/second worker is a
-# no-op). See TransferTrackerFacade.reap_stale for the half-import residual it does NOT roll back.
+# no-op). A reaped IMPORT that had already created its collection left it incomplete: that collection
+# is NEVER deleted here (someone may already use it); it stays tagged ``incomplete-import``, the
+# transfer's error says it was kept, and the user deletes it if it is not wanted.
 
 # ====== Standard Library Imports ======
 from typing import Any
@@ -26,22 +28,36 @@ async def reap_stuck_transfers(ctx: dict[str, Any]) -> list[str]:
     Returns:
         list[str]: The reaped transfer ids (empty when reaping is disabled or nothing was stale).
     """
-    config = CONTEXT.RUNTIME_CONFIG
+    settings = CONTEXT.jobs_settings.reaper
     # Belt-and-suspenders: the cron is not even registered when reaping is disabled (see app.py),
     # but a direct/scheduled call must still be a no-op rather than reaping behind the flag.
-    if not config.WORKER_REAP_ENABLED:
+    if not settings.enabled:
         return []
-    reaped = await CONTEXT.database.transfer_tracker.reap_stale(
-        config.WORKER_TRANSFER_REAP_STALE_SECONDS
-    )
+    reaped = await CONTEXT.database.transfer_tracker.reap_stale(settings.transfer_stale_seconds)
+    ids = [str(transfer.transfer_id) for transfer in reaped]
     if reaped:
-        minutes = config.WORKER_TRANSFER_REAP_STALE_SECONDS // 60
+        minutes = settings.transfer_stale_seconds // 60
         CONTEXT.logger.warning(
             f"Reaped {len(reaped)} stuck transfer(s) idle >{minutes}m "
-            f"(presumed orphaned by a worker crash/hard-kill): "
-            f"{[str(transfer_id) for transfer_id in reaped]}"
+            f"(presumed orphaned by a worker crash/hard-kill): {ids}"
         )
-    return [str(transfer_id) for transfer_id in reaped]
+
+    # A reaped import's incomplete collection is kept and reported on its transfer, never deleted.
+    for transfer in reaped:
+        if transfer.incomplete_collection_id is None:
+            continue
+        try:
+            await CONTEXT.database.transfer_tracker.mark_collection_kept(transfer.transfer_id)
+            CONTEXT.logger.warning(
+                f"Reaped import {transfer.transfer_id} left incomplete collection "
+                f"{transfer.incomplete_collection_id}: kept (tagged incomplete-import) for the user"
+            )
+        except Exception as exc:  # noqa: BLE001 — the next transfer must still be reported
+            CONTEXT.logger.error(
+                f"Could not report the kept collection of reaped transfer {transfer.transfer_id}: "
+                f"{exc}"
+            )
+    return ids
 
 
 __all__ = ["reap_stuck_transfers"]

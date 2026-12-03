@@ -1,8 +1,9 @@
-"""POST /collections/{id}/pipeline/stages/apply — the collection-scoped stage edit. The DB façade is
-mocked at CONTEXT.database: a valid change persists through update_config (one config version) with the
-stored secret kept, the response stage view is redacted, an invalid result / no-op persists nothing. The
-write is a compare-and-swap on the config version read with the row: a lost race recomputes once on the
-fresh head, a second loss is a 409 (never a silently overwritten concurrent write)."""
+# ====== Code Summary ======
+# POST /collections/{id}/pipeline/stages/apply — the collection-scoped stage edit. The DB façade is
+# mocked at CONTEXT.database: a valid change persists through update_config (one config version) with the
+# stored secret kept, the response stage view is redacted, an invalid result / no-op persists nothing. The
+# write is a compare-and-swap on the config version read with the row: a lost race recomputes once on the
+# fresh head, a second loss is a 409 (never a silently overwritten concurrent write).
 
 import uuid
 from types import SimpleNamespace
@@ -10,9 +11,10 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from shared_libs.pipelines.blob_secrets import MASK
+from backend.context import CONTEXT
 from shared_libs.pipelines.ingest import IngestPipeline
 from shared_libs.pipelines.ingest.stages import SetStageConfig, StageCompiler
+from shared_libs.pipelines.secrets import MASK
 from shared_libs.services.db.facades import ConfigVersionConflictError
 
 COLLECTION_ID = "4f1c2e3a-9070-4bd3-983c-27851179106b"
@@ -30,8 +32,6 @@ def _keyed_pipeline() -> dict:
 
 @pytest.fixture
 def wired(fastapi_app, monkeypatch):
-    from backend.context import CONTEXT  # noqa: PLC0415 — deferred until app/ is on sys.path
-
     row = SimpleNamespace(
         id=uuid.UUID(COLLECTION_ID), pipeline=_keyed_pipeline(), search={}, needs_reindex=False
     )
@@ -219,8 +219,6 @@ def test_merge_null_clears_the_secret(client, wired) -> None:
 
 
 def test_unknown_collection_is_404(client, fastapi_app, monkeypatch) -> None:
-    from backend.context import CONTEXT  # noqa: PLC0415
-
     monkeypatch.setattr(
         CONTEXT.database.collections, "config_head", AsyncMock(return_value=(None, 0))
     )

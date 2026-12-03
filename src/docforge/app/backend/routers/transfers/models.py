@@ -1,7 +1,9 @@
 # ====== Code Summary ======
 # Pydantic request/response models for the collection transfer (export/import) router: the 202
 # acceptance envelope returned when a transfer is enqueued, and the full poll model the status
-# endpoint serves from a `collection_transfer` row.
+# endpoint serves from a `collection_transfer` row. An import records its new collection on the row
+# while still in flight: that id is served, and scopes the row, once the import is over — DONE, or
+# FAILED with the incomplete collection it kept, so the user can find and delete that collection.
 
 # ====== Standard Library Imports ======
 from __future__ import annotations
@@ -11,6 +13,11 @@ from typing import Any
 
 # ====== Third-Party Library Imports ======
 from pydantic import BaseModel, Field
+
+# ====== Internal Project Imports ======
+from shared_libs.observability import ConfigDumpHelpers
+from shared_libs.services.db.postgresql.tables import TransferKind
+from shared_libs.services.db.postgresql.tables import TransferStatus as TransferState
 
 
 class TransferAccepted(BaseModel):
@@ -38,10 +45,13 @@ class TransferStatus(BaseModel):
         status (str): pending / running / done / failed.
         progress (int): Coarse 0-100 percentage.
         stage (str | None): The current engine stage label, when running.
-        counts (dict | None): Per-table counts snapshot ({"documents": n, "chunks": m, ...}).
+        counts (dict | None): Per-table counts snapshot ({"documents": n, "chunks": m, ...}); a done
+            import adds ``secrets_to_reenter`` (a list of labels) when provider keys were imported
+            blank and must be entered again.
         error (str | None): The failure message, verbatim, when failed.
         collection_id (str | None): Export → the source collection; import → the NEW collection once
-            done (None while an import is still in flight).
+            the import is over: done, or failed with the incomplete collection it kept (None while
+            an import is still in flight).
         collection_name (str | None): The source (export) or produced (import) collection name.
         size_bytes (int | None): The produced export bundle's size (done export only).
         format_version (int | None): The bundle format version (done export only).
@@ -59,9 +69,15 @@ class TransferStatus(BaseModel):
     progress: int = Field(..., description="Coarse completion percentage (0-100).")
     stage: str | None = Field(None, description="Current engine stage label, when running.")
     counts: dict[str, Any] | None = Field(None, description="Per-table counts snapshot.")
-    error: str | None = Field(None, description="Failure message (verbatim) when failed.")
+    error: str | None = Field(
+        None, description="Failure message when failed (verbatim, credentials redacted)."
+    )
     collection_id: str | None = Field(
-        None, description="Export: source collection. Import: the new collection once done."
+        None,
+        description=(
+            "Export: source collection. Import: the new collection once the import is over "
+            "(done, or failed with the incomplete collection it kept)."
+        ),
     )
     collection_name: str | None = Field(None, description="Source or produced collection name.")
     size_bytes: int | None = Field(None, description="Produced bundle size in bytes (done export).")
@@ -74,6 +90,27 @@ class TransferStatus(BaseModel):
     )
     created_at: datetime = Field(..., description="When the tracking row was created.")
     updated_at: datetime = Field(..., description="When the tracking row was last touched.")
+
+    @staticmethod
+    def served_collection_id(row: Any) -> str | None:
+        """
+        The collection a transfer row is scoped to and serves: the export's source, or the import's
+        collection once the import is over (DONE, or FAILED with the incomplete collection it kept).
+        An import still PENDING or RUNNING already holds the id of the collection it is building,
+        which is neither served nor used for scope until it ends.
+
+        Args:
+            row (Any): The CollectionTransfer row.
+
+        Returns:
+            str | None: The collection id, or None when the row has none to show.
+        """
+        if row.collection_id is None:
+            return None
+        in_flight = row.status in (TransferState.PENDING, TransferState.RUNNING)
+        if row.kind == TransferKind.IMPORT and in_flight:
+            return None
+        return str(row.collection_id)
 
     @classmethod
     def from_row(cls, row: Any) -> TransferStatus:
@@ -94,8 +131,9 @@ class TransferStatus(BaseModel):
             progress=row.progress,
             stage=row.stage,
             counts=row.counts,
-            error=row.error,
-            collection_id=str(row.collection_id) if row.collection_id is not None else None,
+            # Never a credential (old rows included).
+            error=ConfigDumpHelpers.redact_text(row.error) if row.error is not None else None,
+            collection_id=cls.served_collection_id(row),
             collection_name=row.collection_name,
             size_bytes=row.size_bytes,
             format_version=row.format_version,

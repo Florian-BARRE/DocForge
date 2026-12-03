@@ -1,7 +1,8 @@
 # ====== Code Summary ======
 # JobsFacade — the ingestion-observability surface (job lifecycle, stage-event timeline, dashboard
 # queries, reaper), each call in its own transaction. A thin orchestrator: every public method
-# delegates to JobQueryOps (reads), JobLifecycleOps (writes) or JobReaperOps (force-termination);
+# delegates to JobQueryOps (reads), JobLifecycleOps (writes), JobReaperOps (force-termination) or
+# JobLostQueueOps (queued jobs the queue lost);
 # the public names and signatures are the contract callers rely on. Pure Postgres, via JobApi.
 
 # ====== Standard Library Imports ======
@@ -12,7 +13,6 @@ from decimal import Decimal
 
 # ====== Third-Party Library Imports ======
 from loggerplusplus import LoggerClass
-from sqlalchemy.ext.asyncio import AsyncSession
 
 # ====== Internal Project Imports ======
 from shared_libs.pipelines.base import NodeExecutionRecord
@@ -23,7 +23,6 @@ from shared_libs.services.db.postgresql.apis.job_api import (
     TimeseriesAggregates,
 )
 from shared_libs.services.db.postgresql.tables import (
-    DocumentStatus,
     Job,
     JobStageEvent,
     JobStatus,
@@ -33,6 +32,7 @@ from shared_libs.services.db.trace import TraceRefs
 
 # ====== Local Project Imports ======
 from .job_lifecycle_ops import JobLifecycleOps
+from .job_lost_queue_ops import JobLostQueueOps
 from .job_query_ops import JobQueryOps
 from .job_reaper_ops import JobReaperOps
 
@@ -45,6 +45,7 @@ class JobsFacade(LoggerClass):
         self._queries = JobQueryOps(postgres)
         self._lifecycle = JobLifecycleOps(postgres)
         self._reaper = JobReaperOps(postgres)
+        self._lost_queue = JobLostQueueOps(postgres, self._reaper)
 
     # ---------------------- Reads (JobQueryOps) ---------------------- #
     async def get(self, job_id: uuid.UUID) -> Job | None:
@@ -216,9 +217,9 @@ class JobsFacade(LoggerClass):
 
     async def mark_running(
         self, job_id: uuid.UUID, worker_id: str, attempt: int, started_at: datetime
-    ) -> None:
-        """Claim the job for a worker (retry-safe: clears the previous attempt's outcome)."""
-        await self._lifecycle.mark_running(job_id, worker_id, attempt, started_at)
+    ) -> bool:
+        """Claim a PENDING job for a worker; False when it is no longer claimable (do not run it)."""
+        return await self._lifecycle.mark_running(job_id, worker_id, attempt, started_at)
 
     async def set_progress(self, job_id: uuid.UUID, current_stage: str, progress: int) -> None:
         """Report the current stage and coarse progress."""
@@ -347,29 +348,11 @@ class JobsFacade(LoggerClass):
         """Fail a just-admitted INGEST job whose enqueue then failed — frees the lock AND fails the doc."""
         await self._reaper.abandon_ingest(job_id, reason)
 
-    async def _terminate(
-        self,
-        session: AsyncSession,
-        job_id: uuid.UUID,
-        *,
-        job_status: JobStatus,
-        doc_status: DocumentStatus,
-        reason: str,
-        error_type: str | None = None,
+    async def force_terminate(
+        self, job_id: uuid.UUID, reason: str, *, queued_only: bool = False
     ) -> Job | None:
-        """Transition ONE job to a terminal status inside the caller's session (see ``JobReaperOps.terminate``)."""
-        return await self._reaper.terminate(
-            session,
-            job_id,
-            job_status=job_status,
-            doc_status=doc_status,
-            reason=reason,
-            error_type=error_type,
-        )
-
-    async def force_terminate(self, job_id: uuid.UUID, reason: str) -> Job | None:
-        """Immediately CANCEL a job and its document, regardless of worker state — the manual reaper."""
-        return await self._reaper.force_terminate(job_id, reason)
+        """Immediately CANCEL a job and its document (only while PENDING with ``queued_only``)."""
+        return await self._reaper.force_terminate(job_id, reason, queued_only=queued_only)
 
     async def reap_stale(
         self, older_than_seconds: float, heartbeat_stale_seconds: float
@@ -395,6 +378,16 @@ class JobsFacade(LoggerClass):
     async def reclaim_worker_jobs(self, worker_id: str) -> list[uuid.UUID]:
         """Fail this worker id's own leftover RUNNING jobs — SAME-HOSTNAME restart hygiene only."""
         return await self._reaper.reclaim_worker_jobs(worker_id)
+
+    async def list_pending_older_than(
+        self, older_than_seconds: float, limit: int
+    ) -> list[uuid.UUID]:
+        """PENDING job ids older than the threshold, oldest first — to check against the queue."""
+        return await self._lost_queue.list_pending_older_than(older_than_seconds, limit)
+
+    async def fail_lost_queued(self, job_ids: list[uuid.UUID]) -> list[uuid.UUID]:
+        """Fail the still-PENDING jobs of ``job_ids`` the queue lost (ingest document FAILED too)."""
+        return await self._lost_queue.fail_lost_queued(job_ids)
 
 
 __all__ = ["JobsFacade"]

@@ -1,7 +1,8 @@
 # ====== Code Summary ======
 # Worker lifespan — the arq on_startup/on_shutdown pair, mirroring the app's lifespan: banner,
 # runtime configuration dump, then EVERY service instantiated ONCE into CONTEXT (store clients
-# wrapped by the Database facade, the pipeline runner). Shutdown closes what startup opened.
+# wrapped by the Database facade, the pipeline runner, the arq jobs' settings). Shutdown closes what
+# startup opened.
 
 # ====== Standard Library Imports ======
 import asyncio
@@ -26,6 +27,7 @@ from shared_libs.pipelines.ingest.nodes.parse.parser.docling_base.subprocess imp
 )
 from shared_libs.pipelines.nodes.http_pool import HttpClientPool
 from shared_libs.pipelines.nodes.openai_compat import LangChainClientPool
+from shared_libs.pipelines.reachability import ProviderEgressPolicy
 from shared_libs.services.db import Database
 from shared_libs.services.db.postgresql import PostgresClient
 from shared_libs.services.db.qdrant import QdrantClient
@@ -34,6 +36,15 @@ from shared_libs.services.db.s3 import S3Client
 # ====== Local Project Imports ======
 from .context import CONTEXT
 from .libs.heartbeat import HeartbeatWriter
+from .libs.jobs import (
+    IngestSettings,
+    JobsSettings,
+    PreviewSettings,
+    ReaperSettings,
+    RebuildIndexSettings,
+    RetentionSettings,
+    TransferSettings,
+)
 from .libs.limiter import RedisProviderLimiter
 from .libs.runner import PipelineRunner
 
@@ -46,12 +57,73 @@ def log_step(step: int, message: str) -> None:
     CONTEXT.logger.info(f"\n[{step}/{TOTAL_STEPS}] {message}...")
 
 
+def build_jobs_settings() -> JobsSettings:
+    """
+    Build the arq jobs' settings from the runtime configuration (read here, once, for every job).
+
+    Returns:
+        JobsSettings: Every job family's settings, put on CONTEXT by ``startup``.
+    """
+    config = RUNTIME_CONFIG
+    return JobsSettings(
+        reaper=ReaperSettings(
+            enabled=config.WORKER_REAP_ENABLED,
+            job_stale_seconds=config.WORKER_REAP_STALE_SECONDS,
+            heartbeat_stale_seconds=config.WORKER_PRUNE_STALE_SECONDS,
+            job_timeout_seconds=config.WORKER_JOB_TIMEOUT_SECONDS,
+            over_job_timeout_grace_seconds=config.WORKER_OVER_JOB_TIMEOUT_GRACE_SECONDS,
+            job_timeout_max_seconds=config.WORKER_JOB_TIMEOUT_MAX_SECONDS,
+            transfer_stale_seconds=config.WORKER_TRANSFER_REAP_STALE_SECONDS,
+        ),
+        retention=RetentionSettings(
+            audit_gc_enabled=config.WORKER_AUDIT_GC_ENABLED,
+            audit_retention_days=config.AUDIT_RETENTION_DAYS,
+            job_history_gc_enabled=config.WORKER_JOB_HISTORY_GC_ENABLED,
+            job_history_retention_days=config.JOB_HISTORY_RETENTION_DAYS,
+            idempotency_gc_enabled=config.WORKER_IDEMPOTENCY_GC_ENABLED,
+            transfer_gc_enabled=config.WORKER_TRANSFER_GC_ENABLED,
+            trace_retention_days=config.WORKER_TRACE_RETENTION_DAYS,
+            trace_gc_batch_size=config.WORKER_TRACE_GC_BATCH_SIZE,
+            artifact_gc_enabled=config.WORKER_ARTIFACT_GC_ENABLED,
+            cache_ttl_days=config.CACHE_TTL_DAYS,
+            cache_max_bytes_per_collection=config.CACHE_MAX_BYTES_PER_COLLECTION,
+            cache_blob_grace_minutes=config.CACHE_BLOB_GRACE_MINUTES,
+        ),
+        preview=PreviewSettings(
+            max_chunks=config.WORKER_PREVIEW_MAX_CHUNKS,
+            max_bytes=config.WORKER_PREVIEW_MAX_BYTES,
+            run_timeout_seconds=config.WORKER_PREVIEW_RUN_TIMEOUT_SECONDS,
+            chunk_text_max_chars=config.WORKER_PREVIEW_CHUNK_TEXT_MAX_CHARS,
+        ),
+        rebuild_index=RebuildIndexSettings(
+            wait_seconds=config.WORKER_REBUILD_INDEX_WAIT_SECONDS,
+            batch_size=config.WORKER_REBUILD_INDEX_BATCH_SIZE,
+        ),
+        transfer=TransferSettings(
+            docforge_version=config.DOCFORGE_VERSION,
+            export_compression=config.EXPORT_COMPRESSION,
+            export_bundle_prefix=config.EXPORT_BUNDLE_PREFIX,
+            export_ttl_seconds=config.EXPORT_TTL_SECONDS,
+            import_max_decompression_ratio=config.IMPORT_MAX_DECOMPRESSION_RATIO,
+            import_max_members=config.IMPORT_MAX_MEMBERS,
+        ),
+        ingest=IngestSettings(
+            preflight_enabled=config.WORKER_PREFLIGHT_ENABLED,
+            preflight_cache_ttl_seconds=config.WORKER_PREFLIGHT_CACHE_TTL_SECONDS,
+            egress_policy=ProviderEgressPolicy.from_spec(config.PROVIDER_EGRESS_ALLOWLIST),
+            cache_enabled=config.WORKER_CACHE_ENABLED,
+            job_timeout_max_seconds=config.WORKER_JOB_TIMEOUT_MAX_SECONDS,
+            trace_max_verbosity=config.WORKER_TRACE_MAX_VERBOSITY,
+            trace_payload_max_bytes=config.WORKER_TRACE_PAYLOAD_MAX_BYTES,
+        ),
+    )
+
+
 async def startup(ctx: dict[str, Any]) -> None:
     """Instantiate every service ONCE for the worker's lifetime (arq on_startup)."""
     _ = ctx  # everything lives on CONTEXT — the arq dict is not our service locator
     # 1. Identity + banner.
     CONTEXT.logger = loggerplusplus.bind(identifier="WORKER")
-    CONTEXT.RUNTIME_CONFIG = RUNTIME_CONFIG
 
     # 1b. Wire the correlation id into the log records — the patcher reads the id `with_correlation`
     #     binds for each job (installed here because it needs shared_libs, unavailable in config's
@@ -120,6 +192,8 @@ async def startup(ctx: dict[str, Any]) -> None:
     # The friendly display name defaults to the hostname when WORKER_NAME is unset.
     CONTEXT.worker_name = RUNTIME_CONFIG.WORKER_NAME or CONTEXT.worker_id
     CONTEXT.job_timeout_seconds = RUNTIME_CONFIG.WORKER_JOB_TIMEOUT_SECONDS
+    # The jobs' settings, read once here: no job reads the runtime configuration itself.
+    CONTEXT.jobs_settings = build_jobs_settings()
 
     # 4a. Docling/granite parse memory fallback for collections that leave parse_memory_mb at 0.
     ParseMemoryFallback.install(RUNTIME_CONFIG.WORKER_PARSE_MEMORY_MB)

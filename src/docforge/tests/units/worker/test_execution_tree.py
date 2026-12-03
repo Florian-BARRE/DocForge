@@ -1,12 +1,13 @@
-"""ExecutionTreeFlattener + JobApi._trace_sort_key — the materialized-path model that persists the
-FULL per-node execution tree (nested group children and per-item ForEach body instances) and reads
-it back parent-before-child with ForEach items in ascending index order."""
+# ====== Code Summary ======
+# ExecutionTreeFlattener + JobApi._trace_sort_key — the materialized-path model that persists the
+# FULL per-node execution tree (nested group children and per-item ForEach body instances) and reads
+# it back parent-before-child with ForEach items in ascending index order.
 
 from types import SimpleNamespace
 
 from shared_libs.pipelines.base import NodeExecutionRecord, NodeStatus
-from shared_libs.services.db.postgresql.apis import ExecutionTreeFlattener
 from shared_libs.services.db.postgresql.apis.job_api import JobApi
+from shared_libs.services.db.trace import ExecutionTreeFlattener
 
 
 def _rec(

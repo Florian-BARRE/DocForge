@@ -63,7 +63,7 @@ def test_confined_transport_refuses_traversal_out_of_inbox(tmp_path: Path) -> No
     """`../` traversal that resolves outside the inbox is refused."""
     inbox = tmp_path / "inbox"
     inbox.mkdir()
-    (tmp_path / "secret.env").write_text("DOCFORGE_API_TOKEN=root")
+    (tmp_path / "secret.env").write_text("DOCFORGE_API_TOKEN=root", encoding="utf-8")
     guard = PathGuard(confine=True, inbox_dir=inbox)
 
     with pytest.raises(PathGuardError):
@@ -75,7 +75,7 @@ def test_confined_transport_refuses_absolute_path_outside_inbox(tmp_path: Path) 
     inbox = tmp_path / "inbox"
     inbox.mkdir()
     outside = tmp_path / "proc_environ_lookalike"
-    outside.write_text("SECRET=1")
+    outside.write_text("SECRET=1", encoding="utf-8")
     guard = PathGuard(confine=True, inbox_dir=inbox)
 
     with pytest.raises(PathGuardError):
@@ -101,7 +101,7 @@ def test_confined_transport_refuses_symlink_escaping_inbox(tmp_path: Path) -> No
     inbox = tmp_path / "inbox"
     inbox.mkdir()
     secret = tmp_path / "secret.env"
-    secret.write_text("DOCFORGE_API_TOKEN=root")
+    secret.write_text("DOCFORGE_API_TOKEN=root", encoding="utf-8")
     escape_link = inbox / "looks-safe.pdf"
     escape_link.symlink_to(secret)
     guard = PathGuard(confine=True, inbox_dir=inbox)

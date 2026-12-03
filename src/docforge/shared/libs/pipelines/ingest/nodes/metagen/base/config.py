@@ -12,7 +12,7 @@ from enum import StrEnum
 from pydantic import BaseModel, ConfigDict, Field
 
 # ====== Internal Project Imports ======
-from shared_libs.pipelines.nodes.openai_compat import OpenAICompatConfig
+from shared_libs.public_models import OpenAICompatConfig
 
 # The generation instruction: faithful extraction, structured output does the shaping.
 DEFAULT_METAGEN_PROMPT = (

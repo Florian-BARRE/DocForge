@@ -27,7 +27,7 @@ async def scalar_ui() -> HTMLResponse:
         content=f"""<!doctype html>
 <html>
     <head>
-        <title>{CONTEXT.RUNTIME_CONFIG.FASTAPI_APP_NAME} — API Reference</title>
+        <title>{CONTEXT.route_settings.service.app_name} — API Reference</title>
         <meta charset="utf-8"/>
     </head>
     <body>

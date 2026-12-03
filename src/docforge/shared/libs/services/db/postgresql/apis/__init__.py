@@ -10,10 +10,10 @@ from .ir_api import IRApi
 from .chunk_api import ChunkApi
 from .job_api import JobApi
 from .rebuild_job_api import RebuildJobApi
-from shared_libs.services.db.trace import ExecutionTreeFlattener, FlatNode
 from .auth_api import AuthApi
 from .storage_footprint_api import StorageFootprintApi
 from .transfer_api import TransferApi
+from .transfer_lifecycle_api import TransferLifecycleApi
 from .audit_api import AuditApi
 from .idempotency_api import IdempotencyApi
 from .metadata_value_api import MetadataValueApi
@@ -40,11 +40,10 @@ __all__ = [
     "IRApi",
     "ChunkApi",
     "JobApi",
-    "ExecutionTreeFlattener",
-    "FlatNode",
     "AuthApi",
     "StorageFootprintApi",
     "TransferApi",
+    "TransferLifecycleApi",
     "AuditApi",
     "IdempotencyApi",
     "MetadataValueApi",

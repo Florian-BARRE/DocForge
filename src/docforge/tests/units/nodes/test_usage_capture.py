@@ -1,13 +1,13 @@
-"""Token-usage capture on paid nodes: an LLM/VLM whose model returns an AIMessage with
-``usage_metadata`` stamps the usage (model + tokens) onto the returned output (which the engine
-lifts onto the record); a paid embed node folds each embeddings response's ``usage.prompt_tokens``
-into the output (``completion_tokens`` 0); a provider that OMITS usage leaves it None with no crash;
-and structgen's ``include_raw=True`` rebuild returns the parsed value UNCHANGED while still capturing
-usage from the raw message.
-
-The model/endpoint call is faked (no endpoint). Usage rides on the output via the ``_usage`` private
-attr — proving the engine-facing seam without running the engine.
-"""
+# ====== Code Summary ======
+# Token-usage capture on paid nodes: an LLM/VLM whose model returns an AIMessage with
+# ``usage_metadata`` stamps the usage (model + tokens) onto the returned output (which the engine
+# lifts onto the record); a paid embed node folds each embeddings response's ``usage.prompt_tokens``
+# into the output (``completion_tokens`` 0); a provider that OMITS usage leaves it None with no crash;
+# and structgen's ``include_raw=True`` rebuild returns the parsed value UNCHANGED while still capturing
+# usage from the raw message.
+#
+# The model/endpoint call is faked (no endpoint). Usage rides on the output via the ``_usage`` private
+# attr — proving the engine-facing seam without running the engine.
 
 import uuid
 from types import SimpleNamespace

@@ -1,8 +1,9 @@
 # ====== Code Summary ======
 # JobLifecycleApi — Job lifecycle transitions: insert a job, claim it (mark_running), report
 # progress / fan-out counters, complete it (mark_done), fail it (mark_failed), flag / probe the
-# cooperative cancel, and force a live job terminal (mark_terminal). Every terminal transition is
-# a DB-level conditional UPDATE so it serializes on the row lock against a concurrent reaper.
+# cooperative cancel, and force a live job terminal (mark_terminal). The claim and every terminal
+# transition are DB-level conditional UPDATEs, so they serialize on the row lock against a
+# concurrent cancel or reaper and never overwrite a committed outcome.
 
 # ====== Standard Library Imports ======
 import uuid
@@ -42,49 +43,62 @@ class JobLifecycleApi:
         worker_id: str,
         attempt: int,
         started_at: datetime,
-    ) -> None:
+    ) -> bool:
         """
-        Claim the job for a worker — retry-safe: clears the previous attempt's outcome.
+        Claim a QUEUED job for a worker (PENDING → RUNNING); report whether the claim took.
 
-        Guarded against resurrecting a terminal job: a zombie arq re-delivery of a job the reaper (or a
-        force-terminate) already marked FAILED/DONE/CANCELLED must NOT flip it back to RUNNING. The
-        worker's dequeue-skip guard already bails before this on any terminal status, so this is
-        defense-in-depth — no code path can un-finish a finished job. A fresh attempt also starts
-        UNFLAGGED: the reaper/force-terminate raise ``cancel_requested`` as a backstop stop signal, so
-        clearing it here stops that stale flag from spuriously cancelling a legitimately re-run job at
-        its first stage boundary.
+        A DB-level CONDITIONAL UPDATE (``WHERE id = :id AND status = 'pending'`` with ``RETURNING``),
+        like ``mark_done`` / ``mark_terminal``, never a load-then-mutate. A cancel of the queued job
+        (``mark_terminal`` → CANCELLED) can commit between the worker's dequeue read and this claim;
+        a load-then-mutate would then write RUNNING over the committed CANCELLED, clear the stop flag
+        and run the cancelled job to DONE. Here both writers serialize on the row lock and Postgres
+        re-evaluates the ``WHERE`` on the committed row, so a cancel that committed first leaves the
+        claim a no-op (False), and a cancel that comes after the claim still finds a live row and wins
+        (the worker stops at its next stage boundary). Either way the cancel wins.
 
-        A fresh attempt also wipes the PREVIOUS attempt's OBSERVABILITY residue — the structured
-        failure breadcrumb (failed node id/kind/item + error type) and the fan-out item counter — so a
-        re-run that succeeds never carries a stale failed-node trace or an old items-done/total from a
-        prior failed attempt. This completes the reset above (which cleared only the free-text error +
-        finish state); the breadcrumb/counter columns were the missing pieces.
+        Only PENDING is claimable: a terminal row is never re-opened (a zombie re-delivery of a reaped
+        or cancelled job), and a RUNNING row already belongs to a worker (a duplicate delivery must not
+        run it twice; a dead worker's row is recovered by the reaper, never silently re-run).
+
+        The claim also wipes any residue a previous attempt left on the row (error, finish state,
+        failure breadcrumb, fan-out counter, backstop cancel flag), so the UI never shows a stale
+        error or failed-node trace on a running job.
+
+        Args:
+            session (AsyncSession): The active DB session.
+            job_id (uuid.UUID): The job to claim.
+            worker_id (str): The claiming worker's id (the reaper's heartbeat key).
+            attempt (int): arq's attempt counter.
+            started_at (datetime): When the run starts.
+
+        Returns:
+            bool: True when this call moved the job to RUNNING; False when the job is unknown or no
+                longer PENDING (cancelled, reaped, finished, or claimed elsewhere): the caller must
+                not run it.
         """
-        job = await session.get(Job, job_id)
-        # A terminal job is over for good — never re-open it (defense-in-depth behind the dequeue guard).
-        if job is None or job.status in JobStatus.terminal():
-            return
-        job.status = JobStatus.RUNNING
-        job.worker_id = worker_id
-        job.attempt = attempt
-        job.started_at = started_at
-        # Reset the previous attempt's state so the UI never shows a stale error on a running job.
-        job.error = None
-        job.finished_at = None
-        job.current_stage = None
-        job.progress = 0
-        # Clear the backstop cancel flag: a fresh attempt is not a cancellation target.
-        job.cancel_requested = False
-        # Clear the previous attempt's structured failure breadcrumb: a job that failed at a node and
-        # is re-run must not keep pointing at that node once it succeeds.
-        job.failed_node_id = None
-        job.failed_node_kind = None
-        job.failed_item_index = None
-        job.error_type = None
-        # Clear the fan-out counter too: a stale items-done/total from a prior attempt would otherwise
-        # linger on the row until the run happened to enter a foreach stage.
-        job.items_done = None
-        job.items_total = None
+        result = await session.execute(
+            update(Job)
+            .where(Job.id == job_id, Job.status == JobStatus.PENDING)
+            .values(
+                status=JobStatus.RUNNING,
+                worker_id=worker_id,
+                attempt=attempt,
+                started_at=started_at,
+                error=None,
+                finished_at=None,
+                current_stage=None,
+                progress=0,
+                cancel_requested=False,
+                failed_node_id=None,
+                failed_node_kind=None,
+                failed_item_index=None,
+                error_type=None,
+                items_done=None,
+                items_total=None,
+            )
+            .returning(Job.id)
+        )
+        return result.scalar_one_or_none() is not None
 
     @staticmethod
     async def set_progress(
@@ -259,6 +273,7 @@ class JobLifecycleApi:
         reason: str,
         finished_at: datetime,
         error_type: str | None = None,
+        from_statuses: tuple[JobStatus, ...] = (JobStatus.PENDING, JobStatus.RUNNING),
     ) -> Job | None:
         """
         Force a non-terminal job to a terminal ``status`` with a reason — the shared stop primitive.
@@ -291,6 +306,9 @@ class JobLifecycleApi:
                 terminate is an ATTRIBUTED failure (the reaper's ``worker_killed`` /
                 ``job_timeout_exceeded``); None leaves the column untouched (a plain cancel carries no
                 exception-class attribution).
+            from_statuses (tuple[JobStatus, ...]): The live statuses the transition admits. The cancel
+                of a QUEUED job passes ``(PENDING,)`` alone: decided on a PENDING read, it must never
+                flip a row a worker claimed in between (that one needs the running-job decision).
 
         Returns:
             Job | None: The freshly-terminated job (so the caller can read its ``document_id``) when
@@ -318,7 +336,7 @@ class JobLifecycleApi:
         #    copy the reaper's candidate SELECT may hold).
         result = await session.execute(
             update(Job)
-            .where(Job.id == job_id, Job.status.in_([JobStatus.PENDING, JobStatus.RUNNING]))
+            .where(Job.id == job_id, Job.status.in_(list(from_statuses)))
             .values(**values)
             .returning(Job)
             .execution_options(populate_existing=True)

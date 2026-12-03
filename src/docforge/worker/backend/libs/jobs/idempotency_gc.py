@@ -23,10 +23,10 @@ async def gc_idempotency_keys(ctx: dict[str, Any]) -> int:
     Returns:
         int: The number of records pruned (0 when disabled or nothing had expired).
     """
-    config = CONTEXT.RUNTIME_CONFIG
+    settings = CONTEXT.jobs_settings.retention
     # Belt-and-suspenders: the cron is not registered when GC is off (see app.py), but a direct or
     # scheduled call must still be a no-op rather than pruning behind the flag.
-    if not config.WORKER_IDEMPOTENCY_GC_ENABLED:
+    if not settings.idempotency_gc_enabled:
         return 0
     pruned = await CONTEXT.database.idempotency.prune(datetime.now(UTC))
     if pruned:

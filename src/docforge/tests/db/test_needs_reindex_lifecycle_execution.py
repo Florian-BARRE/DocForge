@@ -1,19 +1,19 @@
-"""EXECUTES the DERIVED ``needs_reindex`` lifecycle against a real Postgres — the fix that replaced
-the broken sticky one-way boolean (set True on any searchable-surface change, NEVER cleared).
-
-Proven end to end, the exact cases the sticky flag got wrong:
-  * (d) a NEVER-indexed collection (NULL ``indexed_signature``) never flags needs_reindex, however its
-    config changes — nothing is indexed to be stale.
-  * worker edge: a successful ingest advances ``indexed_signature`` to the current config + clears the
-    flag (the ONLY thing that ever cleared it — the sticky boolean never did).
-  * (a) a real semantic/lexical surface change against an indexed baseline flags needs_reindex True.
-  * (b) REVERTING to the indexed config clears it back to False — the user's core bug.
-  * (c) a ``filterable``-only toggle keeps it False (its payload index is reconciled live, no reindex).
-  * (e) after the worker edge re-advances the baseline, the flag is False again.
-
-Uses the PG-only facade paths (``apply_update`` / ``IngestionIndexer._advance_indexed_baseline``), so
-qdrant/s3 are never touched (passed as None); every read is id-scoped, so the tests are order-free.
-"""
+# ====== Code Summary ======
+# EXECUTES the DERIVED ``needs_reindex`` lifecycle against a real Postgres — the fix that replaced
+# the broken sticky one-way boolean (set True on any searchable-surface change, NEVER cleared).
+#
+# Proven end to end, the exact cases the sticky flag got wrong:
+#   * (d) a NEVER-indexed collection (NULL ``indexed_signature``) never flags needs_reindex, however its
+#     config changes — nothing is indexed to be stale.
+#   * worker edge: a successful ingest advances ``indexed_signature`` to the current config + clears the
+#     flag (the ONLY thing that ever cleared it — the sticky boolean never did).
+#   * (a) a real semantic/lexical surface change against an indexed baseline flags needs_reindex True.
+#   * (b) REVERTING to the indexed config clears it back to False — the user's core bug.
+#   * (c) a ``filterable``-only toggle keeps it False (its payload index is reconciled live, no reindex).
+#   * (e) after the worker edge re-advances the baseline, the flag is False again.
+#
+# Uses the PG-only facade paths (``apply_update`` / ``IngestionIndexer._advance_indexed_baseline``), so
+# qdrant/s3 are never touched (passed as None); every read is id-scoped, so the tests are order-free.
 
 # ====== Standard Library Imports ======
 import uuid

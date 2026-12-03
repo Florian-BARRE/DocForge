@@ -1,13 +1,14 @@
-"""Replay-from-stage — the engine's mid-graph start (ResumePoint) on the REAL default ingest graph,
-the pure ReplayPlanner (supported vs refused stages + the fidelity of each seed) and the
-ReplaySeeder."""
+# ====== Code Summary ======
+# Replay-from-stage — the engine's mid-graph start (ResumePoint) on the REAL default ingest graph,
+# the pure ReplayPlanner (supported vs refused stages + the fidelity of each seed) and the
+# ReplaySeeder.
 
 import uuid
 from unittest.mock import AsyncMock
 
 import pytest
 
-from shared_libs.pipelines.base import NodeStatus
+from shared_libs.pipelines.base import NodeInput, NodeStatus
 from shared_libs.pipelines.build import PipelineBuilder
 from shared_libs.pipelines.engine import FlowEngine
 from shared_libs.pipelines.ingest import IngestPipeline
@@ -30,9 +31,11 @@ from shared_libs.public_models import (
     FigureEnrichment,
     FigureKind,
     IntakeResult,
+    PageRenders,
     Provenance,
     RunBundle,
     SourceDocument,
+    TableData,
 )
 
 
@@ -208,7 +211,6 @@ async def test_unknown_start_node_is_a_recorded_failure_not_a_crash() -> None:
 
 def _ir_with_table_and_figure(enriched: bool) -> DocumentIR:
     """The parse-time IR (figure placeholder) or the persisted one (figure enriched later on)."""
-    from shared_libs.public_models import TableData  # noqa: PLC0415
 
     ir = _ir()
     ir.blocks.append(
@@ -242,8 +244,6 @@ async def test_replay_at_chunk_yields_the_same_chunks_as_a_full_run_on_the_same_
     """L-6: chunks rebuilt by a replay at 'chunk' (persisted IR — figure ENRICHED since, stripped by
     the seeder because enrich is off) equal a full run's chunks over the parse-time IR, table and
     figure included."""
-    from shared_libs.pipelines.base import NodeInput  # noqa: PLC0415
-    from shared_libs.public_models import PageRenders  # noqa: PLC0415
 
     class _NoInput(NodeInput):
         pass

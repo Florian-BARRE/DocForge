@@ -1,22 +1,22 @@
-"""EXECUTES the per-document active-job invariant against a real Postgres — the concurrency fix this
-session shipped: at most ONE active (pending/running) ingestion job may exist per document, enforced by
-the partial UNIQUE index ``uq_job_active_per_document`` (migration a1f4c9e7b2d3). A shape-only unit test
-can never prove a partial-index predicate; only a real DB evaluates ``WHERE status IN
-('pending','running')`` and raises the violation.
-
-Covered, end to end:
-  * A second live (pending/running) job for the SAME document is REFUSED by the DB — the INSERT raises,
-    and ``IngestionAdmission._is_active_job_conflict`` recognises it (so the enqueue paths resolve it to
-    the existing active job instead of a 500).
-  * A TERMINAL job leaves the active set — once the first job is DONE/FAILED/CANCELLED a fresh live job
-    for the same document is admitted, so finishing a run frees the document for re-ingest.
-  * ``IngestionFacade.reingest`` refuses a document that already has a live job (ALREADY_ACTIVE, pointing
-    at the incumbent) and mints NO second row; on an idle document it admits a fresh job (exactly one
-    active row).
-
-Each test opens its own engine/session against the session-scoped migrated throwaway db and seeds its
-own collection/document/job, so the tests are order-independent (every read is id-scoped).
-"""
+# ====== Code Summary ======
+# EXECUTES the per-document active-job invariant against a real Postgres — the concurrency fix this
+# session shipped: at most ONE active (pending/running) ingestion job may exist per document, enforced by
+# the partial UNIQUE index ``uq_job_active_per_document`` (migration a1f4c9e7b2d3). A shape-only unit test
+# can never prove a partial-index predicate; only a real DB evaluates ``WHERE status IN
+# ('pending','running')`` and raises the violation.
+#
+# Covered, end to end:
+#   * A second live (pending/running) job for the SAME document is REFUSED by the DB — the INSERT raises,
+#     and ``IngestionAdmission._is_active_job_conflict`` recognises it (so the enqueue paths resolve it to
+#     the existing active job instead of a 500).
+#   * A TERMINAL job leaves the active set — once the first job is DONE/FAILED/CANCELLED a fresh live job
+#     for the same document is admitted, so finishing a run frees the document for re-ingest.
+#   * ``IngestionFacade.reingest`` refuses a document that already has a live job (ALREADY_ACTIVE, pointing
+#     at the incumbent) and mints NO second row; on an idle document it admits a fresh job (exactly one
+#     active row).
+#
+# Each test opens its own engine/session against the session-scoped migrated throwaway db and seeds its
+# own collection/document/job, so the tests are order-independent (every read is id-scoped).
 
 # ====== Standard Library Imports ======
 import uuid

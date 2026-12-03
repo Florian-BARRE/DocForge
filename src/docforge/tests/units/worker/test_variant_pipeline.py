@@ -1,7 +1,7 @@
-"""Variant ingestion pipelines: the RunBundle's optional slots (pages/document_meta/embeddings)
-stay unbound when render/metagen/embed are absent — the graph still validates, runs, and
-translates end to end. Ported from the scratchpad's test_variant_pipeline.py.
-"""
+# ====== Code Summary ======
+# Variant ingestion pipelines: the RunBundle's optional slots (pages/document_meta/embeddings)
+# stay unbound when render/metagen/embed are absent — the graph still validates, runs, and
+# translates end to end. Ported from the scratchpad's test_variant_pipeline.py.
 
 import uuid
 
