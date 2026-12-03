@@ -5,9 +5,11 @@
 # the MetaVectorSyncFacade — never the chunk CONTENT. The filterable payload repaint already ran
 # synchronously in the request; this task re-runs it too (idempotent) so a single entry point fully
 # reconciles the document's denormalised metadata. Enqueued only when a changed field is
-# semantic/lexical; idempotent, safe to re-run.
+# semantic/lexical; idempotent, safe to re-run. A hard cancel (arq's job_timeout, a worker SIGTERM)
+# still closes the row FAILED, so the document's active-job lock never outlives the task.
 
 # ====== Standard Library Imports ======
+import asyncio
 import uuid
 from datetime import UTC, datetime
 from typing import Any
@@ -15,6 +17,9 @@ from typing import Any
 # ====== Internal Project Imports (worker) ======
 from backend.context import CONTEXT
 from shared_libs.pipelines.build.validation_message import ValidationMessage
+
+# ====== Local Project Imports ======
+from .shielded_write import ShieldedTerminalWrite
 
 
 async def sync_document_metadata(
@@ -65,8 +70,23 @@ async def sync_document_metadata(
             f"{meta_points} meta point(s), {filter_points} filter point(s)"
         )
         return {"meta_points": meta_points, "filter_points": filter_points}
+    except asyncio.CancelledError:
+        # 5. Hard cancel (a BaseException, missed below): close the row FAILED, shielded, so the
+        #    document is not left locked behind a RUNNING row, then let the cancellation finish.
+        CONTEXT.logger.warning(f"Metadata sync job {job_id} hard-cancelled")
+
+        async def _write() -> None:
+            await database.jobs.mark_failed(
+                job_uuid,
+                error="cancelled or timed out (worker shutdown / job timeout) — edit to retry",
+                finished_at=datetime.now(UTC),
+                error_type="CancelledError",
+            )
+
+        await ShieldedTerminalWrite.drive(_write, CONTEXT.logger, f"metadata sync job {job_id}")
+        raise
     except Exception as exc:
-        # 5. Fail the tracked job with the error (mark_failed NUL-strips the text at the DB edge), then
+        # 6. Fail the tracked job with the error (mark_failed NUL-strips the text at the DB edge), then
         #    re-raise so arq accounts the attempt — mirrors the ingest worker's terminal contract.
         await database.jobs.mark_failed(
             job_uuid,

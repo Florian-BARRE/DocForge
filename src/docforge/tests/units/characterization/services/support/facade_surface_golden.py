@@ -191,7 +191,7 @@ FACADE_SURFACE: dict[str, tuple[str, tuple[str, ...]]] = {
             "async delete_heartbeat(worker_id: str) -> None",
             "async failure_breakdown(since: datetime, collection_id: UUID | None = None, top_n: int = 25) -> FailureAggregates",
             "async finalize_event(event_id: UUID, status: str, finished_at: datetime, detail: str | None, prompt_tokens: int | None, completion_tokens: int | None, cost_usd: Decimal | None) -> None",
-            "async force_terminate(job_id: UUID, reason: str) -> Job | None",
+            "async force_terminate(job_id: UUID, reason: str, *, queued_only: bool = False) -> Job | None",
             "async get(job_id: UUID) -> Job | None",
             "async get_latest_for_document(document_id: UUID) -> Job | None",
             "async get_latest_successful_for_document(document_id: UUID) -> Job | None",

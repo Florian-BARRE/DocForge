@@ -9,6 +9,9 @@ import uuid
 # ====== Third-Party Library Imports ======
 from fastapi import APIRouter, Depends, HTTPException, Query
 
+# ====== Internal Project Imports ======
+from shared_libs.services.db.postgresql.tables import Job
+
 # ====== Local Project Imports ======
 from ...context import CONTEXT
 from ...libs.auth import AuthPrincipal, AuthzGuard, Capability, require
@@ -19,6 +22,10 @@ from .helpers import CancelAction, JobCancellationHelpers
 from .models import CancelResult, JobStatus
 
 router = APIRouter(prefix="/jobs", tags=["jobs"])
+
+# The fixed reasons recorded on a cancelled job (served as the cancel's ``detail``).
+_QUEUED_REASON = "cancelled while queued (before it ran)"
+_FORCED_REASON = "force-terminated while running (wedged-job override)"
 
 
 @router.get("/{job_id}", response_model=JobStatus)
@@ -71,6 +78,7 @@ async def cancel_job(
     Behaviour by the job's current state:
       * queued (pending) → CANCELLED now; the worker skips it when it dequeues (its arq task id was
         never captured, so it cannot be pulled from the queue) — the document is marked CANCELLED.
+        A job a worker claimed between the read and the write is handled as the running job it is.
       * running, ``force=false`` → a cooperative-cancel flag is raised; the worker's runner stops at
         its next stage boundary and marks job + document CANCELLED. The job stays ``running`` (with
         ``cancel_requested=true``) until it does.
@@ -85,21 +93,37 @@ async def cancel_job(
     """
     # 1. Resolve the job (404) and scope it by its own collection (403 cross-tenant) BEFORE any
     #    mutation — a scoped key can never cancel another collection's job.
-    job = await CONTEXT.database.jobs.get(job_id)
-    if job is None:
-        raise HTTPException(status_code=404, detail=f"Job {job_id} not found.")
+    job = await _load_job(job_id)
     AuthzGuard.assert_collection_scope(principal, str(job.collection_id))
 
-    # 2. Decide the action from the current state (pure, no I/O) — an already-terminal job is a 409
-    #    before any write, satisfying the fail-fast contract.
+    # 2. Decide the action from the current state (pure, no I/O).
     action = JobCancellationHelpers.decide(job.status, force)
+
+    # 2a. A queued job: cancel it only while it is STILL queued. A worker may have claimed it since
+    #     the read above; that row is then decided again as the running job it now is (cooperative
+    #     stop, or force with the rebuild guard), never cancelled on the stale queued decision.
+    if action == CancelAction.TERMINATE:
+        cancelled = await CONTEXT.database.jobs.force_terminate(
+            job_id, reason=_QUEUED_REASON, queued_only=True
+        )
+        if cancelled is not None:
+            CONTEXT.logger.info(f"Cancelled job {job_id} (terminate): {_QUEUED_REASON}")
+            return _cancelled(job_id, _QUEUED_REASON)
+        job = await _load_job(job_id)
+        action = JobCancellationHelpers.decide(job.status, force)
+        if action == CancelAction.TERMINATE:
+            raise HTTPException(
+                status_code=409, detail=f"Job {job_id} changed state meanwhile — retry the cancel."
+            )
+
+    # 2b. An already-terminal job is a 409 before any write (fail fast).
     if action == CancelAction.ALREADY_TERMINAL:
         raise HTTPException(
             status_code=409,
             detail=f"Job {job_id} is already {job.status.value} — nothing to cancel.",
         )
 
-    # 2b. A forced stop of a rebuild that is still copying would lift its ingest lock — refuse.
+    # 2c. A forced stop of a rebuild that is still copying would lift its ingest lock — refuse.
     if action == CancelAction.FORCE:
         await IndexRebuildGuards.assert_force_cancel_safe(
             CONTEXT.database, job, CONTEXT.route_settings.jobs.worker_alive_threshold_seconds
@@ -117,15 +141,23 @@ async def cancel_job(
             detail="Cooperative cancellation requested; the job stops at its next stage boundary.",
         )
 
-    # 4. Queued job, or a forced running/wedged one: terminate immediately (job + document CANCELLED)
-    #    through the SAME force-terminate path the cron reaper uses.
-    reason = (
-        "cancelled while queued (before it ran)"
-        if action == CancelAction.TERMINATE
-        else "force-terminated while running (wedged-job override)"
-    )
-    await CONTEXT.database.jobs.force_terminate(job_id, reason=reason)
-    CONTEXT.logger.info(f"Cancelled job {job_id} ({action.value}): {reason}")
+    # 4. A forced running/wedged job: terminate immediately (job + document CANCELLED) through the
+    #    SAME force-terminate path the cron reaper uses.
+    await CONTEXT.database.jobs.force_terminate(job_id, reason=_FORCED_REASON)
+    CONTEXT.logger.info(f"Cancelled job {job_id} (force): {_FORCED_REASON}")
+    return _cancelled(job_id, _FORCED_REASON)
+
+
+async def _load_job(job_id: uuid.UUID) -> Job:
+    """Read the job row, or answer 404."""
+    job = await CONTEXT.database.jobs.get(job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail=f"Job {job_id} not found.")
+    return job
+
+
+def _cancelled(job_id: uuid.UUID, reason: str) -> CancelResult:
+    """The response of a job terminated now (CANCELLED)."""
     return CancelResult(
         job_id=str(job_id),
         status="cancelled",
