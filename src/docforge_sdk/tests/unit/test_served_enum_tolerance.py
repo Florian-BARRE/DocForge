@@ -1,7 +1,8 @@
 # ====== Code Summary ======
 # The enums the API serves in documents and health responses parse every value the server sends today
 # (DocumentStatus "cancelled", ProbeStatus "blocked") and any value a newer server adds (as UNKNOWN),
-# so one row with a new status never fails a whole document page or a collection's health probe.
+# so one row with a new status never fails a whole document page or a collection's health probe. The
+# tolerance stops at responses: a request filter still refuses a status the enum does not declare.
 
 # ====== Standard Library Imports ======
 from typing import Any
@@ -10,10 +11,12 @@ from typing import Any
 import httpx
 import pytest
 import respx
+from pydantic import ValidationError
 
 # ====== Local Project Imports ======
 from docforge_sdk import AsyncClient, Client
 from docforge_sdk.models._shared import DocumentStatus
+from docforge_sdk.models.corpus import DocumentFilter
 from docforge_sdk.models.health import (
     CollectionHealthResponse,
     HealthVerdict,
@@ -119,3 +122,22 @@ def test_every_served_document_status_parses_to_its_member(value: str) -> None:
 )
 def test_every_served_probe_status_parses_to_its_member(value: str) -> None:
     assert ProviderProbeResult.model_validate(_provider(value)).status.value == value
+
+
+@pytest.mark.parametrize("value", ["canceled", "unknown", "a_future_status"])
+def test_a_request_filter_refuses_an_undeclared_status(value: str) -> None:
+    """The tolerance is for responses: a request status the enum does not declare fails here,
+    naming the field, instead of being sent to the API as "unknown"."""
+    with pytest.raises(ValidationError, match="status"):
+        DocumentFilter(status=[value])
+
+
+def test_a_request_filter_refuses_the_unknown_member_itself() -> None:
+    with pytest.raises(ValidationError):
+        DocumentFilter(status=[DocumentStatus.UNKNOWN])
+
+
+def test_a_request_filter_keeps_every_declared_status() -> None:
+    statuses = ["pending", "processing", "done", "failed", "cancelled"]
+    dumped = DocumentFilter(status=statuses).model_dump(mode="json")
+    assert dumped["status"] == statuses

@@ -1,7 +1,7 @@
 # ====== Code Summary ======
 # ToolErrorMessages renders a failed SDK call into the message the calling LLM receives. It relays
 # only what the DocForge API itself serves as a public error (the JSON `detail` of its error body),
-# bounded in size. Anything else — the HTML page of a proxy or gateway answering in the API's place, a
+# bounded in size and without a debug-mode traceback. Anything else — the HTML page of a proxy or gateway answering in the API's place, a
 # JSON body without `detail`, the text of a transport exception (empty on a timeout) — becomes a fixed
 # message, and the raw detail goes to the server log only: host names, proxy banners and TLS details
 # never reach the model, and a huge body never costs it tokens.
@@ -22,6 +22,8 @@ _MAX_INPUT_CHARS = 200
 # Upper bound of a raw body copied into the server log.
 _MAX_LOGGED_BODY_CHARS = 2000
 _TRUNCATION_MARK = "… [truncated]"
+# The key of the API's debug-mode error detail that holds the stack trace.
+_TRACEBACK_KEY = "traceback"
 
 
 class ToolErrorMessages(LoggerClass):
@@ -40,19 +42,24 @@ class ToolErrorMessages(LoggerClass):
         """
         # 1. The API's own error envelope: relay its detail (a string, a structured dict or the
         #    422 per-field list), bounded.
+        #    A debug-mode detail carries a traceback (file paths): it stays out of the message.
         body = exc.body
         if isinstance(body, dict) and "detail" in body:
-            return self._bounded(f"DocForge API error {exc.status_code}: {body['detail']}")
+            detail = body["detail"]
+            if isinstance(detail, dict) and _TRACEBACK_KEY in detail:
+                self.logger.warning(f"DocForge API error {exc.status_code} with a traceback detail")
+                detail = {key: value for key, value in detail.items() if key != _TRACEBACK_KEY}
+            return self._bounded(f"DocForge API error {exc.status_code}: {detail}")
 
-        # 2. Anything else did not come from the API's error handlers (a proxy, an ingress, a
-        #    gateway answering in its place): log it, serve a fixed message.
+        # 2. Anything else carries no DocForge error detail (an unexpected server error, or a
+        #    proxy / gateway answering in the API's place): log it, serve a fixed message.
         self.logger.warning(
             f"DocForge API error {exc.status_code} with a non-DocForge body: "
             f"{self._truncated(repr(body), _MAX_LOGGED_BODY_CHARS)}"
         )
         return (
-            f"DocForge API error {exc.status_code}: the response did not come from the DocForge "
-            "API (a proxy or gateway in front of it answered); retry later."
+            f"DocForge API error {exc.status_code}: the response carried no DocForge error detail "
+            "(an unexpected server error, or a proxy in front of the API); retry later."
         )
 
     def connection_error(self, exc: APIConnectionError) -> str:

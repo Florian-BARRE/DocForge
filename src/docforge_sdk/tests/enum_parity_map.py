@@ -4,7 +4,8 @@
 # (parity_map.py) only compares property names and required sets, so a value the server adds to an
 # enum it serves (DocumentStatus "cancelled", ProbeStatus "blocked") slipped through and broke every
 # SDK parsing it. Imported by the offline pytest guard (against the committed snapshot) and by
-# check_schema_drift.py (against the freshly-dumped API, the `sdk-parity` CI job). A helper module,
+# check_schema_drift.py (against the freshly-dumped API, the `sdk-parity` CI job); the inline property
+# enums are checked through tests/inline_enum_parity.py. A helper module,
 # not a test module — pytest does not collect it.
 
 # ====== Standard Library Imports ======
@@ -29,6 +30,7 @@ from docforge_sdk.models.health import (
     ProbeOutcome,
     ProbeStatus,
 )
+from tests.inline_enum_parity import InlineEnumParityChecker
 from tests.parity_pipeline_blobs import PIPELINE_BLOB_SCHEMAS
 
 # The SDK-only member a tolerant enum parses unknown values into; the server never sends it.
@@ -91,6 +93,9 @@ class EnumParityChecker:
             f"{name}: missing from the API's enum schemas (renamed or removed?)"
             for name in sorted(set(ENUMS) - set(schemas))
         )
+
+        # 4. The enums declared inline in a mirrored schema's properties (tests/inline_enum_parity.py).
+        problems.extend(InlineEnumParityChecker().problems(schemas))
         return problems
 
 

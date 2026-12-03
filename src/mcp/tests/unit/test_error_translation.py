@@ -192,3 +192,58 @@ async def test_a_huge_validation_input_is_bounded() -> None:
     message = str(excinfo.value)
     assert "field_type" in message
     assert len(message) <= MAX_MESSAGE_CHARS + 100
+
+
+@pytest.mark.parametrize("status", ["canceled", "unknown"])
+async def test_an_undeclared_filter_status_is_refused_before_the_sdk_call(status: str) -> None:
+    """A wrong status in query_documents' filter is an invalid argument, never sent as "unknown"."""
+    sdk = AsyncClient("http://localhost:8000")
+    query_mock = AsyncMock()
+    sdk.corpus.query = query_mock  # type: ignore[method-assign]
+    mcp = build_mcp(sdk)
+
+    with pytest.raises(ToolError) as excinfo:
+        await mcp.call_tool(
+            "query_documents", {"collection_id": CID, "filter": {"status": [status]}}
+        )
+
+    message = str(excinfo.value)
+    assert "Invalid argument or response field(s)" in message
+    assert "status" in message
+    query_mock.assert_not_awaited()
+
+
+async def test_a_traceback_in_a_dict_detail_is_not_relayed() -> None:
+    """The API's debug-mode 500 detail carries a traceback: its error is relayed, not the trace."""
+    sdk = _build_with_failing_get_collection(
+        APIStatusError(
+            "API request failed with status 500",
+            status_code=500,
+            body={"detail": {"error": "boom", "traceback": "File /app/x.py", "function": "f"}},
+        )
+    )
+    mcp = build_mcp(sdk)
+
+    with pytest.raises(ToolError) as excinfo:
+        await mcp.call_tool("get_collection", {"collection_id": CID})
+
+    message = str(excinfo.value)
+    assert "boom" in message
+    assert "traceback" not in message and "/app/x.py" not in message
+
+
+async def test_a_plain_text_500_is_not_blamed_on_a_proxy() -> None:
+    """The API's own unhandled 500 (plain text) gets a neutral message, not "a proxy answered"."""
+    sdk = _build_with_failing_get_collection(
+        APIStatusError(
+            "API request failed with status 500", status_code=500, body="Internal Server Error"
+        )
+    )
+    mcp = build_mcp(sdk)
+
+    with pytest.raises(ToolError) as excinfo:
+        await mcp.call_tool("get_collection", {"collection_id": CID})
+
+    message = str(excinfo.value)
+    assert "no DocForge error detail" in message
+    assert "did not come from" not in message
