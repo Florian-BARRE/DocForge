@@ -4,8 +4,10 @@ from .keys import AuthKeys
 # ---------------------- Authenticated identity ---------------------- #
 from .principal import AuthPrincipal
 
-# ---------------------- AuthN dependency (the gate) ---------------------- #
-from .dependency import authenticate, evict_cached_key
+# ---------------------- AuthN settings + key cache + gate ---------------------- #
+from .settings import AuthSettings
+from .key_cache import AuthKeyCache
+from .dependency import Authenticator
 
 # ---------------------- AuthN ASGI middleware (pre-body gate) ---------------------- #
 from .middleware import AuthMiddleware
@@ -25,8 +27,9 @@ from .bootstrap import AuthBootstrap
 __all__ = [
     "AuthKeys",
     "AuthPrincipal",
-    "authenticate",
-    "evict_cached_key",
+    "AuthSettings",
+    "AuthKeyCache",
+    "Authenticator",
     "AuthMiddleware",
     "Capability",
     "CANONICAL_CAPABILITIES",

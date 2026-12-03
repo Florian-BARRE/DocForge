@@ -2,9 +2,8 @@
 # RateLimitEngine — the reusable moving-window request limiter shared by the API gates. It owns one
 # in-process window store and exposes the two operations a caller needs: consume one hit for a bucket
 # key (fail-open on a storage error), and emit the 429 + Retry-After response for an over-budget key.
-# The per-minute budget is read from RUNTIME_CONFIG on every call, so a runbook toggle needs no code
-# change. Two callers use it: RateLimitMiddleware (the post-auth per-key / per-IP budget) and the
-# AuthMiddleware failure path (the pre-route per-IP budget that throttles credential-flood 401s).
+# The per-minute budget comes from the injected RateLimitSettings, read on every call. Two callers use
+# it: RateLimitMiddleware (the post-auth per-key / per-IP budget) and the AuthMiddleware failure path (the pre-route per-IP budget that throttles credential-flood 401s).
 
 # ====== Standard Library Imports ======
 import math
@@ -18,22 +17,26 @@ from limits.aio.strategies import MovingWindowRateLimiter
 from loggerplusplus import LoggerClass
 from starlette.types import Receive, Scope, Send
 
-# ====== Internal Project Imports ======
-from config import RUNTIME_CONFIG
-
 # ====== Local Project Imports ======
 from ..logsafe import LogSafeHelpers
+from .settings import RateLimitSettings
 
 
 class RateLimitEngine(LoggerClass):
     """Reusable per-caller moving-window limiter: consume a hit, or emit the 429 for an over-budget key."""
 
-    def __init__(self) -> None:
-        """Build the limiter over an in-process moving-window store (one window state per instance)."""
-        # 1. Init the logger, then hold the moving-window limiter over an in-process store. The store
-        #    is per-instance — the two API gates keep independent windows (their key namespaces never
-        #    overlap), so nothing needs to be shared between them.
+    def __init__(self, settings: RateLimitSettings) -> None:
+        """
+        Build the limiter over an in-process moving-window store (one window state per instance).
+
+        Args:
+            settings (RateLimitSettings): The shared request-budget settings (the per-minute budget).
+        """
+        # 1. Init the logger, then hold the settings and the moving-window limiter over an in-process
+        #    store. The store is per-instance — the two API gates keep independent windows (their key
+        #    namespaces never overlap), so nothing needs to be shared between them.
         LoggerClass.__init__(self)
+        self._settings = settings
         self._limiter = MovingWindowRateLimiter(MemoryStorage())
 
     def __item(self) -> RateLimitItemPerMinute:
@@ -41,10 +44,10 @@ class RateLimitEngine(LoggerClass):
         Build the per-minute limit item from the current runtime budget.
 
         Returns:
-            RateLimitItemPerMinute: The rolling per-minute budget read from RUNTIME_CONFIG.
+            RateLimitItemPerMinute: The rolling per-minute budget of the injected settings.
         """
-        # 1. Read the budget per call so a runbook change to RATE_LIMIT_PER_MINUTE applies live.
-        return RateLimitItemPerMinute(RUNTIME_CONFIG.RATE_LIMIT_PER_MINUTE)
+        # 1. Read the budget per call, so the shared settings instance stays the one source.
+        return RateLimitItemPerMinute(self._settings.per_minute)
 
     async def allow(self, key: str) -> bool:
         """

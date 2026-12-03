@@ -22,7 +22,6 @@ from fastapi.routing import APIRoute
 from pydantic import ValidationError
 
 from backend.context import CONTEXT
-from backend.libs.auth.dependency import _KEY_CACHE
 from backend.libs.auth.principal import AuthPrincipal
 from backend.libs.error_redaction import JobErrorRedactor
 from backend.libs.search import BrowsePage, FilterResolution, SearchFilterResolver
@@ -30,7 +29,6 @@ from backend.routers.auth.models import CreateKeyRequest, RotateKeyRequest
 from backend.routers.collections.models import CollectionModel, UpdateCollectionResponse
 from backend.routers.collections.technical_view import CollectionTechnicalView
 from backend.routers.jobs.router import get_job, list_jobs
-from config import RUNTIME_CONFIG
 from shared_libs.public_models import FieldType
 from shared_libs.public_models.search import Hit, SearchResult
 from shared_libs.services.db.postgresql.tables import DocumentStatus, JobKind, JobStatus
@@ -50,7 +48,7 @@ _PROVIDER_ERROR = (
 def _key_resolves(monkeypatch, capabilities: list[str]) -> None:
     """Turn auth ON and make every bearer resolve to a wildcard key holding ``capabilities``."""
 
-    monkeypatch.setattr(RUNTIME_CONFIG, "AUTH_ENABLED", True)
+    monkeypatch.setattr(CONTEXT.auth_settings, "enabled", True)
     key = SimpleNamespace(
         id=uuid.uuid4(),
         name="k",
@@ -66,7 +64,7 @@ def _key_resolves(monkeypatch, capabilities: list[str]) -> None:
         auth, "get_key_with_user", AsyncMock(return_value=(key, SimpleNamespace(is_active=True)))
     )
     monkeypatch.setattr(auth, "touch_key_last_used", AsyncMock())
-    monkeypatch.setattr(_KEY_CACHE, "get", lambda _hash: (False, None))
+    monkeypatch.setattr(CONTEXT.authenticator.key_cache, "get", lambda _hash: (False, None))
 
 
 def _principal(capabilities: list[str] | None):

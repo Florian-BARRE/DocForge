@@ -10,7 +10,6 @@
 from loggerplusplus import LoggerClass
 
 # ====== Internal Project Imports ======
-from config import RUNTIME_CONFIG
 from shared_libs.pipelines.build.validation_message import ValidationMessage
 from shared_libs.pipelines.nodes.embed.blob import EmbedBlobResolver
 from shared_libs.pipelines.reachability import (
@@ -27,19 +26,22 @@ class QueryEmbedderProbe(LoggerClass):
     """
     Probes a collection's query embedder to classify a failed search encode as permanent vs transient.
 
-    Stateless across calls — safe to construct per request. It rebuilds a THROWAWAY embedder from the
-    stored blob (never wired into a graph) and delegates the actual probe to a shared ReachabilitySweep.
+    Stateless across calls — one instance, built by the composition root, serves every request. It
+    rebuilds a THROWAWAY embedder from the stored blob (never wired into a graph) and delegates the
+    actual probe to a shared ReachabilitySweep.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, egress_policy: ProviderEgressPolicy) -> None:
+        """
+        Args:
+            egress_policy (ProviderEgressPolicy): The SAME egress allowlist the collection-health
+                sweep enforces. This READ-scoped classifier rebuilds an embedder from a
+                caller-influenced ``base_url`` and probes it, so without the gate it is a parallel SSRF
+                scanner of the internal network (empty allowlist = allow-all, OFF).
+        """
         LoggerClass.__init__(self)
         self._sweep = ReachabilitySweep()
-        # The SAME egress allowlist the collection-health sweep enforces. This READ-scoped classifier
-        # rebuilds an embedder from a caller-influenced ``base_url`` and probes it, so without the gate
-        # it is a parallel SSRF scanner of the internal network (empty allowlist = allow-all, OFF).
-        self._egress_policy = ProviderEgressPolicy.from_spec(
-            RUNTIME_CONFIG.PROVIDER_EGRESS_ALLOWLIST
-        )
+        self._egress_policy = egress_policy
 
     async def classify(self, pipeline_blob: dict) -> ProbeStatus:
         """

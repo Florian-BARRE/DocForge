@@ -1,5 +1,5 @@
 # ====== Code Summary ======
-# Audit-trail coverage: the pure target parser + applicability/actor helpers, the AuditMiddleware
+# Audit-trail coverage: the pure applicability/actor helpers, the AuditMiddleware
 # (records a mutation with the right actor/target/status/correlation, skips reads, is FAIL-SAFE — a
 # façade error never 500s the request — and honours AUDIT_ENABLED=false), and the root-only GET /audit
 # handler (403 for a scoped key, keyset pagination + filter passthrough for a full-access key) plus its
@@ -18,7 +18,7 @@ import pytest
 from fastapi import HTTPException
 
 from backend.context import CONTEXT
-from backend.libs.audit import AuditHelpers, AuditMiddleware, AuditReadExclusion, AuditTargetParser
+from backend.libs.audit import AuditHelpers, AuditMiddleware, AuditReadExclusion
 from backend.libs.auth.principal import AuthPrincipal
 from backend.routers.audit.helpers import AuditReadHelpers
 from backend.routers.audit.router import list_audit
@@ -40,7 +40,12 @@ def _audit_on_for_this_module(fastapi_app, monkeypatch):
     ``AUDIT_ENABLED=false`` passthrough test flips it back off in its own body.
     """
 
-    monkeypatch.setattr(RUNTIME_CONFIG, "AUDIT_ENABLED", True)
+    monkeypatch.setattr(CONTEXT.audit_settings, "enabled", True)
+
+
+def _gate(downstream) -> AuditMiddleware:
+    """The audit middleware over the app's shared settings (wired at boot), wrapping ``downstream``."""
+    return AuditMiddleware(downstream, CONTEXT.audit_settings, CONTEXT.rate_limit_settings)
 
 
 # ── shared fakes ────────────────────────────────────────────────────────────────────────────────
@@ -93,51 +98,8 @@ async def _drive_middleware(scope_overrides: dict, downstream_status: int = 200)
     async def _receive() -> dict:
         return {"type": "http.request", "body": b"", "more_body": False}
 
-    await AuditMiddleware(_downstream)(scope, _receive, _send)
+    await _gate(_downstream)(scope, _receive, _send)
     return sent
-
-
-# ── target parser (pure) ──────────────────────────────────────────────────────────────────────
-
-
-def test_target_parse_collection_with_uuid(fastapi_app) -> None:
-    assert AuditTargetParser.parse(f"/api/v1/collections/{COLL}/export") == ("collection", COLL)
-
-
-def test_target_parse_collection_create_has_no_id(fastapi_app) -> None:
-    assert AuditTargetParser.parse("/api/v1/collections") == ("collection", None)
-
-
-def test_target_parse_import_subaction_is_not_an_id(fastapi_app) -> None:
-    """A sub-action word ('import') is NOT a UUID → id stays None, type still recognised."""
-
-    assert AuditTargetParser.parse("/api/v1/collections/import") == ("collection", None)
-
-
-def test_target_parse_document_reingest(fastapi_app) -> None:
-    doc = "99999999-9999-9999-9999-999999999999"
-    assert AuditTargetParser.parse(f"/api/v1/documents/{doc}/reingest") == ("document", doc)
-
-
-def test_target_parse_chunk_bulk_enabled_has_no_id(fastapi_app) -> None:
-    assert AuditTargetParser.parse("/api/v1/chunks/enabled") == ("chunk", None)
-
-
-def test_target_parse_job_cancel(fastapi_app) -> None:
-    job = "77777777-7777-7777-7777-777777777777"
-    assert AuditTargetParser.parse(f"/api/v1/jobs/{job}/cancel") == ("job", job)
-
-
-def test_target_parse_api_key_rotate(fastapi_app) -> None:
-    assert AuditTargetParser.parse(f"/api/v1/auth/keys/{KEY_ID}/rotate") == ("key", KEY_ID)
-
-
-def test_target_parse_api_key_create_has_no_id(fastapi_app) -> None:
-    assert AuditTargetParser.parse("/api/v1/auth/keys") == ("key", None)
-
-
-def test_target_parse_unrecognised_is_none(fastapi_app) -> None:
-    assert AuditTargetParser.parse("/api/v1/pipelines/x/edit") == (None, None)
 
 
 # ── applicability + actor helpers (pure) ────────────────────────────────────────────────────────
@@ -296,7 +258,7 @@ async def test_middleware_records_on_unhandled_exception(fastapi_app, monkeypatc
         return {"type": "http.request", "body": b"", "more_body": False}
 
     with pytest.raises(RuntimeError):
-        await AuditMiddleware(_boom)(scope, _receive, _send)
+        await _gate(_boom)(scope, _receive, _send)
 
     # The exception propagated, AND a row was still recorded with the default 500 status.
     record.assert_awaited_once()
@@ -346,7 +308,7 @@ async def test_middleware_is_fail_safe(fastapi_app, monkeypatch) -> None:
 async def test_middleware_respects_disabled_flag(fastapi_app, monkeypatch) -> None:
     """With AUDIT_ENABLED=false the middleware is a transparent passthrough (no record)."""
 
-    monkeypatch.setattr(RUNTIME_CONFIG, "AUDIT_ENABLED", False)
+    monkeypatch.setattr(CONTEXT.audit_settings, "enabled", False)
     record = AsyncMock()
     monkeypatch.setattr(CONTEXT, "database", SimpleNamespace(audit=SimpleNamespace(record=record)))
 

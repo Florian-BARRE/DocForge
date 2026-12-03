@@ -75,7 +75,7 @@ def _both_axes_query() -> tuple[EncodedQuery, list[SearchTarget]]:
 def test_flag_off_issues_exactly_one_query() -> None:
     """The headline guard: with the knob OFF, retrieval issues EXACTLY one Qdrant query."""
     spy = _SpySearchFacade()
-    port = CollectionReadPortImpl(_FakeDatabase(spy), uuid.uuid4())
+    port = CollectionReadPortImpl(_FakeDatabase(spy), uuid.uuid4(), max_disabled_exclusions=2000)
     encoded, targets = _both_axes_query()
 
     candidates = asyncio.run(port.hybrid_search(encoded, filters={}, limit=10, targets=targets))
@@ -87,7 +87,7 @@ def test_flag_off_issues_exactly_one_query() -> None:
 def test_flag_on_fires_two_branch_probes_with_matching_scope() -> None:
     """ON ⇒ 3 calls: the fused call + a dense-only (sparse=None) + a sparse-only (dense=None)."""
     spy = _SpySearchFacade()
-    port = CollectionReadPortImpl(_FakeDatabase(spy), uuid.uuid4())
+    port = CollectionReadPortImpl(_FakeDatabase(spy), uuid.uuid4(), max_disabled_exclusions=2000)
     encoded, targets = _both_axes_query()
 
     asyncio.run(
@@ -116,7 +116,7 @@ def test_flag_on_fires_two_branch_probes_with_matching_scope() -> None:
 def test_single_axis_query_never_probes_even_when_enabled() -> None:
     """A dense-only encoded query has a trivial breakdown → no probe fires even with the knob ON."""
     spy = _SpySearchFacade()
-    port = CollectionReadPortImpl(_FakeDatabase(spy), uuid.uuid4())
+    port = CollectionReadPortImpl(_FakeDatabase(spy), uuid.uuid4(), max_disabled_exclusions=2000)
     encoded = EncodedQuery(dense=[0.1, 0.2], sparse=None, model="fake")
     targets = [SearchTarget(field="content", semantic=True, lexical=True)]
 
@@ -132,7 +132,7 @@ def test_single_axis_query_never_probes_even_when_enabled() -> None:
 def test_probe_failure_never_fails_the_search() -> None:
     """A raising probe leaves the authoritative hits intact + records the probe error, no breakdown."""
     spy = _SpySearchFacade(fail_probes=True)
-    port = CollectionReadPortImpl(_FakeDatabase(spy), uuid.uuid4())
+    port = CollectionReadPortImpl(_FakeDatabase(spy), uuid.uuid4(), max_disabled_exclusions=2000)
     encoded, targets = _both_axes_query()
 
     candidates = asyncio.run(

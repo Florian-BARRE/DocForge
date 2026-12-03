@@ -24,13 +24,17 @@ from shared_libs.services.db import Database
 
 # ====== Local Project Imports ======
 if TYPE_CHECKING:
+    from .libs.audit import AuditSettings
+    from .libs.auth import Authenticator, AuthSettings
     from .libs.capabilities import CapabilitiesService
+    from .libs.describe import DescribeCache
     from .libs.estimate import CostEstimateService
     from .libs.health import CollectionHealthService
     from .libs.metrics import MetricsService
     from .libs.preview import PreviewService
+    from .libs.ratelimit import RateLimitSettings
     from .libs.reading import DocumentReader
-    from .libs.search import ChunkBrowser, SearchService
+    from .libs.search import ChunkBrowser, QueryEmbedderProbe, SearchService
     from .utils.queue import QueueClient
 
 
@@ -46,6 +50,14 @@ class CONTEXT:
     # ── Core infrastructure ──────────────────────────────────────────────────
     logger: LoggerPlusPlus
     RUNTIME_CONFIG: type[RUNTIME_CONFIG]
+
+    # ── API gates (built once from the runtime configuration, shared by the middlewares) ──
+    # The settings are the live instances the gates read per request; the authenticator (and its
+    # process-level key cache) is shared by the auth middleware and the keys/whoami routes.
+    auth_settings: AuthSettings
+    rate_limit_settings: RateLimitSettings
+    audit_settings: AuditSettings
+    authenticator: Authenticator
 
     # ── Pipeline design surface ──────────────────────────────────────────────
     pipeline_builder: PipelineBuilder
@@ -63,12 +75,17 @@ class CONTEXT:
     search_service: SearchService
     # Backs POST /collections/{id}/chunks/browse — the query-less, filter-only ordered chunk listing.
     chunk_browser: ChunkBrowser
+    # Classifies a failed search encode (permanent vs transient) under the provider egress allowlist.
+    query_embedder_probe: QueryEmbedderProbe
     # Backs GET /documents/{id}/outline + GET /chunks/{id}/context — reading a document piecemeal.
     document_reader: DocumentReader
 
     # ── Collection health (on-demand, zero-spend reachability + build probe) ──
     # Backs GET /collections/{id}/health — builds both graphs, sweeps their providers, rolls up.
     health_service: CollectionHealthService
+
+    # ── Collection describe (the bounded, stamp-validated cache of composed agent guides) ──
+    describe_cache: DescribeCache
 
     # ── Cost estimate (on-demand, zero-spend pre-hoc token/$/volume preview of an ingestion) ──
     # Backs POST /collections/{id}/estimate — reads config + cheap doc stats, runs the pure estimator.

@@ -29,7 +29,6 @@ from ...libs.search import (
     DefaultTargetCorrection,
     HitProjection,
     MinScoreHint,
-    QueryEmbedderProbe,
     ScoreKindClassifier,
     SearchCollectionSpecs,
     SearchRetrievalProbe,
@@ -226,7 +225,7 @@ async def search_collection(
     except SearchUnavailableError as exc:
         # The encode failed — probe the query embedder to classify permanent vs transient (bounded
         # by the sweep's own ~5s per-probe cap; it spends no real call, only preflight()).
-        status = await QueryEmbedderProbe().classify(collection.pipeline)
+        status = await CONTEXT.query_embedder_probe.classify(collection.pipeline)
         raise EncodeFailureMapper.encode_failure_http(status, str(exc))
     except SearchRunError as exc:
         raise HTTPException(

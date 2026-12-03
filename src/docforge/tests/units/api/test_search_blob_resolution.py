@@ -24,7 +24,7 @@ from shared_libs.pipelines.validation import GraphValidator
 def _service(fastapi_app):
     """A SearchService with a dummy database — resolution never touches it."""
 
-    return SearchService(database=SimpleNamespace())
+    return SearchService(database=SimpleNamespace(), max_disabled_exclusions=2000)
 
 
 def test_empty_search_resolves_to_stock_default(fastapi_app) -> None:
@@ -114,5 +114,7 @@ def test_default_run_timeout_is_thirty_seconds(fastapi_app) -> None:
 def test_configured_run_timeout_is_stored_and_used(fastapi_app) -> None:
     """A configured timeout (SEARCH_RUN_TIMEOUT_SECONDS at boot) is stored and drives the run cap."""
 
-    service = SearchService(database=SimpleNamespace(), timeout_seconds=120.0)
+    service = SearchService(
+        database=SimpleNamespace(), max_disabled_exclusions=2000, timeout_seconds=120.0
+    )
     assert service._timeout_seconds == 120.0

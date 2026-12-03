@@ -33,10 +33,10 @@ def app_modules():
 @pytest.fixture
 def harness(app_modules, monkeypatch) -> DocForgeClient:
     """A DocForgeClient over the real app, auth off whatever the ambient .env says."""
-    from config import RUNTIME_CONFIG  # noqa: PLC0415 — app/ is on sys.path by now
+    from backend.context import CONTEXT  # noqa: PLC0415 — app/ is on sys.path by now
 
-    monkeypatch.setattr(RUNTIME_CONFIG, "AUTH_ENABLED", False)
-    monkeypatch.setattr(RUNTIME_CONFIG, "AUDIT_ENABLED", False)
+    monkeypatch.setattr(CONTEXT.auth_settings, "enabled", False)
+    monkeypatch.setattr(CONTEXT.audit_settings, "enabled", False)
     app, _ = app_modules
     return DocForgeClient("", "", http=TestClient(app, base_url="http://testserver/api/v1"))
 

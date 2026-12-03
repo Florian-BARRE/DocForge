@@ -11,11 +11,11 @@ from fastapi import FastAPI
 from config import RUNTIME_CONFIG  # path registration + the composition root's config source
 
 # ====== Local Project Imports ======
-from .libs.audit import AuditMiddleware
-from .libs.auth import AuthMiddleware
+from .libs.audit import AuditMiddleware, AuditSettings
+from .libs.auth import Authenticator, AuthMiddleware
 from .libs.idempotency import IdempotencyMiddleware, IdempotencySettings
 from .libs.metrics import HttpMetricsMiddleware
-from .libs.ratelimit import RateLimitMiddleware
+from .libs.ratelimit import RateLimitMiddleware, RateLimitSettings
 from .libs.requestid import RequestIdMiddleware
 from .lifespan import lifespan
 from .routers import (
@@ -47,8 +47,31 @@ from .utils.validation_errors import ValidationErrorHandler
 
 
 def create_app(
-    app_name: str, debug: bool, version: str = "0.1.0", description: str = ""
+    app_name: str,
+    debug: bool,
+    *,
+    authenticator: Authenticator,
+    rate_limit_settings: RateLimitSettings,
+    audit_settings: AuditSettings,
+    version: str = "0.1.0",
+    description: str = "",
 ) -> FastAPI:
+    """
+    Assemble the FastAPI application: its middleware gates and every router.
+
+    Args:
+        app_name (str): The application title.
+        debug (bool): FastAPI's debug mode.
+        authenticator (Authenticator): The shared authN gate (the auth middleware resolves through it).
+        rate_limit_settings (RateLimitSettings): The shared request-budget settings (limiter, failed-
+            auth throttle, audit client ip).
+        audit_settings (AuditSettings): The audit-trail settings.
+        version (str): The API version advertised in the OpenAPI schema.
+        description (str): The API description advertised in the OpenAPI schema.
+
+    Returns:
+        FastAPI: The assembled application.
+    """
     app = FastAPI(
         title=app_name,
         version=version,
@@ -74,7 +97,7 @@ def create_app(
     #    (default true) toggles it; off → transparent passthrough. Being INNER to Idempotency, an
     #    idempotent REPLAY (which short-circuits above Audit) is NOT re-audited: the operation was
     #    already audited on its one real execution, so the trail carries no duplicate replay rows.
-    app.add_middleware(AuditMiddleware)
+    app.add_middleware(AuditMiddleware, settings=audit_settings, rate_limit=rate_limit_settings)
 
     # 2. Idempotency (added → inner of RateLimit, OUTER of Audit). On an eligible mutating request that
     #    carries an `Idempotency-Key`, it dedups by (actor, route, key): first request runs once + the
@@ -98,7 +121,7 @@ def create_app(
     #    → transparent. Only /api/v1/* (minus the job-poll/SSE subtree) is limited. Being inner of Auth,
     #    it never sees a request that FAILED auth (a 401 short-circuits above it); that credential-flood
     #    path is throttled instead by the Auth gate itself, keyed by client IP (see step 4).
-    app.add_middleware(RateLimitMiddleware)
+    app.add_middleware(RateLimitMiddleware, settings=rate_limit_settings)
 
     # 4. The global authN gate — a PURE ASGI middleware that runs BEFORE FastAPI parses the request
     #    body, so a missing/revoked bearer yields 401 (never a 422-before-401 on a malformed body). It
@@ -108,7 +131,7 @@ def create_app(
     #    It ALSO throttles failed-auth traffic by client IP (when the limiter is enabled): the inner
     #    RateLimitMiddleware can't see a 401 that short-circuits here, so keying by IP on this path is
     #    what closes the auth-bruteforce / 401-DoS bypass.
-    app.add_middleware(AuthMiddleware)
+    app.add_middleware(AuthMiddleware, authenticator=authenticator, rate_limit=rate_limit_settings)
 
     # 5. Correlation id (added here → OUTER to Auth + RateLimit, INNER to HttpMetrics). It must be
     #    outside both gates so their short-circuit 401/429 responses are emitted INSIDE the correlation

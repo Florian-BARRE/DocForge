@@ -18,11 +18,9 @@ from starlette.requests import Request
 
 from backend.context import CONTEXT
 from backend.libs.auth import AuthzGuard, Capability
-from backend.libs.auth.dependency import _KEY_CACHE
 from backend.libs.auth.principal import AuthPrincipal
 from backend.routers.collections.models import CollectionModel
 from backend.routers.explorer.router import get_document_chunks
-from config import RUNTIME_CONFIG
 
 COLL = "11111111-1111-1111-1111-111111111111"
 _G3_PENDING = "/config-versions"
@@ -179,7 +177,7 @@ def test_text_route_admits_read_text_and_legacy_read(fastapi_app, route) -> None
 
 
 def _agent_reader_resolves(monkeypatch) -> None:
-    monkeypatch.setattr(RUNTIME_CONFIG, "AUTH_ENABLED", True)
+    monkeypatch.setattr(CONTEXT.auth_settings, "enabled", True)
     key = SimpleNamespace(
         id=uuid.uuid4(),
         permissions={"capabilities": ["read_text", "search"], "collections": ["*"]},
@@ -194,7 +192,7 @@ def _agent_reader_resolves(monkeypatch) -> None:
     )
     monkeypatch.setattr(auth, "touch_key_last_used", AsyncMock())
 
-    monkeypatch.setattr(_KEY_CACHE, "get", lambda _hash: (False, None))
+    monkeypatch.setattr(CONTEXT.authenticator.key_cache, "get", lambda _hash: (False, None))
 
 
 def test_agent_reader_gets_403_on_provenance_and_passes_authz_on_markdown(

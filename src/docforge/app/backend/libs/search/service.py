@@ -80,16 +80,22 @@ class SearchService(LoggerClass):
     """Coordinates a graph-based search run against a stored collection — the invocation seam."""
 
     def __init__(
-        self, database: Database, timeout_seconds: float = _DEFAULT_RUN_TIMEOUT_SECONDS
+        self,
+        database: Database,
+        max_disabled_exclusions: int,
+        timeout_seconds: float = _DEFAULT_RUN_TIMEOUT_SECONDS,
     ) -> None:
         """
         Args:
             database (Database): The shared data facade (collections + the read port's facades).
+            max_disabled_exclusions (int): The disabled-document exclusion bound handed to every
+                per-request read port (SEARCH_MAX_DISABLED_DOC_EXCLUSIONS).
             timeout_seconds (float): Wall-clock cap for one inline search run (guards a stuck/cold
                 provider). Deployments pass SEARCH_RUN_TIMEOUT_SECONDS; defaults to 30 s.
         """
         LoggerClass.__init__(self)
         self._database = database
+        self._max_disabled_exclusions = max_disabled_exclusions
         self._runner = SearchRunner()
         self._timeout_seconds = timeout_seconds
 
@@ -216,6 +222,7 @@ class SearchService(LoggerClass):
         read_port = CollectionReadPortImpl(
             self._database,
             collection_id,
+            max_disabled_exclusions=self._max_disabled_exclusions,
             text_fields=text_fields,
             title_field=title_field,
             projection=projection,
