@@ -1,7 +1,7 @@
 # ====== Code Summary ======
 # CollectionStageApplier — the orchestration behind POST /collections/{id}/pipeline/stages/apply. It
 # reads the collection's STORED pipeline (healed to the current engine), compiles one stage action on
-# it, resolves secrets exactly like a PATCH (restore_blob_secrets: masked / omitted = keep the same
+# it, resolves secrets exactly like a PATCH (BlobSecrets.restore: masked / omitted = keep the same
 # provider's key), validates the result and — only when it is valid AND changed — persists it through
 # the SAME canonicalize + config-version write a pipeline PATCH / snippet import uses. The returned
 # stage view is built from the redacted blob, so no secret ever leaves the server. The read-modify-write
@@ -17,10 +17,10 @@ from loggerplusplus import loggerplusplus
 from pydantic import ValidationError
 
 # ====== Internal Project Imports ======
-from shared_libs.pipelines.blob_secrets import redact_blob_secrets, restore_blob_secrets
 from shared_libs.pipelines.build import BuildError, GroupNodeBlob, ValidationMessage
 from shared_libs.pipelines.ingest import BlobNormalizationError, BlobNormalizer
 from shared_libs.pipelines.ingest.stages import StageAction, StageViewer, StateReader
+from shared_libs.pipelines.secrets import BlobSecrets
 from shared_libs.pipelines.validation import ValidationIssue
 from shared_libs.services.db.facades import ConfigAuthor, ConfigVersionConflictError
 from shared_libs.services.db.postgresql.tables import Collection
@@ -69,7 +69,7 @@ class CollectionStageApplier:
     @staticmethod
     def __redacted_stages(blob: dict) -> list:
         """The stage view of a blob with every provider secret masked."""
-        public = GroupNodeBlob.model_validate(redact_blob_secrets(blob))
+        public = GroupNodeBlob.model_validate(BlobSecrets.redact(blob))
         return StageViewer.catalog(StateReader.read(public)).stages
 
     @staticmethod
@@ -93,7 +93,7 @@ class CollectionStageApplier:
         )
 
         # 2. Resolve secrets like a PATCH: masked / omitted = keep the same provider's stored key.
-        candidate = restore_blob_secrets(compiled.model_dump(mode="json"), base) or {}
+        candidate = BlobSecrets.restore(compiled.model_dump(mode="json"), base) or {}
         issues, build_error = cls.__verdict(candidate)
         response = CollectionStageApplyResponse(
             collection_id=str(collection.id),

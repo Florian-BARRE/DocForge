@@ -1,7 +1,7 @@
 # ====== Code Summary ======
 # SecretReentryRequired — the refusal raised by the secret write path (BlobSecrets.restore) when a write
 # would carry a stored or inherited provider secret onto another endpoint. A ValueError so every write
-# route maps it to a 422. Public import path: ``shared_libs.pipelines.blob_secrets``.
+# route maps it to a 422. Public import path: ``shared_libs.pipelines.secrets``.
 
 
 class SecretReentryRequired(ValueError):

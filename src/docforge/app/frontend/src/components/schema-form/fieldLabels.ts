@@ -110,7 +110,7 @@ export function humanizeFieldUnit(name: string): string | undefined {
 //
 // Exact leaf names only (matched on the whole field name, or after a trailing `_` — e.g. a future
 // `basic_auth_password`) — mirrors the backend's own `SECRET_FIELDS` frozenset
-// (`shared/libs/pipelines/blob_secrets.py`), the ONE definition of "what counts as a secret" across
+// (`shared/libs/pipelines/secret_identity.py`), the ONE definition of "what counts as a secret" across
 // every node config (also used server-side to mask outbound blobs / restore on PATCH / redact export
 // bundles). No schema flag exposes this over the wire today, so this is a deliberate frontend mirror
 // — keep it in lockstep with `SECRET_FIELDS` if that ever changes. A prior *substring* regex

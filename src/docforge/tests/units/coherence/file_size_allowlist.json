@@ -22,7 +22,7 @@
     "src/docforge/tests/units/nodes/test_chunk_stage.py": 1480,
     "src/docforge/tests/units/nodes/test_embed_stage.py": 820,
     "src/docforge/tests/units/nodes/test_enrich_stage.py": 412,
-    "src/docforge/tests/units/nodes/test_parser_pp_structure.py": 460,
+    "src/docforge/tests/units/nodes/test_parser_pp_structure.py": 458,
     "src/docforge/tests/units/search/test_rerank_cross_encoder.py": 452,
     "src/docforge/tests/units/search/test_search_pipeline.py": 654,
     "src/docforge/tests/units/transfer/test_import.py": 625,

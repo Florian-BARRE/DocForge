@@ -8,10 +8,10 @@
 # ====== Internal Project Imports ======
 from shared_libs.pipelines.base import NodeUsage
 from shared_libs.pipelines.nodes.openai_compat import (  # noqa: F401 — patch seam for tests
-    OpenAICompatConfig,
     OpenAICompatHelpers,
 )
 from shared_libs.pipelines.registry import NodeRegistry
+from shared_libs.public_models import OpenAICompatConfig
 
 # ====== Local Project Imports ======
 from ..base import BaseEmbedConfig, BaseEmbedderNode, EmbedConsumes, EmbedProduces

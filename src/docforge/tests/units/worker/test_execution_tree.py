@@ -6,8 +6,8 @@
 from types import SimpleNamespace
 
 from shared_libs.pipelines.base import NodeExecutionRecord, NodeStatus
-from shared_libs.services.db.postgresql.apis import ExecutionTreeFlattener
 from shared_libs.services.db.postgresql.apis.job_api import JobApi
+from shared_libs.services.db.trace import ExecutionTreeFlattener
 
 
 def _rec(

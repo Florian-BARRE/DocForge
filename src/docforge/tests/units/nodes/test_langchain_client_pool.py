@@ -22,11 +22,11 @@ from langchain_openai.chat_models.base import OpenAIConnectionError
 
 from shared_libs.pipelines.nodes.openai_compat import (
     LangChainClientPool,
-    OpenAICompatConfig,
     OpenAICompatHelpers,
     UsageAccumulator,
 )
 from shared_libs.pipelines.nodes.openai_compat import client_pool as client_pool_module
+from shared_libs.public_models import OpenAICompatConfig
 
 
 def _cfg() -> OpenAICompatConfig:

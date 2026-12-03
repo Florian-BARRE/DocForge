@@ -12,12 +12,12 @@ from fastapi import HTTPException, Request, UploadFile
 from loggerplusplus import loggerplusplus
 
 # ====== Internal Project Imports ======
+from shared_libs.pipelines.preview import PreviewSourceResolver
 from shared_libs.public_models import SourceDocument
 from shared_libs.services.db.postgresql.tables import Collection
 
 # ====== Local Project Imports ======
 from ...context import CONTEXT
-from ...libs.preview import PreviewSourceResolver
 from ...utils.upload_reader import UploadReader
 
 

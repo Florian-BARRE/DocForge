@@ -13,9 +13,9 @@ from fastapi import HTTPException
 from loggerplusplus import loggerplusplus
 
 # ====== Internal Project Imports ======
-from shared_libs.pipelines.blob_secrets import has_blob_secrets, redact_blob_secrets
 from shared_libs.pipelines.ingest import BlobNormalizer, FormatProbeHelpers
 from shared_libs.pipelines.nodes.embed.blob import EmbedBlobResolver
+from shared_libs.pipelines.secrets import BlobSecrets
 from shared_libs.public_models import FieldOrigin, FieldScope, FieldType, TextSanitizer
 from shared_libs.services.db.postgresql.tables import Collection, MetadataField
 from shared_libs.services.db.qdrant import RESERVED_PAYLOAD_KEYS, QdrantCollectionApi
@@ -108,12 +108,12 @@ class CollectionHelpers:
     def _mask_for_list(blob: dict | None) -> dict | None:
         """Mask a config blob for the fleet list, skipping the deepcopy when it carries no secret.
 
-        ``redact_blob_secrets`` ALWAYS deep-copies before masking (the safe single-read boundary). On
+        ``BlobSecrets.redact`` ALWAYS deep-copies before masking (the safe single-read boundary). On
         the fleet list that copy runs twice per collection, overwhelmingly for blobs with NO provider
         secret (the stock in-stack pipeline). So this pays the copy only when a real secret is present
         and otherwise serialises the stored blob as-is — the masked result would be byte-identical.
         """
-        return redact_blob_secrets(blob) if has_blob_secrets(blob) else blob
+        return BlobSecrets.redact(blob) if BlobSecrets.has_secrets(blob) else blob
 
     @classmethod
     def to_model(
@@ -133,7 +133,7 @@ class CollectionHelpers:
         (stored flag OR missing): a vector the store lacks or declares for another sparse encoder is
         only fixed by a rebuild, whatever the stored baseline says.
         """
-        payload = cls.__base_payload(collection, fields, mask=redact_blob_secrets)
+        payload = cls.__base_payload(collection, fields, mask=BlobSecrets.redact)
         payload["needs_reindex"] = bool(payload["needs_reindex"] or missing_vectors)
         return CollectionModel(**payload, missing_vectors=missing_vectors, aliases=aliases)
 
@@ -190,7 +190,7 @@ class CollectionHelpers:
             set(diff.reindex_required_fields)
             | {field for field, _ in gaps if field != QdrantCollectionApi.CONTENT_LABEL}
         )
-        payload = cls.__base_payload(collection, fields, mask=redact_blob_secrets)
+        payload = cls.__base_payload(collection, fields, mask=BlobSecrets.redact)
         payload["needs_reindex"] = bool(payload["needs_reindex"] or gaps)
         return UpdateCollectionResponse(
             **payload,

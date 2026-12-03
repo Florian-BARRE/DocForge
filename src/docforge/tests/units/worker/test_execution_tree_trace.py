@@ -10,8 +10,8 @@ import uuid
 from unittest.mock import MagicMock
 
 from shared_libs.pipelines.base import NodeExecutionRecord, NodeStatus
-from shared_libs.services.db.postgresql.apis.execution_tree import TraceRefs
 from shared_libs.services.db.postgresql.apis.job_api import JobApi
+from shared_libs.services.db.trace import TraceRefs
 
 
 def _rec(

@@ -7,7 +7,7 @@
 from pydantic import Field
 
 # ====== Internal Project Imports ======
-from shared_libs.pipelines.nodes.openai_compat import OpenAICompatConfig
+from shared_libs.public_models import OpenAICompatConfig
 
 # ====== Local Project Imports ======
 from ..base import BaseVlmConfig

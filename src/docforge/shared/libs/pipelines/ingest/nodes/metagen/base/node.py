@@ -10,9 +10,14 @@ from pydantic import BaseModel, ConfigDict
 
 # ====== Internal Project Imports ======
 from shared_libs.pipelines.base import ActionNode
-from shared_libs.pipelines.nodes.openai_compat import OpenAICompatConfig
 from shared_libs.pipelines.secret_identity import SecretIdentity
-from shared_libs.public_models import CollectionContract, FieldOrigin, FieldScope, MetadataFieldSpec
+from shared_libs.public_models import (
+    CollectionContract,
+    FieldOrigin,
+    FieldScope,
+    MetadataFieldSpec,
+    OpenAICompatConfig,
+)
 
 # ====== Local Project Imports ======
 from .config import BaseMetagenConfig

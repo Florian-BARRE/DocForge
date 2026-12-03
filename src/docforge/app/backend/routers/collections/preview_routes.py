@@ -11,12 +11,12 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Uplo
 
 # ====== Internal Project Imports ======
 from shared_libs.pipelines.ingest import BlobNormalizationError
+from shared_libs.pipelines.preview import PreviewGraphError, PreviewInputError, PreviewResponse
 
 # ====== Local Project Imports ======
 from ...context import CONTEXT
 from ...libs.auth import AuthPrincipal, AuthzGuard, Capability, require
 from ...libs.collection_ref import CollectionRef
-from ...libs.preview import PreviewGraphError, PreviewInputError, PreviewResponse
 from ...utils.error_handling import auto_handle_errors
 from .models import PreviewJobAccepted, PreviewJobResult
 from .preview_helpers import CollectionPreviewHelpers

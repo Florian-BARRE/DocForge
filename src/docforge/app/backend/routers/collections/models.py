@@ -11,6 +11,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 # ====== Internal Project Imports ======
+from shared_libs.pipelines.preview import PreviewResponse
 from shared_libs.services.db import (
     CollectionFootprint,
     DocumentFootprint,
@@ -22,7 +23,6 @@ from shared_libs.services.db import (
 # ====== Local Project Imports ======
 from ...libs.estimate import EstimateOverrides
 from ...libs.health import CollectionHealthSummary
-from ...libs.preview import PreviewResponse
 from ...libs.schema_ops import FieldOp, FieldSpecModel, SchemaDiff
 
 # Shared description of the display-title setting, reused by the read model and both write requests.
