@@ -76,11 +76,13 @@ class HealthProbeRecord:
         raw = getattr(collection, "health_probe", None)
         if not raw:
             return None
-        # 2. A malformed record reads as "never probed" (logged once per read, without its content).
+        # 2. A malformed record reads as "never probed". Logged at DEBUG, without its content: the
+        #    list reads every row on every load, so a warning here would flood the logs from one bad
+        #    row (the next probe overwrites it anyway).
         try:
             record = StoredHealthProbe.model_validate(raw)
         except ValidationError:
-            cls.logger.warning(
+            cls.logger.debug(
                 f"Ignoring a malformed health probe record (collection={collection.id})"
             )
             return None

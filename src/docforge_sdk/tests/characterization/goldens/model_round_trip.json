@@ -1531,10 +1531,6 @@
   },
   "CollectionHealthSummary": {
     "fields": {
-      "checked_at": {
-        "annotation": "datetime.datetime | None",
-        "required": false
-      },
       "chunk_count": {
         "annotation": "int",
         "required": true
@@ -1547,23 +1543,30 @@
         "annotation": "datetime.datetime | None",
         "required": false
       },
+      "probe": {
+        "annotation": "RecordedProbe | None",
+        "required": false
+      },
       "verdict": {
         "annotation": "CollectionListVerdict",
         "required": true
       }
     },
     "full": {
-      "checked_at": "2026-01-02T03:04:05Z",
       "chunk_count": 1,
       "doc_count": 1,
       "last_ingest_at": "2026-01-02T03:04:05Z",
+      "probe": {
+        "checked_at": "2026-01-02T03:04:05Z",
+        "outcome": "reachable"
+      },
       "verdict": "empty"
     },
     "minimal": {
-      "checked_at": null,
       "chunk_count": 1,
       "doc_count": 1,
       "last_ingest_at": null,
+      "probe": null,
       "verdict": "empty"
     }
   },
@@ -1692,10 +1695,13 @@
         }
       ],
       "health": {
-        "checked_at": "2026-01-02T03:04:05Z",
         "chunk_count": 1,
         "doc_count": 1,
         "last_ingest_at": "2026-01-02T03:04:05Z",
+        "probe": {
+          "checked_at": "2026-01-02T03:04:05Z",
+          "outcome": "reachable"
+        },
         "verdict": "empty"
       },
       "id": "text",
@@ -1727,10 +1733,10 @@
       "estimate_overrides": null,
       "fields": [],
       "health": {
-        "checked_at": null,
         "chunk_count": 1,
         "doc_count": 1,
         "last_ingest_at": null,
+        "probe": null,
         "verdict": "empty"
       },
       "id": "text",

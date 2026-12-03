@@ -10,8 +10,7 @@
 #   * degraded — a real runtime fault worth attention: a provider actually used is unreachable, OR
 #     one or more documents failed ingestion (both flip the collection into the "needs attention" bucket).
 #   * down — search itself cannot be served (broken search graph or unreachable query embedder).
-# It also owns the two rules of the recorded probe: the ``reachability`` outcome a probe stores on the
-# collection, and the fleet LIST verdict derived from that stored outcome (``unchecked`` without one).
+# It also owns the ``reachability`` outcome a probe records on the collection for the fleet list.
 
 # ====== Standard Library Imports ======
 from dataclasses import dataclass
@@ -23,13 +22,7 @@ from loggerplusplus import loggerplusplus
 from shared_libs.pipelines.reachability import ProbeStatus, ProviderProbeResult
 
 # ====== Local Project Imports ======
-from .models import (
-    CollectionListVerdict,
-    HealthVerdict,
-    ProbeOutcome,
-    SearchOperational,
-    StoredHealthProbe,
-)
+from .models import HealthVerdict, ProbeOutcome, SearchOperational
 
 # The probe outcomes that mean a provider is unusable right now (a real reachability/credential
 # failure, OR an endpoint refused by the egress allowlist). ``ok`` is healthy; ``skipped``/
@@ -254,38 +247,6 @@ class HealthVerdictResolver:
         if cls.__first_down(ingest_providers + search_providers) is not None:
             return ProbeOutcome.DEGRADED
         return ProbeOutcome.REACHABLE
-
-    @staticmethod
-    def listed(
-        *, ingest_buildable: bool, probe: StoredHealthProbe | None, chunk_count: int
-    ) -> CollectionListVerdict:
-        """
-        Derive the fleet list's verdict — no probe runs here, the last RECORDED one is read.
-
-        Args:
-            ingest_buildable (bool): Whether the stored ingest blob heals, builds and validates.
-            probe (StoredHealthProbe | None): The last probe of the CURRENT blobs (None: never probed,
-                or the recorded probe ran on blobs that have changed since).
-            chunk_count (int): The collection's Postgres chunk count.
-
-        Returns:
-            CollectionListVerdict: The list verdict; never empty/operational without a probe.
-        """
-        # 1. A structurally invalid ingest pipeline is certain without any probe — surface it first.
-        if not ingest_buildable:
-            return CollectionListVerdict.CANNOT_INGEST
-        # 2. No probe of these blobs: say so, never "ready".
-        if probe is None:
-            return CollectionListVerdict.UNCHECKED
-        # 3. The recorded reachability outcome, worst first.
-        if probe.outcome is ProbeOutcome.DOWN:
-            return CollectionListVerdict.DOWN
-        if probe.outcome is ProbeOutcome.DEGRADED:
-            return CollectionListVerdict.DEGRADED
-        # 4. Providers reachable: the fresh chunk count splits empty (NEUTRAL) from operational.
-        if chunk_count == 0:
-            return CollectionListVerdict.EMPTY
-        return CollectionListVerdict.OPERATIONAL
 
 
 __all__ = ["HealthVerdictResolver", "HealthRollup"]

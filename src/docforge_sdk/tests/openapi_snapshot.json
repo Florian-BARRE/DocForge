@@ -6462,20 +6462,18 @@
                 "properties": {
                     "verdict": {
                         "$ref": "#/components/schemas/CollectionListVerdict",
-                        "description": "cannot_ingest / unchecked / down / degraded / empty / operational \u2014 reachability from the last recorded probe of the current blobs (unchecked when there is none)."
+                        "description": "The structural verdict: empty / operational / cannot_ingest (never the network-dependent reachability \u2014 that is the probe field)."
                     },
-                    "checked_at": {
+                    "probe": {
                         "anyOf": [
                             {
-                                "type": "string",
-                                "format": "date-time"
+                                "$ref": "#/components/schemas/RecordedProbe"
                             },
                             {
                                 "type": "null"
                             }
                         ],
-                        "title": "Checked At",
-                        "description": "When the probe behind the verdict ran (None when the blobs were never probed)."
+                        "description": "The last probe of the collection's current blobs (outcome + date); null when they were never probed, i.e. unchecked."
                     },
                     "doc_count": {
                         "type": "integer",
@@ -6508,7 +6506,7 @@
                     "chunk_count"
                 ],
                 "title": "CollectionHealthSummary",
-                "description": "The compact per-collection health the fleet LIST carries \u2014 a verdict plus fresh DB counters,\ncomputed server-side ONCE per list load (batched, no N+1, no provider probe, no Qdrant\nround-trip). Provider reachability comes from the last RECORDED probe, served with its date\n(``checked_at``) so a reader can judge its age; the live sweep stays on the detail probe."
+                "description": "The compact per-collection health the fleet LIST carries \u2014 the structural verdict, the last\nRECORDED probe of the current blobs (with its date) and fresh DB counters, computed server-side\nONCE per list load (batched, no N+1, no provider probe, no Qdrant round-trip). A collection is\nready only when ``probe.outcome`` is ``reachable``; ``probe`` is ``null`` until a probe ran."
             },
             "CollectionListItem": {
                 "properties": {
@@ -6673,7 +6671,7 @@
                     },
                     "health": {
                         "$ref": "#/components/schemas/CollectionHealthSummary",
-                        "description": "The collection's health from its last recorded probe (with its date) + index/doc stats; unchecked when its current blobs were never probed."
+                        "description": "The collection's structural verdict, its last recorded probe (outcome + date; null when never probed) and index/doc stats."
                     }
                 },
                 "type": "object",
@@ -6688,20 +6686,17 @@
                     "health"
                 ],
                 "title": "CollectionListItem",
-                "description": "One fleet-list row: the full collection contract PLUS its server-computed health summary.\n\nThe list endpoint attaches ``health``: fresh doc/chunk counts and last ingest, plus the verdict\nof the last probe RECORDED for the collection's current blobs (``unchecked`` when there is none),\nwith its date \u2014 the list itself never probes a provider."
+                "description": "One fleet-list row: the full collection contract PLUS its server-computed health summary.\n\nThe list endpoint attaches ``health``: fresh doc/chunk counts and last ingest, the structural\nverdict, and the last probe RECORDED for the collection's current blobs (``probe``, null when there\nis none) with its date \u2014 the list itself never probes a provider."
             },
             "CollectionListVerdict": {
                 "type": "string",
                 "enum": [
                     "empty",
                     "operational",
-                    "cannot_ingest",
-                    "unchecked",
-                    "degraded",
-                    "down"
+                    "cannot_ingest"
                 ],
                 "title": "CollectionListVerdict",
-                "description": "The verdict the fleet LIST carries \u2014 computed WITHOUT probing anything on the list request: the\nstored pipeline's buildability, cheap DB counters, and the LAST recorded probe of the collection's\ncurrent blobs (run after each blob write and each on-demand health check). The list never calls a\ncollection ready without such a probe: no probe of the current blobs reads ``unchecked``.\n\nMembers:\n    EMPTY: The last probe found every provider reachable, and nothing is chunked yet \u2014 NEUTRAL.\n    OPERATIONAL: The last probe found every provider reachable, and content is indexed.\n    CANNOT_INGEST: The stored ingest pipeline is structurally invalid \u2014 new documents cannot be\n        ingested (the structural counterpart of the detail's ``ingest_unavailable``).\n    UNCHECKED: The current blobs were never probed (or the last probe was of older blobs).\n    DEGRADED: The last probe found an unreachable provider; search still serves.\n    DOWN: The last probe found that search cannot be served."
+                "description": "The STRUCTURAL verdict the fleet LIST carries \u2014 three states, derived from the stored pipeline's\nbuildability + cheap DB counters, WITHOUT any provider-reachability probe. Its values are frozen:\nreleased SDKs parse it as a closed enum, so provider reachability is carried by the summary's\nseparate ``probe`` field (``null`` = never probed), never by a new value here.\n\nMembers:\n    EMPTY: The ingest pipeline builds, but nothing is chunked yet. NOT a readiness claim: whether\n        the providers answer is ``probe``'s job (``null`` = unchecked).\n    OPERATIONAL: The ingest pipeline builds and the collection has indexed content.\n    CANNOT_INGEST: The stored ingest pipeline is structurally invalid \u2014 new documents cannot be\n        ingested (the structural counterpart of the detail's ``ingest_unavailable``)."
             },
             "CollectionModel": {
                 "properties": {
@@ -12422,6 +12417,16 @@
                 "title": "PreviewTraceNode",
                 "description": "One node of the execution trace, flattened to materialized-path coordinates (no raw payloads)."
             },
+            "ProbeOutcome": {
+                "type": "string",
+                "enum": [
+                    "reachable",
+                    "degraded",
+                    "down"
+                ],
+                "title": "ProbeOutcome",
+                "description": "The provider-reachability outcome of one probe, recorded on the collection so the fleet LIST can\nshow it later without probing again. A closed category only: never a provider message or address.\n\nMembers:\n    REACHABLE: Every provider the collection uses answered.\n    DEGRADED: A provider is unreachable, but a query can still be served (an ingest provider or\n        the reranker).\n    DOWN: Search cannot be served (broken search graph, or the query embedder is unreachable)."
+            },
             "ProbeStatus": {
                 "type": "string",
                 "enum": [
@@ -12725,6 +12730,27 @@
                 ],
                 "title": "RebuildIndexAccepted",
                 "description": "A queued index rebuild \u2014 poll the job.\n\nAttributes:\n    collection_id (str): The collection being rebuilt.\n    job_id (str): The tracked ``rebuild_index`` job (GET /jobs/{job_id})."
+            },
+            "RecordedProbe": {
+                "properties": {
+                    "outcome": {
+                        "$ref": "#/components/schemas/ProbeOutcome",
+                        "description": "reachable / degraded / down \u2014 provider reachability at that probe."
+                    },
+                    "checked_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "title": "Checked At",
+                        "description": "When the probe ran (server time, UTC)."
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "outcome",
+                    "checked_at"
+                ],
+                "title": "RecordedProbe",
+                "description": "The last probe recorded for a collection's CURRENT blobs, as the fleet list serves it."
             },
             "ReingestJobHandle": {
                 "properties": {

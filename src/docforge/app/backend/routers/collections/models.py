@@ -98,14 +98,14 @@ class CollectionListItem(CollectionModel):
     """
     One fleet-list row: the full collection contract PLUS its server-computed health summary.
 
-    The list endpoint attaches ``health``: fresh doc/chunk counts and last ingest, plus the verdict
-    of the last probe RECORDED for the collection's current blobs (``unchecked`` when there is none),
-    with its date — the list itself never probes a provider.
+    The list endpoint attaches ``health``: fresh doc/chunk counts and last ingest, the structural
+    verdict, and the last probe RECORDED for the collection's current blobs (``probe``, null when there
+    is none) with its date — the list itself never probes a provider.
     """
 
     health: CollectionHealthSummary = Field(
-        description="The collection's health from its last recorded probe (with its date) + "
-        "index/doc stats; unchecked when its current blobs were never probed."
+        description="The collection's structural verdict, its last recorded probe (outcome + date; "
+        "null when never probed) and index/doc stats."
     )
 
 

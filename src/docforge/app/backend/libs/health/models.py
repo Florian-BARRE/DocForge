@@ -136,46 +136,51 @@ class StoredHealthProbe(BaseModel):
     )
 
 
+class RecordedProbe(BaseModel):
+    """The last probe recorded for a collection's CURRENT blobs, as the fleet list serves it."""
+
+    outcome: ProbeOutcome = Field(
+        description="reachable / degraded / down — provider reachability at that probe."
+    )
+    checked_at: datetime = Field(description="When the probe ran (server time, UTC).")
+
+
 class CollectionListVerdict(StrEnum):
     """
-    The verdict the fleet LIST carries — computed WITHOUT probing anything on the list request: the
-    stored pipeline's buildability, cheap DB counters, and the LAST recorded probe of the collection's
-    current blobs (run after each blob write and each on-demand health check). The list never calls a
-    collection ready without such a probe: no probe of the current blobs reads ``unchecked``.
+    The STRUCTURAL verdict the fleet LIST carries — three states, derived from the stored pipeline's
+    buildability + cheap DB counters, WITHOUT any provider-reachability probe. Its values are frozen:
+    released SDKs parse it as a closed enum, so provider reachability is carried by the summary's
+    separate ``probe`` field (``null`` = never probed), never by a new value here.
 
     Members:
-        EMPTY: The last probe found every provider reachable, and nothing is chunked yet — NEUTRAL.
-        OPERATIONAL: The last probe found every provider reachable, and content is indexed.
+        EMPTY: The ingest pipeline builds, but nothing is chunked yet. NOT a readiness claim: whether
+            the providers answer is ``probe``'s job (``null`` = unchecked).
+        OPERATIONAL: The ingest pipeline builds and the collection has indexed content.
         CANNOT_INGEST: The stored ingest pipeline is structurally invalid — new documents cannot be
             ingested (the structural counterpart of the detail's ``ingest_unavailable``).
-        UNCHECKED: The current blobs were never probed (or the last probe was of older blobs).
-        DEGRADED: The last probe found an unreachable provider; search still serves.
-        DOWN: The last probe found that search cannot be served.
     """
 
     EMPTY = "empty"
     OPERATIONAL = "operational"
     CANNOT_INGEST = "cannot_ingest"
-    UNCHECKED = "unchecked"
-    DEGRADED = "degraded"
-    DOWN = "down"
 
 
 class CollectionHealthSummary(BaseModel):
     """
-    The compact per-collection health the fleet LIST carries — a verdict plus fresh DB counters,
-    computed server-side ONCE per list load (batched, no N+1, no provider probe, no Qdrant
-    round-trip). Provider reachability comes from the last RECORDED probe, served with its date
-    (``checked_at``) so a reader can judge its age; the live sweep stays on the detail probe.
+    The compact per-collection health the fleet LIST carries — the structural verdict, the last
+    RECORDED probe of the current blobs (with its date) and fresh DB counters, computed server-side
+    ONCE per list load (batched, no N+1, no provider probe, no Qdrant round-trip). A collection is
+    ready only when ``probe.outcome`` is ``reachable``; ``probe`` is ``null`` until a probe ran.
     """
 
     verdict: CollectionListVerdict = Field(
-        description="cannot_ingest / unchecked / down / degraded / empty / operational — reachability "
-        "from the last recorded probe of the current blobs (unchecked when there is none)."
+        description="The structural verdict: empty / operational / cannot_ingest (never the "
+        "network-dependent reachability — that is the probe field)."
     )
-    checked_at: datetime | None = Field(
+    probe: RecordedProbe | None = Field(
         default=None,
-        description="When the probe behind the verdict ran (None when the blobs were never probed).",
+        description="The last probe of the collection's current blobs (outcome + date); null when "
+        "they were never probed, i.e. unchecked.",
     )
     doc_count: int = Field(
         description="Number of documents in the collection (0 when none ingested yet)."
@@ -198,6 +203,7 @@ __all__ = [
     "CollectionHealthResponse",
     "ProbeOutcome",
     "StoredHealthProbe",
+    "RecordedProbe",
     "CollectionListVerdict",
     "CollectionHealthSummary",
 ]

@@ -1,8 +1,9 @@
 # ====== Code Summary ======
 # The recorded health probe behind the collection list: HealthProbeRecord (fingerprint, build, read
 # back only while the blobs are unchanged, malformed rows tolerated), HealthVerdictResolver.reachability
-# (the outcome a probe stores) and HealthVerdictResolver.listed (the list verdict, never "empty" or
-# "operational" without a probe). Rows are lightweight stand-ins for the ORM Collection.
+# (the outcome a probe stores) and the list summary (the structural verdict keeps its released values;
+# the recorded probe of the current blobs is served beside it, null when unchecked). Rows are
+# lightweight stand-ins for the ORM Collection.
 
 # ====== Standard Library Imports ======
 import json
@@ -15,12 +16,15 @@ import pytest
 
 # ====== Internal Project Imports ======
 from backend.libs.health import (
+    CollectionHealthService,
     CollectionListVerdict,
     HealthProbeRecord,
     HealthVerdictResolver,
     ProbeOutcome,
 )
+from shared_libs.pipelines.build import PipelineBuilder
 from shared_libs.pipelines.reachability import ProbeStatus
+from shared_libs.pipelines.validation import GraphValidator
 
 CHECKED_AT = datetime(2026, 12, 3, 9, 30, tzinfo=UTC)
 
@@ -136,40 +140,50 @@ def test_reachability_is_reachable_when_every_provider_answers() -> None:
     assert outcome is ProbeOutcome.REACHABLE
 
 
-# ---------------------- listed (the list verdict) ---------------------- #
+# ---------------------- the list summary (structural verdict + recorded probe) ---------------------- #
 
 
-def _stored(outcome: ProbeOutcome) -> object:
-    row = _row()
-    row.health_probe = HealthProbeRecord.build(row, outcome, CHECKED_AT)
-    return HealthProbeRecord.current(row)
+def _summary(row: SimpleNamespace, chunk_count: int):
+    service = CollectionHealthService(SimpleNamespace(), PipelineBuilder(), GraphValidator())
+    return service.summarize_structural(
+        [row], doc_counts={}, chunk_counts={row.id: chunk_count}, last_ingests={}
+    )[row.id]
+
+
+def _stock_row() -> SimpleNamespace:
+    """A collection on the stock default pipeline (stored as {} like a real row)."""
+    return SimpleNamespace(id=uuid.uuid4(), pipeline={}, search={}, health_probe=None)
 
 
 @pytest.mark.parametrize("chunk_count", [0, 7])
-def test_the_list_never_says_ready_without_a_probe(chunk_count: int) -> None:
-    verdict = HealthVerdictResolver.listed(
-        ingest_buildable=True, probe=None, chunk_count=chunk_count
-    )
-    assert verdict is CollectionListVerdict.UNCHECKED
+def test_an_unprobed_collection_has_no_probe_and_a_released_verdict(chunk_count: int) -> None:
+    summary = _summary(_stock_row(), chunk_count)
+
+    assert summary.probe is None  # unchecked: never "ready"
+    assert summary.verdict in {CollectionListVerdict.EMPTY, CollectionListVerdict.OPERATIONAL}
 
 
-@pytest.mark.parametrize(
-    ("outcome", "chunk_count", "expected"),
-    [
-        (ProbeOutcome.DOWN, 7, CollectionListVerdict.DOWN),
-        (ProbeOutcome.DEGRADED, 0, CollectionListVerdict.DEGRADED),
-        (ProbeOutcome.REACHABLE, 0, CollectionListVerdict.EMPTY),
-        (ProbeOutcome.REACHABLE, 7, CollectionListVerdict.OPERATIONAL),
-    ],
-)
-def test_the_list_reads_the_recorded_outcome(outcome, chunk_count, expected) -> None:
-    verdict = HealthVerdictResolver.listed(
-        ingest_buildable=True, probe=_stored(outcome), chunk_count=chunk_count
-    )
-    assert verdict is expected
+@pytest.mark.parametrize("outcome", list(ProbeOutcome))
+def test_the_list_serves_the_recorded_probe_of_the_current_blobs(outcome: ProbeOutcome) -> None:
+    row = _stock_row()
+    row.health_probe = HealthProbeRecord.build(row, outcome, CHECKED_AT)
+
+    summary = _summary(row, 0)
+
+    assert summary.probe is not None
+    assert (summary.probe.outcome, summary.probe.checked_at) == (outcome, CHECKED_AT)
+    assert summary.verdict is CollectionListVerdict.EMPTY  # structural, unchanged by the probe
+    assert "blob_hash" not in summary.model_dump()["probe"]
 
 
-def test_an_unbuildable_ingest_pipeline_wins_over_any_probe() -> None:
-    for probe in (None, _stored(ProbeOutcome.REACHABLE), _stored(ProbeOutcome.DOWN)):
-        verdict = HealthVerdictResolver.listed(ingest_buildable=False, probe=probe, chunk_count=7)
-        assert verdict is CollectionListVerdict.CANNOT_INGEST
+def test_the_list_drops_a_probe_of_older_blobs() -> None:
+    row = _stock_row()
+    row.health_probe = HealthProbeRecord.build(row, ProbeOutcome.REACHABLE, CHECKED_AT)
+    row.search = {"nodes": ["changed"]}
+
+    assert _summary(row, 0).probe is None
+
+
+def test_the_verdict_keeps_only_the_released_values() -> None:
+    # Released SDKs parse ``verdict`` as a closed enum: reachability must never add a value to it.
+    assert {v.value for v in CollectionListVerdict} == {"empty", "operational", "cannot_ingest"}

@@ -8,9 +8,10 @@
 #     records the verdict, the reason and every provider result (status, endpoint, detail), plus the
 #     URLs probed. It pins today's served text, including what the transport error carries.
 #   - LIST (``summarize_structural``, behind the collection list): the golden records the verdict
-#     and that NO provider is probed by the list itself. Never probed, the list says ``unchecked``
-#     (it no longer calls an unprobed collection ready); after a detail probe, the list reads the
-#     outcome that probe recorded on the row, so unreachable providers show as ``down``/``degraded``.
+#     and that NO provider is probed by the list itself. The structural ``verdict`` keeps its released
+#     values (``empty`` / ``operational`` / ``cannot_ingest``); never probed, ``probe`` is null
+#     (unchecked, never "ready"); after a detail probe, ``probe`` carries the outcome that probe
+#     recorded on the row, so unreachable providers show as ``down``.
 # Nothing is contacted: httpx and the database are doubles (support/health_doubles.py). A drifted
 # golden is a behaviour decision to review (see the pipelines suite's support/golden_file.py), never a
 # test to fix.
@@ -158,7 +159,7 @@ def test_health_list_after_a_probe_matches_its_golden(
     )[COLLECTION_ID]
 
     served = summary.model_dump(mode="json")
-    served["checked_at"] = served["checked_at"] is not None  # the wall clock, only its presence
+    served["probe"]["checked_at"] = served["probe"]["checked_at"] is not None  # only its presence
     HEALTH_GOLDEN.check(
         f"list_after_probe.{collection_name}.{answer.name}.chunks={chunk_count}",
         {

@@ -1036,11 +1036,9 @@
         "kind": "enum",
         "members": {
           "CANNOT_INGEST": "cannot_ingest",
-          "DEGRADED": "degraded",
-          "DOWN": "down",
           "EMPTY": "empty",
           "OPERATIONAL": "operational",
-          "UNCHECKED": "unchecked"
+          "UNKNOWN": "unknown"
         },
         "qualified_name": "docforge_sdk.models.health.CollectionListVerdict"
       },
@@ -2098,8 +2096,10 @@
       "HealthStatus",
       "HealthVerdict",
       "IngestHealth",
+      "ProbeOutcome",
       "ProbeStatus",
       "ProviderProbeResult",
+      "RecordedProbe",
       "SearchHealth",
       "SearchIndex"
     ],
@@ -2116,11 +2116,9 @@
         "kind": "enum",
         "members": {
           "CANNOT_INGEST": "cannot_ingest",
-          "DEGRADED": "degraded",
-          "DOWN": "down",
           "EMPTY": "empty",
           "OPERATIONAL": "operational",
-          "UNCHECKED": "unchecked"
+          "UNKNOWN": "unknown"
         },
         "qualified_name": "docforge_sdk.models.health.CollectionListVerdict"
       },
@@ -2143,6 +2141,16 @@
         "kind": "model",
         "qualified_name": "docforge_sdk.models.health.IngestHealth"
       },
+      "ProbeOutcome": {
+        "kind": "enum",
+        "members": {
+          "DEGRADED": "degraded",
+          "DOWN": "down",
+          "REACHABLE": "reachable",
+          "UNKNOWN": "unknown"
+        },
+        "qualified_name": "docforge_sdk.models.health.ProbeOutcome"
+      },
       "ProbeStatus": {
         "kind": "enum",
         "members": {
@@ -2157,6 +2165,10 @@
       "ProviderProbeResult": {
         "kind": "model",
         "qualified_name": "docforge_sdk.models.health.ProviderProbeResult"
+      },
+      "RecordedProbe": {
+        "kind": "model",
+        "qualified_name": "docforge_sdk.models.health.RecordedProbe"
       },
       "SearchHealth": {
         "kind": "model",

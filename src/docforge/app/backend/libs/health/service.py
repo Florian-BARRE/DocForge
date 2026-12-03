@@ -6,9 +6,9 @@
 # vector-index size + last successful ingest, and rolls it all up into the operational verdict. It
 # enqueues NO job and never runs the engine — the sweep only calls node.preflight(). Its one write is
 # the probe RECORD on the collection row (outcome category, date, blob fingerprint), which the fleet
-# list reads: ``summarize_structural`` is that list's counterpart, CHEAP and probe-free (buildability +
-# batched DB counters + the recorded probe of the current blobs, NO sweep, NO Qdrant round-trip), so
-# rendering the list never probes every provider of every collection, and never says "ready" unprobed.
+# list reads: ``summarize_structural`` is that list's counterpart, CHEAP and probe-free (the structural
+# verdict + batched DB counters + the recorded probe of the current blobs, NO sweep, NO Qdrant
+# round-trip), so rendering the list never probes every provider of every collection.
 
 # ====== Standard Library Imports ======
 import uuid
@@ -38,8 +38,10 @@ from .graph_builds import CollectionGraphBuilder, GraphBuildOutcome
 from .models import (
     CollectionHealthResponse,
     CollectionHealthSummary,
+    CollectionListVerdict,
     IngestHealth,
     ProbeOutcome,
+    RecordedProbe,
     SearchHealth,
     SearchIndex,
 )
@@ -247,12 +249,12 @@ class CollectionHealthService(LoggerClass):
         Roll up a CHEAP health summary for every fleet collection — the list's single server-side
         source of truth for the dashboard cards.
 
-        PURE (no I/O): it derives each verdict from the stored blob's buildability (in-memory heal +
-        build + validate, cached), the caller-supplied BATCHED counters, and the probe RECORDED on the
-        row for its current blobs. It never probes a provider nor hits Qdrant (the detail endpoint and
-        the probe after each blob write own the live sweep), so rendering the list costs three grouped
-        DB queries (fetched by the caller) + a few in-memory graph builds. Without a recorded probe of
-        the current blobs the verdict is ``unchecked``: the list never calls a collection ready unprobed.
+        PURE (no I/O): the structural verdict from each stored blob's buildability (in-memory heal +
+        build + validate, cached) and the caller-supplied BATCHED counters, plus the probe RECORDED on
+        the row for its current blobs (``probe`` null when there is none: unchecked). It never probes a
+        provider nor hits Qdrant (the detail endpoint and the probe after each blob write own the live
+        sweep), so rendering the list costs three grouped DB queries (fetched by the caller) + a few
+        in-memory graph builds. Ready means ``probe.outcome == reachable``, never the verdict alone.
 
         Args:
             collections (list[Collection]): The already-loaded fleet rows.
@@ -263,24 +265,48 @@ class CollectionHealthService(LoggerClass):
         Returns:
             dict[uuid.UUID, CollectionHealthSummary]: collection id → its compact health summary.
         """
-        # 1. Per collection: buildability (cached by blob hash), the recorded probe of the current
-        #    blobs, and the caller's batched counts — never a provider sweep or a Qdrant call.
+        # 1. Per collection: the structural verdict (buildability cached by blob hash + the chunk
+        #    count), the recorded probe of the current blobs, and the caller's batched counts —
+        #    never a provider sweep or a Qdrant call.
         summaries: dict[uuid.UUID, CollectionHealthSummary] = {}
         for collection in collections:
             probe = HealthProbeRecord.current(collection)
             chunk_count = chunk_counts.get(collection.id, 0)
             summaries[collection.id] = CollectionHealthSummary(
-                verdict=HealthVerdictResolver.listed(
-                    ingest_buildable=self.__buildable(collection),
-                    probe=probe,
-                    chunk_count=chunk_count,
+                verdict=self.__list_verdict(
+                    ingest_buildable=self.__buildable(collection), chunk_count=chunk_count
                 ),
-                checked_at=probe.checked_at if probe is not None else None,
+                probe=(
+                    RecordedProbe(outcome=probe.outcome, checked_at=probe.checked_at)
+                    if probe is not None
+                    else None
+                ),
                 doc_count=doc_counts.get(collection.id, 0),
                 chunk_count=chunk_count,
                 last_ingest_at=last_ingests.get(collection.id),
             )
         return summaries
+
+    @staticmethod
+    def __list_verdict(*, ingest_buildable: bool, chunk_count: int) -> CollectionListVerdict:
+        """
+        The list's STRUCTURAL verdict — buildability + chunk count, no probe (its values are frozen
+        for released SDKs; reachability is the separate ``probe`` field).
+
+        Args:
+            ingest_buildable (bool): Whether the stored ingest blob heals, builds and validates.
+            chunk_count (int): The collection's Postgres chunk count.
+
+        Returns:
+            CollectionListVerdict: empty / operational / cannot_ingest.
+        """
+        # 1. A structurally invalid ingest pipeline blocks new ingestion — surface it first.
+        if not ingest_buildable:
+            return CollectionListVerdict.CANNOT_INGEST
+        # 2. Buildable: nothing chunked yet → empty (NOT "ready": the probe field says that).
+        if chunk_count == 0:
+            return CollectionListVerdict.EMPTY
+        return CollectionListVerdict.OPERATIONAL
 
     def __buildable(self, collection: Collection) -> bool:
         """
