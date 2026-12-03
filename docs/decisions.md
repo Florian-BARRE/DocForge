@@ -6,6 +6,17 @@ decision for the maintainer.
 
 ## 03/12/2026
 
+- **A failure text reaches a caller without `read_technical` only as a public category**: a job's
+  `error` (job list and status) and a document's `failure_reason` are served as a fixed sentence of a
+  closed category derived from the stored `error_type` (`provider_unreachable`, `timeout`,
+  `invalid_configuration`…) with the job id as reference, instead of the raw message with its URLs
+  masked by patterns, because a provider message can carry anything a pattern misses; the search
+  `424`/`503`/`504`/`422` serve a fixed sentence and the request's correlation id. A `read_technical`
+  key (the restricted operations surface: collection health, traces, the job stream) still gets the
+  raw text, because it is how an operator diagnoses a provider fault, with the credentials redacted at
+  read time (URL userinfo, secret query parameters, bearer tokens). Stored rows are unchanged; the
+  rule applies at read time. The response shapes and codes are unchanged, so released SDKs are
+  unaffected.
 - **The collection list never calls a collection ready without a probe**: after every committed blob
   write (create, PATCH, pipeline edit, restore, snippet, import) the app probes the collection in the
   background (capped at 60 s, one at a time per collection, never failing the write), and each
