@@ -19,7 +19,8 @@ from shared_libs.pipelines.build.blob import GroupNodeBlob
 
 # ====== Local Project Imports ======
 from .contextualize_stack import ContextualizeStack, StackPosition
-from .segments import Segment, SegmentBuilder
+from .segment import Segment
+from .segments import SegmentBuilder
 from .state import PipelineState
 
 # The run-input field names the entry nodes bind to (kept local to avoid importing the pipeline).
