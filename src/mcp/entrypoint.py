@@ -19,6 +19,7 @@ from loggerplusplus import loggerplusplus
 
 # ====== Internal Project Imports ======
 from config_loader import McpConfig  # MUST be first — registers sys.path + configures logging
+from libs.log_safe_url import LogSafeUrl
 from libs.path_guard import PathGuard
 from libs.scoped_sdk import ScopedSdk, ScopedSdkProvider
 from libs.sdk_logging import route_sdk_logging
@@ -54,10 +55,12 @@ def main() -> None:
         inbox_dir=McpConfig.MCP_UPLOAD_DIR,
     )
     mcp = build_mcp(sdk, path_guard, McpConfig.MCP_MAX_INLINE_UPLOAD_BYTES)
+    # The banner names the upstream API, never a credential embedded in its URL.
+    api_url_for_logs = LogSafeUrl.render(McpConfig.DOCFORGE_API_URL)
 
     # 4. stdio transport — local protocol over stdin/stdout (no network, contextvar never set)
     if McpConfig.MCP_TRANSPORT == "stdio":
-        logger.info(f"Starting DocForge MCP server (stdio) -> {McpConfig.DOCFORGE_API_URL}")
+        logger.info(f"Starting DocForge MCP server (stdio) -> {api_url_for_logs}")
         try:
             mcp.run(transport="stdio")
         finally:
@@ -71,7 +74,7 @@ def main() -> None:
     logger.info(
         f"Starting DocForge MCP server (streamable-http) on "
         f"{McpConfig.MCP_HOST}:{McpConfig.MCP_PORT}{McpConfig.MCP_HTTP_PATH} "
-        f"-> {McpConfig.DOCFORGE_API_URL} (auth delegated to DocForge)"
+        f"-> {api_url_for_logs} (auth delegated to DocForge)"
     )
     try:
         uvicorn.run(app, host=McpConfig.MCP_HOST, port=McpConfig.MCP_PORT)

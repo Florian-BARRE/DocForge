@@ -905,7 +905,7 @@ curl -s http://localhost:10040/api/v1/documents/d4c3...
 ```
 
 A `DocumentListItem` carries `id, filename, format, status` (`pending`/`processing`/`done`/
-`failed`), `page_count`, `file_size`, `created_at`, `title`, `language`, `enabled`, `chunk_count`
+`failed`/`cancelled`), `page_count`, `file_size`, `created_at`, `title`, `language`, `enabled`, `chunk_count`
 (chunks persisted at ingestion — `0` = empty, `null` = unknown/legacy), and `warning_reason` (a
 non-fatal warning on a `done` document — e.g. a run that completed but produced `0` chunks, or a
 failed replay, named by its stage only: the cause stays on the replay job; `null` when none). A
