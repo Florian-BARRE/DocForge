@@ -34,7 +34,9 @@ The rule: **break nothing, docling least of all.**
   `src/docforge/tests/units/characterization/pipelines/goldens/llm_refusal.json` (requests sent,
   pauses, raised error per refusal) shows any change in how a 429, a Retry-After or a refused
   connection is handled; a drift is reviewed and explained in the pull request, never regenerated
-  blindly.
+  blindly. `httpx2`, the openai SDK's HTTP client, is declared in `src/docforge/pyproject.toml`
+  because `client_pool.py` imports it (`tests/units/test_declared_dependencies.py`): it moves with
+  `openai`, and an `openai` that leaves it needs `client_pool.py`'s connect errors changed first.
 - **uv in CI** is one exact release, `UV_VERSION` in the workflow-level `env:` of every workflow
   that installs it (`gate.yml`, `release-sdk.yml`, `retrieval-quality.yml`), passed to each
   `astral-sh/setup-uv` step as `version`: a new uv release cannot change what `uv lock --check`
