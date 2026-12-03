@@ -4,8 +4,12 @@
 # FAILED, streaming progress and (for export) stamping the bundle artifact reference the download
 # endpoint later reads. Distinct from CollectionTransferFacade (which moves the actual data): this
 # façade only touches the one tracking row, so the status surface and the heavy engine stay decoupled.
-# An IMPORT records its new collection's id as soon as the collection exists (``attach_collection``),
-# so the reaper can name the half-imported collection a hard-killed import left behind.
+# Every transition is CONDITIONAL on the row's status (TransferLifecycleApi) and reports whether it
+# took: only a PENDING row is claimed (an arq re-delivery of a finished or running transfer does
+# nothing), only a RUNNING row is finished, and the reaper fails stale RUNNING rows in one statement,
+# so the worker, a re-delivery and the reaper can never overwrite each other's committed outcome. An
+# IMPORT records its new collection's id as soon as the collection exists (``attach_collection``), so
+# the reaper can name the half-imported collection a hard-killed import left behind.
 
 # ====== Standard Library Imports ======
 import uuid
@@ -17,20 +21,33 @@ from typing import Any
 from loggerplusplus import LoggerClass
 
 from shared_libs.services.db.postgresql import PostgresClient
-from shared_libs.services.db.postgresql.apis import TransferApi
+from shared_libs.services.db.postgresql.apis import TransferApi, TransferLifecycleApi
 from shared_libs.services.db.postgresql.tables import (
     CollectionTransfer,
     TransferKind,
     TransferStatus,
 )
 
+_RUNNING = (TransferStatus.RUNNING,)
+# The message of a failed import whose collection was not rolled back (no id: it is not served yet).
+_KEPT_COLLECTION = (
+    "import did not finish; its collection was kept because it received writes after the restore "
+    "began — check it, and delete it if it is not wanted"
+)
+# A failure may close a transfer that never started (PENDING) or one in flight, never a terminal one.
+_OPEN = (TransferStatus.PENDING, TransferStatus.RUNNING)
+
 
 @dataclass(frozen=True, slots=True)
 class ReapedTransfer:
-    """A transfer the reaper failed, and the half-imported collection it left (None if none)."""
+    """A transfer the reaper failed, and the half-imported collection it left (None if none).
+
+    ``started_at`` is when the worker claimed it: a write on the orphan after that is someone else's.
+    """
 
     transfer_id: uuid.UUID
     orphan_collection_id: uuid.UUID | None
+    started_at: datetime | None = None
 
 
 class TransferTrackerFacade(LoggerClass):
@@ -72,26 +89,41 @@ class TransferTrackerFacade(LoggerClass):
         async with self._postgres.session() as session:
             return await TransferApi.get(session, transfer_id)
 
-    async def mark_running(self, transfer_id: uuid.UUID, started_at: datetime) -> None:
-        """Flip the row to RUNNING as the worker claims it."""
+    async def _transition(
+        self, transfer_id: uuid.UUID, allowed: tuple[TransferStatus, ...], **values: Any
+    ) -> bool:
+        """Apply one conditional write (see TransferLifecycleApi.transition); True when it took."""
         async with self._postgres.session() as session:
-            await TransferApi.update(
-                session, transfer_id, status=TransferStatus.RUNNING, started_at=started_at
-            )
+            return await TransferLifecycleApi.transition(session, transfer_id, allowed, **values)
+
+    async def mark_running(self, transfer_id: uuid.UUID, started_at: datetime) -> bool:
+        """Claim a PENDING row for the worker (→ RUNNING).
+
+        Returns:
+            bool: False when the row is not PENDING (already running, done, failed or reaped — an
+            arq re-delivery): the caller must not run the transfer.
+        """
+        return await self._transition(
+            transfer_id,
+            (TransferStatus.PENDING,),
+            status=TransferStatus.RUNNING,
+            started_at=started_at,
+        )
 
     async def report_progress(self, transfer_id: uuid.UUID, stage: str, progress: int) -> None:
-        """Record the current stage + coarse percentage (best-effort live progress)."""
-        async with self._postgres.session() as session:
-            await TransferApi.update(session, transfer_id, stage=stage, progress=progress)
+        """Record the current stage + coarse percentage of a RUNNING row (best-effort live progress)."""
+        await self._transition(transfer_id, _RUNNING, stage=stage, progress=progress)
 
-    async def attach_collection(self, transfer_id: uuid.UUID, collection_id: uuid.UUID) -> None:
-        """Record an IMPORT's new collection the moment it exists (before the restore fills it).
+    async def attach_collection(self, transfer_id: uuid.UUID, collection_id: uuid.UUID) -> bool:
+        """Record a RUNNING IMPORT's new collection the moment it exists (before the restore fills it).
 
         The id is not served while the import is in flight (see the transfers router): it only lets
         the reaper roll back the collection of an import killed mid-restore.
+
+        Returns:
+            bool: False when the row is no longer RUNNING (reaped meanwhile): the import must stop.
         """
-        async with self._postgres.session() as session:
-            await TransferApi.update(session, transfer_id, collection_id=collection_id)
+        return await self._transition(transfer_id, _RUNNING, collection_id=collection_id)
 
     async def set_artifact(
         self,
@@ -103,19 +135,22 @@ class TransferTrackerFacade(LoggerClass):
         dense_dim: int,
         counts: dict[str, Any],
         expires_at: datetime | None = None,
-    ) -> None:
-        """Stamp the produced export bundle's durable reference (the download endpoint reads this)."""
-        async with self._postgres.session() as session:
-            await TransferApi.update(
-                session,
-                transfer_id,
-                s3_key=s3_key,
-                size_bytes=size_bytes,
-                format_version=format_version,
-                dense_dim=dense_dim,
-                counts=counts,
-                expires_at=expires_at,
-            )
+    ) -> bool:
+        """Stamp a RUNNING export's bundle reference (the download endpoint reads this).
+
+        Returns:
+            bool: False when the row is no longer RUNNING (reaped meanwhile).
+        """
+        return await self._transition(
+            transfer_id,
+            _RUNNING,
+            s3_key=s3_key,
+            size_bytes=size_bytes,
+            format_version=format_version,
+            dense_dim=dense_dim,
+            counts=counts,
+            expires_at=expires_at,
+        )
 
     async def mark_done(
         self,
@@ -125,52 +160,58 @@ class TransferTrackerFacade(LoggerClass):
         collection_id: uuid.UUID | None = None,
         collection_name: str | None = None,
         counts: dict[str, Any] | None = None,
-    ) -> None:
-        """Terminal success — 100%, DONE, and (for import) the new collection's id AND name."""
-        async with self._postgres.session() as session:
-            await TransferApi.update(
-                session,
-                transfer_id,
-                status=TransferStatus.DONE,
-                progress=100,
-                finished_at=finished_at,
-                collection_id=collection_id,
-                collection_name=collection_name,
-                counts=counts,
-            )
+    ) -> bool:
+        """Terminal success of a RUNNING row — 100%, DONE, and (for import) the new collection.
 
-    async def mark_failed(self, transfer_id: uuid.UUID, error: str, finished_at: datetime) -> None:
-        """Terminal failure — FAILED with the error in clear."""
-        async with self._postgres.session() as session:
-            await TransferApi.update(
-                session,
-                transfer_id,
-                status=TransferStatus.FAILED,
-                error=error,
-                finished_at=finished_at,
-            )
+        Returns:
+            bool: False when the row is no longer RUNNING (reaped meanwhile): the caller must undo
+            what it produced instead of reporting success.
+        """
+        values: dict[str, Any] = {
+            "status": TransferStatus.DONE,
+            "progress": 100,
+            "finished_at": finished_at,
+        }
+        for key, value in (
+            ("collection_id", collection_id),
+            ("collection_name", collection_name),
+            ("counts", counts),
+        ):
+            if value is not None:
+                values[key] = value
+        return await self._transition(transfer_id, _RUNNING, **values)
+
+    async def mark_failed(self, transfer_id: uuid.UUID, error: str, finished_at: datetime) -> bool:
+        """Terminal failure of a PENDING or RUNNING row — FAILED with the error in clear.
+
+        Returns:
+            bool: False when the row was already terminal (DONE, FAILED or reaped): nothing changed.
+        """
+        return await self._transition(
+            transfer_id, _OPEN, status=TransferStatus.FAILED, error=error, finished_at=finished_at
+        )
+
+    async def mark_collection_kept(self, transfer_id: uuid.UUID) -> None:
+        """Explain on a FAILED import that its collection was kept (it received writes meanwhile)."""
+        await self._transition(transfer_id, (TransferStatus.FAILED,), error=_KEPT_COLLECTION)
 
     async def reap_stale(self, older_than_seconds: float) -> list[ReapedTransfer]:
         """
         Fail every RUNNING transfer whose progress froze past the staleness horizon — orphan recovery.
 
-        A worker hard-killed (SIGKILL) or arq-timed-out mid-transfer never runs the task's ``except``
-        (SIGKILL leaves no chance; an arq timeout raises BaseException past ``except Exception``), so
-        its ``collection_transfer`` row stays RUNNING forever — the transfer GC never reclaims its
-        staged bundle (GC only sweeps terminal, expired rows) and the UI shows an eternal spinner. No
-        ingestion-job reaper covers this row (that one is document-scoped). This sibling sweep marks
-        each such row FAILED, which (a) makes it terminal + visible and (b) makes an IMPORT's staged
-        bundle GC-reclaimable via its admission ``expires_at``.
+        A worker hard-killed (SIGKILL) mid-transfer never runs the task's handlers, so its row would
+        stay RUNNING forever: the transfer GC never reclaims its staged bundle (GC only sweeps terminal,
+        expired rows) and the UI shows an eternal spinner. This sweep fails each such row in ONE
+        conditional statement, so a row the worker finished meanwhile is left alone and two reapers
+        never claim the same row.
 
-        An IMPORT hard-killed mid-restore leaves a half-imported collection: the importer rolls back
-        on any in-process failure (a cancellation included), but a SIGKILL fires no handler. The
-        import records its new collection's id on the row as soon as it exists
-        (``attach_collection``), so each reaped IMPORT that carries one is returned with it as
-        ``orphan_collection_id``, for the caller to roll back.
+        An IMPORT killed mid-restore leaves a half-imported collection: the import records its id on
+        the row as soon as it exists (``attach_collection``), so each reaped IMPORT that carries one is
+        returned with it as ``orphan_collection_id``, for the caller to decide its fate.
 
         Args:
-            older_than_seconds (float): The staleness horizon (see ``TransferApi.list_stale``); MUST
-                exceed arq's hard job_timeout ceiling so a healthy long transfer is never reaped.
+            older_than_seconds (float): The staleness horizon; MUST exceed arq's hard job_timeout
+                ceiling so a healthy long transfer is never reaped.
 
         Returns:
             list[ReapedTransfer]: The reaped transfers and their orphan collections (empty when
@@ -181,18 +222,18 @@ class TransferTrackerFacade(LoggerClass):
             f"reaped: transfer stalled RUNNING for >{minutes}m beyond the reap horizon — "
             f"presumed orphaned by a worker crash/hard-kill (no transfer runs this long)"
         )
-        reaped: list[ReapedTransfer] = []
         async with self._postgres.session() as session:
-            for row in await TransferApi.list_stale(session, older_than_seconds):
-                orphan = row.collection_id if row.kind == TransferKind.IMPORT else None
-                await TransferApi.update(
-                    session,
-                    row.id,
-                    status=TransferStatus.FAILED,
-                    error=error,
-                    finished_at=datetime.now(UTC),
-                )
-                reaped.append(ReapedTransfer(transfer_id=row.id, orphan_collection_id=orphan))
+            rows = await TransferLifecycleApi.reap_stale(
+                session, older_than_seconds, error, datetime.now(UTC)
+            )
+        reaped = [
+            ReapedTransfer(
+                transfer_id=row.id,
+                orphan_collection_id=row.collection_id if row.kind == TransferKind.IMPORT else None,
+                started_at=row.started_at,
+            )
+            for row in rows
+        ]
         if reaped:
             self.logger.warning(f"Reaped {len(reaped)} stuck transfer(s): {error}")
         return reaped

@@ -11,55 +11,11 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
-
-
-async def _fake_download(_key, archive_path):
-    """download_bundle writes the bundle to the target path; the import task stats it to derive the
-    decompression-bomb ceiling, so the mock must actually create the file."""
-    archive_path.write_bytes(b"bundle-bytes")
-
-
-def _context(monkeypatch, jobs_transfer):
-    """A fake worker CONTEXT with AsyncMock transfer + tracker façades and config."""
-    transfer = SimpleNamespace(
-        publish_bundle=AsyncMock(return_value=4242),
-        download_bundle=AsyncMock(side_effect=_fake_download),
-        delete_bundle=AsyncMock(),
-    )
-    tracker = SimpleNamespace(
-        mark_running=AsyncMock(),
-        report_progress=AsyncMock(),
-        set_artifact=AsyncMock(),
-        mark_done=AsyncMock(),
-        mark_failed=AsyncMock(),
-    )
-
-    auth = SimpleNamespace(grant_collection_to_key=AsyncMock(return_value=True))
-    context = SimpleNamespace(
-        database=SimpleNamespace(transfer=transfer, transfer_tracker=tracker, auth=auth),
-        jobs_settings=SimpleNamespace(
-            transfer=SimpleNamespace(
-                docforge_version="test",
-                export_compression="none",
-                export_bundle_prefix="col-exports",
-                export_ttl_seconds=3600,
-                import_max_decompression_ratio=100,
-                import_max_members=500_000,
-            )
-        ),
-        logger=SimpleNamespace(
-            debug=lambda *a, **k: None,
-            info=lambda *a, **k: None,
-            warning=lambda *a, **k: None,
-            exception=lambda *a, **k: None,
-        ),
-    )
-    monkeypatch.setattr(jobs_transfer, "CONTEXT", context)
-    return context, tracker
+from transfer_context_fake import fake_transfer_context, patch_import_run
 
 
 async def test_export_collection_returns_reference_and_marks_done(jobs_transfer, monkeypatch):
-    context, tracker = _context(monkeypatch, jobs_transfer)
+    context, tracker = fake_transfer_context(monkeypatch, jobs_transfer)
     manifest = SimpleNamespace(
         format_version=1,
         dense_dim=1024,
@@ -85,7 +41,7 @@ async def test_export_collection_returns_reference_and_marks_done(jobs_transfer,
 
 
 async def test_export_collection_marks_failed_and_reraises(jobs_transfer, monkeypatch):
-    context, tracker = _context(monkeypatch, jobs_transfer)
+    context, tracker = fake_transfer_context(monkeypatch, jobs_transfer)
     failing = SimpleNamespace(build=AsyncMock(side_effect=RuntimeError("boom")))
     monkeypatch.setattr(jobs_transfer, "CollectionExporter", lambda *a, **k: failing)
 
@@ -97,7 +53,7 @@ async def test_export_collection_marks_failed_and_reraises(jobs_transfer, monkey
 
 
 async def test_import_collection_returns_new_collection_and_marks_done(jobs_transfer, monkeypatch):
-    context, tracker = _context(monkeypatch, jobs_transfer)
+    context, tracker = fake_transfer_context(monkeypatch, jobs_transfer)
     new_id = uuid.uuid4()
     manifest = SimpleNamespace(format_version=1)
     fake_reader = SimpleNamespace(validate=lambda: manifest)
@@ -153,7 +109,7 @@ def _patch_import_engine(jobs_transfer, monkeypatch, new_id):
 
 
 async def test_import_grants_ownership_when_key_provided(jobs_transfer, monkeypatch):
-    context, tracker = _context(monkeypatch, jobs_transfer)
+    context, tracker = fake_transfer_context(monkeypatch, jobs_transfer)
     new_id = uuid.uuid4()
     _patch_import_engine(jobs_transfer, monkeypatch, new_id)
     key_id = str(uuid.uuid4())
@@ -171,7 +127,7 @@ async def test_import_grants_ownership_when_key_provided(jobs_transfer, monkeypa
 
 
 async def test_import_grant_failure_does_not_fail_a_done_import(jobs_transfer, monkeypatch):
-    context, tracker = _context(monkeypatch, jobs_transfer)
+    context, tracker = fake_transfer_context(monkeypatch, jobs_transfer)
     new_id = uuid.uuid4()
     _patch_import_engine(jobs_transfer, monkeypatch, new_id)
     # The ownership grant blows up — a best-effort step that must NOT fail a DONE import.
@@ -188,7 +144,7 @@ async def test_import_grant_failure_does_not_fail_a_done_import(jobs_transfer, m
 
 
 async def test_import_without_key_skips_grant(jobs_transfer, monkeypatch):
-    context, tracker = _context(monkeypatch, jobs_transfer)
+    context, tracker = fake_transfer_context(monkeypatch, jobs_transfer)
     _patch_import_engine(jobs_transfer, monkeypatch, uuid.uuid4())
 
     await jobs_transfer.import_collection(
@@ -199,25 +155,10 @@ async def test_import_without_key_skips_grant(jobs_transfer, monkeypatch):
     context.database.auth.grant_collection_to_key.assert_not_awaited()
 
 
-def _patch_import_run(jobs_transfer, monkeypatch, run):
-    """Stub the download/unpack/reader chain; ``run(on_created)`` plays the importer's run."""
-    monkeypatch.setattr(
-        jobs_transfer,
-        "BundleReader",
-        lambda _root: SimpleNamespace(validate=lambda: SimpleNamespace(format_version=1)),
-    )
-    monkeypatch.setattr(jobs_transfer.BundleArchive, "unpack", staticmethod(lambda *a, **k: None))
-
-    def _get_importer(*_args, on_created=None, **_kwargs):
-        return SimpleNamespace(run=lambda _name: run(on_created))
-
-    monkeypatch.setattr(jobs_transfer, "get_importer", _get_importer)
-
-
 async def test_import_records_the_new_collection_and_lists_keys_to_reenter(
     jobs_transfer, monkeypatch
 ):
-    context, tracker = _context(monkeypatch, jobs_transfer)
+    context, tracker = fake_transfer_context(monkeypatch, jobs_transfer)
     tracker.attach_collection = AsyncMock()
     new_id, transfer_id = uuid.uuid4(), uuid.uuid4()
 
@@ -230,7 +171,7 @@ async def test_import_records_the_new_collection_and_lists_keys_to_reenter(
             secrets_to_reenter=["pipeline.ctx.api_key"],
         )
 
-    _patch_import_run(jobs_transfer, monkeypatch, _run)
+    patch_import_run(jobs_transfer, monkeypatch, _run)
 
     result = await jobs_transfer.import_collection({}, "col-exports/x.dcexport", str(transfer_id))
 
@@ -243,7 +184,7 @@ async def test_import_records_the_new_collection_and_lists_keys_to_reenter(
 
 
 async def test_import_without_masked_keys_keeps_plain_counts(jobs_transfer, monkeypatch):
-    context, tracker = _context(monkeypatch, jobs_transfer)
+    context, tracker = fake_transfer_context(monkeypatch, jobs_transfer)
     _patch_import_engine(jobs_transfer, monkeypatch, uuid.uuid4())
 
     await jobs_transfer.import_collection({}, "col-exports/x.dcexport", str(uuid.uuid4()))
@@ -254,13 +195,13 @@ async def test_import_without_masked_keys_keeps_plain_counts(jobs_transfer, monk
 async def test_cancelled_import_is_marked_failed_and_the_cancellation_propagates(
     jobs_transfer, monkeypatch
 ):
-    context, tracker = _context(monkeypatch, jobs_transfer)
+    context, tracker = fake_transfer_context(monkeypatch, jobs_transfer)
     transfer_id = uuid.uuid4()
 
     async def _run(_on_created):
         raise asyncio.CancelledError  # an arq timeout or a shutdown
 
-    _patch_import_run(jobs_transfer, monkeypatch, _run)
+    patch_import_run(jobs_transfer, monkeypatch, _run)
 
     with pytest.raises(asyncio.CancelledError):
         await jobs_transfer.import_collection({}, "col-exports/x.dcexport", str(transfer_id))
@@ -277,13 +218,13 @@ async def test_cancelled_import_is_marked_failed_and_the_cancellation_propagates
 async def test_cancelled_import_propagates_even_when_marking_failed_fails(
     jobs_transfer, monkeypatch
 ):
-    context, tracker = _context(monkeypatch, jobs_transfer)
+    context, tracker = fake_transfer_context(monkeypatch, jobs_transfer)
     tracker.mark_failed = AsyncMock(side_effect=RuntimeError("db down"))
 
     async def _run(_on_created):
         raise asyncio.CancelledError
 
-    _patch_import_run(jobs_transfer, monkeypatch, _run)
+    patch_import_run(jobs_transfer, monkeypatch, _run)
 
     with pytest.raises(asyncio.CancelledError):
         await jobs_transfer.import_collection({}, "col-exports/x.dcexport", str(uuid.uuid4()))

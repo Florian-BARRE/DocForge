@@ -111,11 +111,8 @@ class BundleReader:
         if not path.is_file():
             raise BundleValidationError(f"bundle is missing blob {content_hash}")
         data = path.read_bytes()
-        digest = hashlib.sha256(data).hexdigest()
-        if digest != content_hash:
-            raise BundleValidationError(
-                f"blob content-address mismatch: file {content_hash} hashes to {digest}"
-            )
+        if hashlib.sha256(data).hexdigest() != content_hash:
+            raise BundleValidationError(f"blob content-address mismatch for {content_hash}")
         return data
 
     def _confined_file(self, rel_path: str) -> pathlib.Path:

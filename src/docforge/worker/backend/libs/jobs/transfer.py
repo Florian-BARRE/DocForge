@@ -7,10 +7,14 @@
 # downloads a bundle, VALIDATES it (manifest + per-file checksums) before any write, then restores it
 # as a BRAND-NEW collection with ids preserved (chunk id == Qdrant point id) — rolling the whole new
 # collection back on any failure. Both drive their `collection_transfer` row RUNNING → DONE/FAILED.
-# An import records its new collection on the row as soon as it exists (for the reaper, should the
-# worker be hard-killed), is marked FAILED on a cancellation or an arq timeout too, and lists in its
-# counts (``secrets_to_reenter``) the provider keys the bundle carried masked and that were imported
-# blank.
+# Each task claims its row first (PENDING → RUNNING) and does nothing when the claim fails: an arq
+# re-delivery of a transfer already running, finished or reaped never re-runs it. Every later write is
+# conditional on RUNNING, so a row the reaper failed meanwhile is never turned back into DONE. An
+# import records its new collection on the row as soon as it exists (for the reaper, should the
+# worker be hard-killed); an import that does not reach DONE — failed, cancelled, timed out, or reaped
+# under it — is marked FAILED and its collection rolled back, unless someone wrote to it meanwhile
+# (then it is kept and the row says so). The counts list (``secrets_to_reenter``) the provider keys
+# the bundle carried masked and that were imported blank.
 
 # ====== Standard Library Imports ======
 import asyncio
@@ -67,19 +71,51 @@ async def _grant_imported_collection(granting_key_id: str, collection_id: uuid.U
         )
 
 
-async def _mark_import_interrupted(tid: uuid.UUID, exc: BaseException) -> None:
-    """Mark an import FAILED after a cancellation or an arq timeout (best-effort, never raises).
-
-    The importer has already rolled its collection back; without this the row would stay RUNNING
-    until the reaper.
-    """
+def _interruption_message(exc: BaseException) -> str:
+    """The fixed public message of an import stopped by a cancellation (arq timeout, shutdown)."""
     reason = "cancelled" if isinstance(exc, asyncio.CancelledError) else type(exc).__name__
+    return f"import interrupted ({reason}); nothing was kept"
+
+
+async def _discard_import(tid: uuid.UUID, collection_id: uuid.UUID, started_at: datetime) -> None:
+    """Roll back the collection of an import that did not reach DONE, unless it was written to.
+
+    Best-effort, never raises: a collection left behind stays recorded on the row and is reported.
+    """
+    database = CONTEXT.database
     try:
-        await CONTEXT.database.transfer_tracker.mark_failed(
-            tid, f"import interrupted ({reason}); nothing was kept", datetime.now(UTC)
+        if not await database.transfer.discard_import(collection_id, started_at):
+            await database.transfer_tracker.mark_collection_kept(tid)
+    except Exception as exc:  # noqa: BLE001 — the import's own outcome must still propagate
+        CONTEXT.logger.error(
+            f"Could not roll back collection {collection_id} of import {tid}: {exc}"
         )
-    except Exception as mark_exc:  # noqa: BLE001 — the interruption itself must propagate
-        CONTEXT.logger.warning(f"Could not mark interrupted import {tid} failed: {mark_exc}")
+
+
+async def _close_failed_import(
+    tid: uuid.UUID, error: str, built: uuid.UUID | None, started_at: datetime
+) -> None:
+    """
+    Mark an import that did not reach DONE as FAILED, then undo the collection it finished building.
+
+    Best-effort, never raises. The row is failed FIRST and conditionally: only an import that still
+    owns its RUNNING row rolls back. When the row is already DONE (``mark_done`` committed and the
+    cancellation landed after it), nothing is touched; when it was reaped, the reaper owns the
+    collection. ``built`` is None while the importer had not returned: it rolls back on its own.
+
+    Args:
+        tid (uuid.UUID): The transfer row.
+        error (str): The failure message to store.
+        built (uuid.UUID | None): The complete collection the importer returned, if it had.
+        started_at (datetime): When the import was claimed (writes after it are someone else's).
+    """
+    try:
+        failed = await CONTEXT.database.transfer_tracker.mark_failed(tid, error, datetime.now(UTC))
+    except Exception as exc:  # noqa: BLE001 — the row stays RUNNING: the reaper settles it
+        CONTEXT.logger.warning(f"Could not mark import {tid} failed: {exc}")
+        return
+    if failed and built is not None:
+        await _discard_import(tid, built, started_at)
 
 
 async def export_collection(
@@ -98,7 +134,9 @@ async def export_collection(
     """
     database, settings = CONTEXT.database, CONTEXT.jobs_settings.transfer
     cid, tid = uuid.UUID(collection_id), uuid.UUID(transfer_id)
-    await database.transfer_tracker.mark_running(tid, datetime.now(UTC))
+    if not await database.transfer_tracker.mark_running(tid, datetime.now(UTC)):
+        CONTEXT.logger.warning(f"Export {tid} is no longer pending (re-delivered?): not run again")
+        return {}
 
     workspace = pathlib.Path(tempfile.mkdtemp(prefix="dcexport-"))
     work_dir, archive_path = workspace / "bundle", workspace / f"{tid}.dcexport"
@@ -126,7 +164,7 @@ async def export_collection(
             if settings.export_ttl_seconds > 0
             else None
         )
-        await database.transfer_tracker.set_artifact(
+        stamped = await database.transfer_tracker.set_artifact(
             tid,
             s3_key=key,
             size_bytes=size,
@@ -135,6 +173,11 @@ async def export_collection(
             counts=counts,
             expires_at=expires_at,
         )
+        if not stamped:
+            # Reaped meanwhile: no row references the object, so no GC would ever reclaim it.
+            CONTEXT.logger.warning(f"Export {tid} was reaped before it finished; dropping {key}")
+            await database.transfer.delete_bundle(key)
+            return {}
         await database.transfer_tracker.mark_done(
             tid, datetime.now(UTC), collection_id=cid, counts=counts
         )
@@ -182,11 +225,17 @@ async def import_collection(
         dict: ``{collection_id, collection_name, counts}`` — also stamped on the tracking row.
     """
     database = CONTEXT.database
-    tid = uuid.UUID(transfer_id)
-    await database.transfer_tracker.mark_running(tid, datetime.now(UTC))
+    tid, started_at = uuid.UUID(transfer_id), datetime.now(UTC)
+    if not await database.transfer_tracker.mark_running(tid, started_at):
+        CONTEXT.logger.warning(f"Import {tid} is no longer pending (re-delivered?): not run again")
+        return {}
 
     workspace = pathlib.Path(tempfile.mkdtemp(prefix="dcimport-"))
     archive_path, extract_dir = workspace / "bundle.dcexport", workspace / "extracted"
+    # The complete collection once the importer returns, and whether the row reached DONE: together
+    # they say what an interruption at any point must undo.
+    built: uuid.UUID | None = None
+    done = False
     try:
         # 1. Download + extract, then VALIDATE (manifest + per-file checksums) BEFORE any write.
         await database.transfer.download_bundle(s3_key, archive_path)
@@ -208,8 +257,10 @@ async def import_collection(
 
         # 2. Version-dispatched, transactional restore (rolls the new collection back on any failure).
         #    The new collection's id is recorded on the row the moment it exists (reaper rollback).
+        #    A row reaped meanwhile refuses it, and the importer then rolls its collection back.
         async def _record_created(collection_id: uuid.UUID) -> None:
-            await database.transfer_tracker.attach_collection(tid, collection_id)
+            if not await database.transfer_tracker.attach_collection(tid, collection_id):
+                raise RuntimeError("the transfer was reaped while the import was running")
 
         importer = get_importer(
             manifest.format_version,
@@ -219,18 +270,24 @@ async def import_collection(
             on_created=_record_created,
         )
         result = await importer.run(target_name)
+        built = result.collection_id
 
         # The counts snapshot also names the provider keys imported blank (only when there are any).
         counts: dict[str, Any] = dict(result.counts)
         if result.secrets_to_reenter:
             counts["secrets_to_reenter"] = result.secrets_to_reenter
-        await database.transfer_tracker.mark_done(
+        done = await database.transfer_tracker.mark_done(
             tid,
             datetime.now(UTC),
             collection_id=result.collection_id,
             collection_name=result.collection_name,
             counts=counts,
         )
+        if not done:
+            # Reaped while restoring: the row is FAILED, so the collection must not stay as if done.
+            CONTEXT.logger.error(f"Import {tid} was reaped before it finished; undoing it")
+            await _discard_import(tid, result.collection_id, started_at)
+            return {}
 
         # 3. Grant the creating key ownership of the imported collection (list-scoped CREATE keys;
         #    the façade no-ops on a wildcard / full-access key). Best-effort AFTER the transfer is
@@ -259,13 +316,14 @@ async def import_collection(
         }
     except Exception as exc:
         CONTEXT.logger.exception(f"Import failed for bundle {s3_key}: {exc}")
-        await database.transfer_tracker.mark_failed(
-            tid, f"{type(exc).__name__}: {exc}", datetime.now(UTC)
-        )
+        if not done:
+            await _close_failed_import(tid, f"{type(exc).__name__}: {exc}", built, started_at)
         raise
     except BaseException as exc:
+        # A cancellation after DONE (during the grant or the cleanup) leaves the import as it is.
         CONTEXT.logger.warning(f"Import of bundle {s3_key} interrupted: {type(exc).__name__}")
-        await _mark_import_interrupted(tid, exc)
+        if not done:
+            await _close_failed_import(tid, _interruption_message(exc), built, started_at)
         raise
     finally:
         shutil.rmtree(workspace, ignore_errors=True)

@@ -1953,7 +1953,12 @@ import stores those keys **empty** and lists them in the done transfer's
 `counts.secrets_to_reenter` (`["pipeline.<node>.<field>", "search.<node>.<field>", …]`, present only
 when there are some): enter them again on the new collection (`PATCH`) before ingesting or searching.
 An import that fails, is cancelled or times out leaves no collection behind: the half-built one is
-rolled back, and the stuck-transfer reaper rolls back that of a worker killed outright.
+rolled back, and the stuck-transfer reaper rolls back that of a worker killed outright. The new
+collection is listed as soon as it is created, so a hard kill is only noticed by the reaper later
+(`WORKER_TRANSFER_REAP_STALE_SECONDS`): if anyone wrote to the collection after the import began
+(an upload, a config change, any successful mutating call on it), it is **kept** rather than deleted
+with that work, and the failed transfer's `error` says so — check it and delete it if it is not
+wanted. A transfer is run once: a re-delivered task whose transfer is no longer pending does nothing.
 
 ### Poll a transfer
 

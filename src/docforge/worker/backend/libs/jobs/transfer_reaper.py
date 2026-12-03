@@ -8,7 +8,10 @@
 # TransferTrackerFacade), making it terminal + GC-reclaimable. Reuses WORKER_REAP_ENABLED as its
 # master switch; idempotent (a reaped row no longer matches RUNNING, so a re-run/second worker is a
 # no-op). A reaped IMPORT that had already created its collection left it half-imported: that
-# collection is rolled back (best-effort, logged), so it neither lingers nor holds the name.
+# collection is rolled back (best-effort, logged), so it neither lingers nor holds the name — unless
+# someone wrote to it after the import was claimed (an upload, a config change, any audited write):
+# then it is kept, logged, and the transfer's error says so, because deleting it would delete that
+# work too.
 
 # ====== Standard Library Imports ======
 from typing import Any
@@ -41,16 +44,22 @@ async def reap_stuck_transfers(ctx: dict[str, Any]) -> list[str]:
             f"(presumed orphaned by a worker crash/hard-kill): {ids}"
         )
 
-    # A reaped import's half-built collection is rolled back; one failure never stops the others.
+    # A reaped import's half-built collection is rolled back unless it was written to meanwhile
+    # (then kept and reported); one failure never stops the others.
+    database = CONTEXT.database
     for transfer in reaped:
         if transfer.orphan_collection_id is None:
             continue
         try:
-            await CONTEXT.database.transfer.rollback_collection(transfer.orphan_collection_id)
-            CONTEXT.logger.warning(
-                f"Rolled back collection {transfer.orphan_collection_id} left half-imported by "
-                f"reaped transfer {transfer.transfer_id}"
-            )
+            if await database.transfer.discard_import(
+                transfer.orphan_collection_id, transfer.started_at
+            ):
+                CONTEXT.logger.warning(
+                    f"Rolled back collection {transfer.orphan_collection_id} left half-imported by "
+                    f"reaped transfer {transfer.transfer_id}"
+                )
+            else:
+                await database.transfer_tracker.mark_collection_kept(transfer.transfer_id)
         except Exception as exc:  # noqa: BLE001 — the next orphan must still be rolled back
             CONTEXT.logger.error(
                 f"Could not roll back collection {transfer.orphan_collection_id} of reaped "
