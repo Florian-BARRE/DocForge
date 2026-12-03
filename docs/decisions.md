@@ -15,7 +15,10 @@ decision for the maintainer.
   deployment-wide `DOCUMENT_UPLOAD_MAX_BYTES` (1 GiB) and the handler still applies the collection's
   smaller one. Each route keeps the status its own size check always answered (`422` for a document and
   a preview source, `413` for an import bundle), so released SDKs map it as before. A unit guard fails
-  when a multipart route of the OpenAPI document has no ceiling.
+  when a multipart route of the OpenAPI document has no ceiling. It protects the disk and the parser,
+  not the bandwidth: the rest of a refused body is still received and discarded by the server, because
+  closing the connection mid-upload makes HTTP clients (the SDK) see a connection reset instead of the
+  refusal; bounding the bandwidth is the reverse proxy's concern.
 - **The routers receive their per-request settings, read once by the entry point**: `app/entrypoint.py`
   builds one `RouteSettings` (paging ceilings, bulk and queue-admission bounds, preview caps, job read
   settings, import staging, service identity and debug switch) and publishes it as

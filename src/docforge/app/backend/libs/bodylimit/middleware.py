@@ -141,7 +141,7 @@ class BodyLimitMiddleware:
     @staticmethod
     async def _refuse(scope: Scope, receive: Receive, send: Send, exc: RequestBodyTooLarge) -> None:
         """
-        Send the refusal in the ``detail`` shape the API's other errors use, closing the connection.
+        Send the refusal in the ``detail`` shape the API's other errors use, keeping the connection.
 
         Args:
             scope (Scope): The ASGI connection scope.
@@ -149,10 +149,11 @@ class BodyLimitMiddleware:
             send (Send): The ASGI send channel.
             exc (RequestBodyTooLarge): The refusal to answer.
         """
-        # 1. ``Connection: close`` — the unread rest of the body is never drained from the socket.
-        response = JSONResponse(
-            {"detail": exc.detail}, status_code=exc.status_code, headers={"Connection": "close"}
-        )
+        # 1. No ``Connection: close``: a client that writes its whole body before reading the answer
+        #    (httpx, the SDK) would get a connection reset instead of the refusal. The server reads
+        #    and DISCARDS the rest of the body once the response is complete — nothing reaches the
+        #    app, the parser or the disk; the bandwidth itself is the reverse proxy's concern.
+        response = JSONResponse({"detail": exc.detail}, status_code=exc.status_code)
         await response(scope, receive, send)
 
 

@@ -2,9 +2,11 @@
 # The body-limit gate behind a REAL HTTP server. An ASGI-level test cannot see how the server and the
 # client behave around a refusal sent while the client is still writing: a refusal that forces the
 # connection closed reaches a client that writes its whole body first (httpx, the SDK) as a connection
-# reset instead of the 422. These tests serve a capped upload route with uvicorn on a loopback socket
-# and post an over-ceiling body with httpx, declared length and chunked, asserting the client gets the
-# refusal and the handler never runs.
+# reset instead of the 422 — depending on timing, so a plain post does not show it reliably. These
+# tests serve a capped upload route with uvicorn on a loopback socket: httpx posts an over-ceiling body
+# (declared length and chunked) and gets the refusal, and a raw client checks the deterministic part —
+# the refused connection stays open, the server discards the rest of the body, and the same connection
+# answers the next request.
 
 # ====== Standard Library Imports ======
 import importlib.util
@@ -88,6 +90,53 @@ def test_declared_over_ceiling_body_gets_the_422_not_a_connection_reset(served) 
 
     assert response.status_code == 422
     assert "exceeds the limit" in response.json()["detail"]
+    assert "handler" not in seen
+
+
+_CRLF = "\r\n"
+
+
+def _read_response_head(reader) -> tuple[bytes, dict[str, str]]:
+    """Read one response's status line and headers from a raw socket reader."""
+    status_line = reader.readline()
+    headers: dict[str, str] = {}
+    while (line := reader.readline()) not in (b"\r\n", b""):
+        name, _, value = line.decode().partition(":")
+        headers[name.strip().lower()] = value.strip()
+    return status_line, headers
+
+
+def test_refused_connection_stays_open_and_discards_the_rest_of_the_body(served) -> None:
+    """The refusal must not close the connection under a client still sending: the server answers,
+    reads and drops the rest of the declared body, then serves the next request on the same socket."""
+    base_url, seen = served
+    port = int(base_url.rsplit(":", 1)[1])
+    body, content_type = _multipart()
+    request_head = _CRLF.join(
+        [
+            "POST /capped HTTP/1.1",
+            "Host: test",
+            f"Content-Type: {content_type}",
+            f"Content-Length: {len(body)}",
+            "",
+            "",
+        ]
+    )
+
+    with socket.create_connection(("127.0.0.1", port), timeout=30) as conn:
+        reader = conn.makefile("rb")
+        # 1. Headers only: the gate refuses on the declared length before a byte of body is read.
+        conn.sendall(request_head.encode())
+        status_line, headers = _read_response_head(reader)
+        reader.read(int(headers["content-length"]))
+        assert b" 422 " in status_line
+        assert headers.get("connection", "").lower() != "close"
+
+        # 2. The client finishes its upload (the server discards it), then reuses the connection.
+        conn.sendall(body)
+        conn.sendall(_CRLF.join(["GET /capped HTTP/1.1", "Host: test", "", ""]).encode())
+        follow_up, _ = _read_response_head(reader)
+        assert b" 405 " in follow_up
     assert "handler" not in seen
 
 

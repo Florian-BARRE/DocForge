@@ -1,9 +1,13 @@
 # ====== Code Summary ======
 # BodyLimitRules — which request bodies the body-limit gate caps, and at how many bytes. A rule names
 # one route (its method and its concrete-path pattern), the most bytes its whole request body may
-# carry, and the status its refusal keeps (the one the route's own size check has always answered). The upload routes are multipart: FastAPI parses (and spools to disk) the WHOLE body before
-# their handler runs, so a handler-side size check protects neither the disk nor the bandwidth; the
-# gate applies these ceilings to the raw stream instead, before the multipart parser sees a byte.
+# carry, and the status its refusal keeps (the one the route's own size check has always answered).
+# The upload routes are multipart: FastAPI parses (and spools to disk) the WHOLE body before their
+# handler runs, so a handler-side size check does not protect the disk; the gate applies these
+# ceilings to the raw stream instead, before the multipart parser sees a byte. It protects the disk
+# and the parser, not the bandwidth: the server still receives and discards the rest of a refused
+# body (cutting the connection would hide the refusal from the client), which the reverse proxy
+# bounds if it must.
 
 # ====== Standard Library Imports ======
 import re

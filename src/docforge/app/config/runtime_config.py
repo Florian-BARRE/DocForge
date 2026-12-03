@@ -84,7 +84,7 @@ class RUNTIME_CONFIG(EnvConfigLoader):
     # Deployment-wide ceiling on ONE uploaded document (POST /documents), enforced on the raw request
     # stream before the multipart body is parsed and spooled to disk. A collection's own
     # max_file_size_bytes still applies (422) and cannot raise it: the collection is named inside the
-    # body, so only this ceiling is known while the body arrives. Past it → 413. Default 1 GiB (the
+    # body, so only this ceiling is known while the body arrives. Past it → 422. Default 1 GiB (the
     # admission path holds the whole document in memory, so far larger is not served anyway).
     DOCUMENT_UPLOAD_MAX_BYTES: int = env(
         "DOCUMENT_UPLOAD_MAX_BYTES", cast=int, default=1024 * 1024 * 1024
