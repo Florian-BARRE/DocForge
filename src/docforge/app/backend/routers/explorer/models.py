@@ -219,7 +219,10 @@ class ChunkEnabledResult(BaseModel):
         description="Postgres committed but the Qdrant sync failed — stale until reconciled.",
     )
     search_sync_error: str | None = Field(
-        default=None, description="The Qdrant failure message when search_sync_pending is set."
+        default=None,
+        description="Why the search-store sync failed when search_sync_pending is set: the raw "
+        "message for a caller with read_technical, else a fixed sentence and the request's "
+        "correlation id.",
     )
 
 
@@ -247,7 +250,10 @@ class BulkChunkEnabledResponse(BaseModel):
         description="Postgres committed but the Qdrant sync failed — stale until reconciled.",
     )
     search_sync_error: str | None = Field(
-        default=None, description="The Qdrant failure message when search_sync_pending is set."
+        default=None,
+        description="Why the search-store sync failed when search_sync_pending is set: the raw "
+        "message for a caller with read_technical, else a fixed sentence and the request's "
+        "correlation id.",
     )
 
 

@@ -12,6 +12,9 @@ from typing import Any
 # ====== Third-Party Library Imports ======
 from pydantic import BaseModel, Field
 
+# ====== Internal Project Imports ======
+from shared_libs.observability import ConfigDumpHelpers
+
 
 class TransferAccepted(BaseModel):
     """
@@ -59,7 +62,9 @@ class TransferStatus(BaseModel):
     progress: int = Field(..., description="Coarse completion percentage (0-100).")
     stage: str | None = Field(None, description="Current engine stage label, when running.")
     counts: dict[str, Any] | None = Field(None, description="Per-table counts snapshot.")
-    error: str | None = Field(None, description="Failure message (verbatim) when failed.")
+    error: str | None = Field(
+        None, description="Failure message when failed (verbatim, credentials redacted)."
+    )
     collection_id: str | None = Field(
         None, description="Export: source collection. Import: the new collection once done."
     )
@@ -94,7 +99,8 @@ class TransferStatus(BaseModel):
             progress=row.progress,
             stage=row.stage,
             counts=row.counts,
-            error=row.error,
+            # Never a credential (old rows included).
+            error=ConfigDumpHelpers.redact_text(row.error) if row.error is not None else None,
             collection_id=str(row.collection_id) if row.collection_id is not None else None,
             collection_name=row.collection_name,
             size_bytes=row.size_bytes,

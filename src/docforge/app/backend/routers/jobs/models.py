@@ -11,6 +11,7 @@ from typing import Any
 from pydantic import BaseModel, Field
 
 # ====== Internal Project Imports ======
+from shared_libs.observability import ConfigDumpHelpers
 from shared_libs.services.db.postgresql.tables import JobStatus as JobStatusEnum
 
 # A RUNNING job idle longer than this shows as ``stalled`` — an EARLY warning the UI can surface
@@ -200,7 +201,8 @@ class JobStatus(BaseModel):
             cancel_requested=bool(getattr(job, "cancel_requested", False)),
             progress=job.progress,
             current_stage=job.current_stage,
-            error=job.error,
+            # Never a credential, whoever reads it (old rows included).
+            error=ConfigDumpHelpers.redact_text(job.error) if job.error is not None else None,
             attempt=job.attempt,
             started_at=job.started_at,
             finished_at=job.finished_at,

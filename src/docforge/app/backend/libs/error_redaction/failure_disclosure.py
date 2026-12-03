@@ -62,5 +62,12 @@ class FailureDisclosure:
         # 2. Everyone else gets the fixed sentence, never a masked copy of the raw text.
         return cls.public_text(sentence, reference)
 
+    @classmethod
+    def optional(
+        cls, raw: str | None, sentence: str, principal: AuthPrincipal, reference: str | None
+    ) -> str | None:
+        """The same rule for an optional failure field: None stays None."""
+        return None if raw is None else cls.for_principal(raw, sentence, principal, reference)
+
 
 __all__ = ["FailureDisclosure"]

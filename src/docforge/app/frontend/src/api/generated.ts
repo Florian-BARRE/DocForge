@@ -2630,7 +2630,7 @@ export interface components {
             results?: components["schemas"]["ChunkEnabledResult"][];
             /**
              * Search Sync Error
-             * @description The Qdrant failure message when search_sync_pending is set.
+             * @description Why the search-store sync failed when search_sync_pending is set: the raw message for a caller with read_technical, else a fixed sentence and the request's correlation id.
              */
             search_sync_error?: string | null;
             /**
@@ -3238,7 +3238,7 @@ export interface components {
             reindex_required: boolean;
             /**
              * Search Sync Error
-             * @description The Qdrant failure message when search_sync_pending is set.
+             * @description Why the search-store sync failed when search_sync_pending is set: the raw message for a caller with read_technical, else a fixed sentence and the request's correlation id.
              */
             search_sync_error?: string | null;
             /**
@@ -9036,7 +9036,7 @@ export interface components {
             dense_dim?: number | null;
             /**
              * Error
-             * @description Failure message (verbatim) when failed.
+             * @description Failure message when failed (verbatim, credentials redacted).
              */
             error?: string | null;
             /**

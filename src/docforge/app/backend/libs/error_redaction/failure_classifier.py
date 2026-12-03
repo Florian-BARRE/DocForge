@@ -1,8 +1,9 @@
 # ====== Code Summary ======
 # FailureCategoryClassifier — maps a stored failure class name (``job.error_type``: an exception
 # class name, or a reason code a lifecycle sweep stamps) onto its public FailureCategory. The name is
-# the only input: the stored message is never parsed, so nothing it carries can leak into the
-# category. An unknown name falls back to INTERNAL.
+# the main input, with the job's status: a CANCELLED job is ``cancelled`` whatever the cancel path
+# recorded (a forced cancel stores no class name). The stored message is never parsed, so nothing it
+# carries can leak into the category. An unknown name falls back to INTERNAL.
 
 # ====== Local Project Imports ======
 from .failure_category import FailureCategory
@@ -53,7 +54,11 @@ _BY_ERROR_TYPE: dict[str, FailureCategory] = {
     "ParseMemoryExceededError": FailureCategory.DOCUMENT_UNPROCESSABLE,
     # Lifecycle.
     "worker_killed": FailureCategory.WORKER_INTERRUPTED,
+    "rebuild_incomplete": FailureCategory.INCOMPLETE,
 }
+
+# The job status whose failure is a cancellation, whatever class name (if any) was recorded.
+_CANCELLED_STATUS = "cancelled"
 
 
 class FailureCategoryClassifier:
@@ -66,18 +71,22 @@ class FailureCategoryClassifier:
         )
 
     @staticmethod
-    def from_error_type(error_type: str | None) -> FailureCategory:
+    def from_error_type(error_type: str | None, status: str | None = None) -> FailureCategory:
         """
-        Return the public category of a stored failure class name.
+        Return the public category of a stored failure.
 
         Args:
             error_type (str | None): The exception class name or reason code (``job.error_type``);
                 None when the failure recorded no class.
+            status (str | None): The job's status value; ``cancelled`` wins over the class name.
 
         Returns:
             FailureCategory: The matching category, INTERNAL for an unknown or missing name.
         """
-        # 1. An exact name match only: the stored message is never read.
+        # 1. A cancelled job is a cancellation, whichever path recorded it (with or without a class).
+        if status == _CANCELLED_STATUS:
+            return FailureCategory.CANCELLED
+        # 2. An exact name match only: the stored message is never read.
         if error_type is None:
             return FailureCategory.INTERNAL
         return _BY_ERROR_TYPE.get(error_type, FailureCategory.INTERNAL)

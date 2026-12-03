@@ -29,19 +29,20 @@ class JobErrorDisclosure:
         raise TypeError("JobErrorDisclosure is a static-only class and cannot be instantiated.")
 
     @staticmethod
-    def public_error(error_type: str | None, job_id: str) -> str:
+    def public_error(error_type: str | None, job_id: str, status: str | None = None) -> str:
         """
         The public form of a job failure: its category label, the category and the job reference.
 
         Args:
             error_type (str | None): The stored failure class name (``job.error_type``).
             job_id (str): The job's id, the reference that finds the detail in the worker logs.
+            status (str | None): The job's status value (a cancelled job reads ``cancelled``).
 
         Returns:
             str: e.g. ``"A provider the pipeline calls could not be reached. [provider_unreachable]
             (reference: job <id>)"``.
         """
-        category = FailureCategoryClassifier.from_error_type(error_type)
+        category = FailureCategoryClassifier.from_error_type(error_type, status)
         return FailureDisclosure.public_text(
             f"{category.label} [{category.value}]", f"job {job_id}"
         )
@@ -53,6 +54,7 @@ class JobErrorDisclosure:
         *,
         error_type: str | None,
         job_id: str,
+        status: str | None,
         principal: AuthPrincipal,
     ) -> str | None:
         """
@@ -62,18 +64,19 @@ class JobErrorDisclosure:
             error (str | None): The stored failure message (None when the job did not fail).
             error_type (str | None): The stored failure class name.
             job_id (str): The job's id.
+            status (str | None): The job's status value.
             principal (AuthPrincipal): The authenticated caller.
 
         Returns:
-            str | None: None without an error, the stored text for a read_technical caller, else the
-            public category sentence.
+            str | None: None without an error, the stored text minus its credentials for a
+            read_technical caller, else the public category sentence.
         """
         # 1. Nothing failed — nothing to serve.
         if error is None:
             return None
         # 2. One rule for every failure text the API serves.
         return FailureDisclosure.for_principal(
-            error, cls.public_error(error_type, job_id), principal, reference=None
+            error, cls.public_error(error_type, job_id, status), principal, reference=None
         )
 
     @classmethod
@@ -82,11 +85,12 @@ class JobErrorDisclosure:
         Return a job model whose ``error`` field is served as the caller may see it.
 
         Args:
-            model (BaseModel): A response model carrying ``error``, ``error_type`` and ``job_id``.
+            model (BaseModel): A response model carrying ``error``, ``error_type``, ``status`` and
+                ``job_id``.
             principal (AuthPrincipal): The authenticated caller.
 
         Returns:
-            BaseModel: The same model for a technical reader, else a copy with the public error.
+            BaseModel: The same model when nothing changes, else a copy with the served error.
         """
         # 1. Only copy when the served error actually differs.
         error = getattr(model, "error", None)
@@ -94,6 +98,7 @@ class JobErrorDisclosure:
             error,
             error_type=getattr(model, "error_type", None),
             job_id=str(getattr(model, "job_id", "")),
+            status=getattr(model, "status", None),
             principal=principal,
         )
         return model if served == error else model.model_copy(update={"error": served})

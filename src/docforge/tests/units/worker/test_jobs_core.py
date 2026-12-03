@@ -562,8 +562,8 @@ async def test_replay_failure_fails_the_job_but_keeps_the_document_status(
     database.ingestion.mark_replay_failed.assert_awaited_once()
     warned_id, warning = database.ingestion.mark_replay_failed.await_args.args
     assert warned_id == document_id and "Replay from 'chunk' failed" in warning
-    assert "embed exploded" in warning
-    database.jobs.mark_failed.assert_awaited_once()
+    assert "embed exploded" not in warning  # read_text reads the warning: the cause is on the job
+    assert "embed exploded" in database.jobs.mark_failed.await_args.kwargs["error"]
 
 
 async def test_replay_never_downloads_the_original_bytes(jobs_core, monkeypatch) -> None:

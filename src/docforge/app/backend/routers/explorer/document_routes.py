@@ -43,7 +43,11 @@ async def _failure_reason(document: Document, principal: AuthPrincipal) -> str |
     if job is None:
         return None
     return JobErrorDisclosure.for_principal(
-        job.error, error_type=job.error_type, job_id=str(job.id), principal=principal
+        job.error,
+        error_type=job.error_type,
+        job_id=str(job.id),
+        status=str(getattr(job.status, "value", job.status)),
+        principal=principal,
     )
 
 

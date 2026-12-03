@@ -16,7 +16,13 @@ decision for the maintainer.
   raw text, because it is how an operator diagnoses a provider fault, with the credentials redacted at
   read time (URL userinfo, secret query parameters, bearer tokens). Stored rows are unchanged; the
   rule applies at read time. The response shapes and codes are unchanged, so released SDKs are
-  unaffected.
+  unaffected. The same rule covers a chunk toggle's `search_sync_error`; a failed replay's document
+  `warning_reason` is a fixed sentence naming the stage (old raw rows rewritten at read time); a
+  cancelled job reads `cancelled` from its status. On the `read_technical` surface every failure
+  text (job error, stage event detail, transfer error, preview error and trace, health build
+  error) is redacted at read time; the redaction matches any parameter or field whose name ends in
+  `key`, `token`, `secret`, `password`, `signature` or `credential` (query, JSON or `key: value`)
+  and `Bearer` / `Basic` values.
 - **The collection list never calls a collection ready without a probe**: after every committed blob
   write (create, PATCH, pipeline edit, restore, snippet, import) the app probes the collection in the
   background (capped at 60 s, one at a time per collection, never failing the write), and each

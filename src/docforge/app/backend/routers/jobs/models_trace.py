@@ -9,6 +9,9 @@ from typing import Any
 # ====== Third-Party Library Imports ======
 from pydantic import BaseModel, Field
 
+# ====== Internal Project Imports ======
+from shared_libs.observability import ConfigDumpHelpers
+
 
 class JobEvent(BaseModel):
     """One node of the job's execution trace — written by the worker.
@@ -105,7 +108,10 @@ class JobEvent(BaseModel):
             node_kind=event.node_kind,
             started_at=event.started_at,
             finished_at=event.finished_at,
-            detail=event.detail,
+            # Never a credential (old rows included).
+            detail=ConfigDumpHelpers.redact_text(event.detail)
+            if event.detail is not None
+            else None,
             prompt_tokens=event.prompt_tokens,
             completion_tokens=event.completion_tokens,
             cost_usd=None if event.cost_usd is None else float(event.cost_usd),

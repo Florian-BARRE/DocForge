@@ -907,8 +907,9 @@ curl -s http://localhost:10040/api/v1/documents/d4c3...
 A `DocumentListItem` carries `id, filename, format, status` (`pending`/`processing`/`done`/
 `failed`), `page_count`, `file_size`, `created_at`, `title`, `language`, `enabled`, `chunk_count`
 (chunks persisted at ingestion — `0` = empty, `null` = unknown/legacy), and `warning_reason` (a
-non-fatal warning on a `done` document — e.g. a run that completed but produced `0` chunks; `null`
-when none). A `0`-chunk run resolves to `done`-with-`warning_reason`, never `failed`.
+non-fatal warning on a `done` document — e.g. a run that completed but produced `0` chunks, or a
+failed replay, named by its stage only: the cause stays on the replay job; `null` when none). A
+`0`-chunk run resolves to `done`-with-`warning_reason`, never `failed`.
 
 `DocumentDetail` adds `collection_id`, `mime_type`, `source_kind`, `source_hash`,
 `pdf_blob_hash`, `simhash`, `pipeline_version`, and a `metadata` array of resolved
@@ -1956,7 +1957,7 @@ auto-granted ownership of the collection its import produces.
 | `transfer_id` / `kind` / `status` | The handle, the direction, and `pending`/`running`/`done`/`failed` |
 | `progress` / `stage` | Coarse 0–100 percentage and the current engine stage label |
 | `counts` | Per-table snapshot (`{"documents": n, "chunks": m, …}`) |
-| `error` | The failure message, verbatim, when `failed` |
+| `error` | The failure message, verbatim with its credentials redacted, when `failed` |
 | `collection_id` / `collection_name` | Export → the source collection; import → the **new** collection once done |
 | `size_bytes` / `format_version` / `dense_dim` | The produced bundle's facts (done export only) |
 | `expires_at` | When a produced bundle may be garbage-collected |

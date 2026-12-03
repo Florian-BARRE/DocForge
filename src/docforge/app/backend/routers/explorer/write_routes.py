@@ -55,7 +55,7 @@ async def set_chunk_enabled(
     return ExplorerHelpers.chunk_toggle(
         result.outcomes[0],
         search_sync_pending=result.search_sync_pending,
-        search_sync_error=result.search_sync_error,
+        search_sync_error=ExplorerHelpers.served_sync_error(result.search_sync_error, principal),
     )
 
 
@@ -90,7 +90,7 @@ async def set_chunks_enabled(
         results=[ExplorerHelpers.chunk_toggle(outcome) for outcome in result.outcomes],
         not_found=not_found,
         search_sync_pending=result.search_sync_pending,
-        search_sync_error=result.search_sync_error,
+        search_sync_error=ExplorerHelpers.served_sync_error(result.search_sync_error, principal),
     )
 
 

@@ -19,13 +19,17 @@ from typing import Any
 # scheme, host, port, path and query are preserved for diagnostics.
 _URL_USERINFO = re.compile(r"(://)[^/@\s]+@")
 
-# A credential carried in a URL query string (``?api_key=…``, ``&token=…``) or echoed as a bearer
-# header value: only the value is redacted, the parameter or scheme name stays for diagnostics.
-_QUERY_SECRET = re.compile(
-    r"([?&](?:api[_-]?key|key|token|access[_-]?token|secret|password|sig|signature)=)[^&#\s'\"]+",
+# A credential echoed by name, in a query string (``?api_key=…``, ``&X-Amz-Signature=…``), a JSON or
+# ``key: value`` form (``"client_secret": "…"``) or a form body: any name ENDING in one of these words
+# (any prefix, any case), so ``refresh_token`` / ``X-Amz-Security-Token`` match and ``max_tokens``
+# does not. Only the value is redacted, the name stays for diagnostics.
+_SECRET_NAME = r"[A-Za-z0-9_.-]*(?:key|token|secret|password|passwd|signature|credential|sig)"
+_NAMED_SECRET = re.compile(
+    r"((?<![A-Za-z0-9_.-])[\"']?" + _SECRET_NAME + r"[\"']?\s*[:=]\s*[\"']?)[^\"'\s&#,;})\]]+",
     re.IGNORECASE,
 )
-_BEARER_TOKEN = re.compile(r"(\bBearer\s+)[A-Za-z0-9._~+/=-]+", re.IGNORECASE)
+# An HTTP authorization value echoed in a message (``Bearer …``, ``Basic …``).
+_AUTH_SCHEME = re.compile(r"(\b(?:Bearer|Basic)\s+)[A-Za-z0-9._~+/=-]+", re.IGNORECASE)
 
 
 class ConfigDumpHelpers:
@@ -50,13 +54,14 @@ class ConfigDumpHelpers:
             text (str): The free-text string to scrub (e.g. an exception message).
 
         Returns:
-            str: The same string with every URL/DSN userinfo replaced by ``scheme://***@``, and every
-            secret query-parameter value and bearer token replaced by ``***``.
+            str: The same string with every URL/DSN userinfo replaced by ``scheme://***@``, and the
+            value of every secret-named parameter or field and of every Bearer / Basic credential
+            replaced by ``***``.
         """
         # 1. Replace only the credentials segment of each occurrence, in place.
         text = _URL_USERINFO.sub(r"\1***@", text)
-        text = _QUERY_SECRET.sub(r"\1***", text)
-        return _BEARER_TOKEN.sub(r"\1***", text)
+        text = _NAMED_SECRET.sub(r"\1***", text)
+        return _AUTH_SCHEME.sub(r"\1***", text)
 
     @classmethod
     def masked(cls, config: Any) -> str:
@@ -74,8 +79,9 @@ class ConfigDumpHelpers:
         Returns:
             str: The rendered config with all URL/DSN credentials redacted.
         """
-        # 1. Stringify through the library (name-based masking), then scrub value-embedded userinfo.
-        return cls.redact_text(str(config))
+        # 1. Stringify through the library (name-based masking already rendered the secret-named
+        #    values), then scrub the value-embedded userinfo.
+        return _URL_USERINFO.sub(r"\1***@", str(config))
 
 
 __all__ = ["ConfigDumpHelpers"]

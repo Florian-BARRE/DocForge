@@ -107,9 +107,10 @@ async def test_a_failed_replay_keeps_the_document_status_and_only_warns(jobs_cor
     handler = FailureHandler(services)
     doc_id = uuid.uuid4()
 
-    await handler.mark_document_failed(doc_id, "chunk", "boom")
-    await handler.mark_document_failed(doc_id, None, "boom")
+    await handler.mark_document_failed(doc_id, "chunk")
+    await handler.mark_document_failed(doc_id, None)
 
     ingestion.mark_failed.assert_awaited_once_with(doc_id)
     warning = ingestion.mark_replay_failed.await_args.args[1]
-    assert "Replay from 'chunk' failed (boom)" in warning
+    # A fixed sentence naming the stage: the cause stays on the job (read_text reads the warning).
+    assert warning.startswith("Replay from 'chunk' failed — the previous chunks")
