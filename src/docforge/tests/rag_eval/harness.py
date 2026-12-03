@@ -117,26 +117,60 @@ class DocForgeClient:
                 removed += 1
         return removed
 
-    def create_collection(self, name: str, pipeline: dict) -> str:
-        response = self._client.post(
-            "/collections",
-            json={
-                "name": name,
-                "supported_formats": ["html"],
-                "max_file_size_bytes": 20_000_000,
-                "fields": [],
-                "pipeline": pipeline,
-            },
-        )
+    def create_collection(
+        self,
+        name: str,
+        pipeline: dict,
+        supported_formats: tuple[str, ...] = ("html",),
+        search_preset: str | None = None,
+    ) -> str:
+        """Create a collection on ``pipeline``; ``search_preset`` None = the stock search blob."""
+        body: dict = {
+            "name": name,
+            "supported_formats": list(supported_formats),
+            "max_file_size_bytes": 20_000_000,
+            "fields": [],
+            "pipeline": pipeline,
+        }
+        if search_preset is not None:
+            body["search_preset"] = search_preset
+        response = self._client.post("/collections", json=body)
         return response.raise_for_status().json()["id"]
+
+    def get_collection(self, collection_id: str) -> dict:
+        """The stored collection (its ``search`` blob included for a technical-read key)."""
+        return self._client.get(f"/collections/{collection_id}").raise_for_status().json()
+
+    def update_search(self, collection_id: str, search: dict) -> None:
+        """Replace the collection's search pipeline blob (validated server side)."""
+        self._client.patch(
+            f"/collections/{collection_id}", json={"search": search}
+        ).raise_for_status()
+
+    def metrics_text(self) -> str | None:
+        """
+        The Prometheus exposition of the API process, or None when it is not served.
+
+        ``/metrics`` lives outside the ``/api/v1`` prefix and answers 404 when METRICS_ENABLED is
+        off: the caller then reports the measure as unavailable instead of inventing one.
+        """
+        try:
+            response = self._client.get(self._client.base_url.copy_with(path="/metrics"))
+        except httpx.HTTPError:
+            return None
+        return response.text if response.status_code == 200 else None
 
     def delete_collection(self, collection_id: str) -> None:
         self._client.delete(f"/collections/{collection_id}")
 
     def upload(self, collection_id: str, filename: str, html: str) -> str:
+        return self.upload_file(collection_id, filename, html.encode("utf-8"), "text/html")
+
+    def upload_file(self, collection_id: str, filename: str, data: bytes, media_type: str) -> str:
+        """Upload one file into the collection and return its ingestion job id."""
         response = self._client.post(
             "/documents",
-            files={"file": (filename, html.encode("utf-8"), "text/html")},
+            files={"file": (filename, data, media_type)},
             data={"collection_id": collection_id},
         )
         return response.raise_for_status().json()["job_id"]
@@ -178,24 +212,29 @@ class DocForgeClient:
         return done
 
     def search(self, collection_id: str, query: str, limit: int, retries: int = 2) -> list[str]:
+        """Top-`limit` chunk texts for a query, best-first (the ranked list the metric scores)."""
+        payload = self.search_payload(
+            collection_id, {"query": query, "limit": limit}, retries=retries
+        )
+        return [hit.get("text") or "" for hit in (payload or {}).get("hits", [])]
+
+    def search_payload(self, collection_id: str, body: dict, retries: int = 2) -> dict | None:
         """
-        Top-`limit` chunk texts for a query, best-first (the ranked list the metric scores).
+        The search response for one request body, or None when the search kept failing.
 
         The search pipeline has its own wall-clock cap and, on a CPU-bound / contended embedder, a
         cold query encode can breach it (surfaced as a 422 by the API). That is transient, so retry a
-        couple of times; a query that still fails scores as an empty ranking (a miss) rather than
-        aborting the whole benchmark.
+        couple of times; a query that still fails returns None, which the caller scores as an empty
+        ranking (a miss) rather than aborting the whole benchmark.
         """
         for attempt in range(retries + 1):
-            response = self._client.post(
-                f"/collections/{collection_id}/search", json={"query": query, "limit": limit}
-            )
+            response = self._client.post(f"/collections/{collection_id}/search", json=body)
             if response.status_code == 200:
-                return [hit.get("text") or "" for hit in response.json().get("hits", [])]
+                return response.json()
             if response.status_code == 422 and "exceeded" in response.text and attempt < retries:
                 continue  # embedder was cold/contended — retry
             break
-        return []
+        return None
 
 
 _DEFAULT_BASE = "http://localhost:10040/api/v1"
