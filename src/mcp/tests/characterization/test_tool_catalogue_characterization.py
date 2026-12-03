@@ -1,6 +1,6 @@
 # ====== Code Summary ======
 # Characterization (safety net) of the registered tool catalogue, recorded on main before the tool
-# groups are reorganised (R-26). The catalogue the SERVER registers (build_mcp, no transport, no
+# groups are reorganised. The catalogue the SERVER registers (build_mcp, no transport, no
 # network) must equal the committed wire snapshot tests/contract/tools_snapshot.json - the same
 # names, descriptions, input schemas and annotations the contract test pins over HTTP - so moving
 # the register() closures into per-group units cannot add, drop or rename a tool, nor change a

@@ -5,7 +5,7 @@
 # (``pipelines/nodes``, ``pipelines/ingest/nodes``, ``pipelines/search/nodes``) and fails on a NEW
 # forbidden import or use. The injected-provider network clients (httpx, openai, langchain_*) and the
 # documented process-local state (client pools, the docling parse subprocess + its temp file) are NOT
-# forbidden. It complements ``characterization/pipelines/test_import_graph.py`` (R-15), which pins the
+# forbidden. It complements ``characterization/pipelines/test_import_graph.py``, which pins the
 # pipelines -> services edge package-wide (and allows ONE non-node edge, ``preview/projector.py``): this
 # one pins the broader "node never reaches a store, an env var or the global config" contract.
 # Today the node trees are clean, so ``_ALLOWED`` is empty: a node that really needs an exception

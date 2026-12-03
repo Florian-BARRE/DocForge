@@ -1,7 +1,7 @@
-"""rebuild_index API surface: the admission route (202 / 404 / 409 active / 409 busy / 503), the
-409 ``rebuild_index_active`` on upload + single + bulk reingest while a rebuild is live, and the bulk
-reingest 409 ``rebuild_index_required`` while the store lacks a named vector. Facades + queue mocked.
-"""
+# ====== Code Summary ======
+# rebuild_index API surface: the admission route (202 / 404 / 409 active / 409 busy / 503), the
+# 409 ``rebuild_index_active`` on upload + single + bulk reingest while a rebuild is live, and the bulk
+# reingest 409 ``rebuild_index_required`` while the store lacks a named vector. Facades + queue mocked.
 
 import uuid
 from types import SimpleNamespace

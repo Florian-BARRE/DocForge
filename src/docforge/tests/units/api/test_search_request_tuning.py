@@ -1,19 +1,22 @@
-"""Search route — per-request tuning (C3) and the blank-query browse pointer.
-
-The service is mocked; these pin the wire contract: the knobs reach the service as a SearchTuning, the
-default response is unchanged (no debug keys), debug adds fusion_score/rerank_score per hit (also on
-top of a projection), a SearchTuningError is a 422, score_kind follows a skipped rerank / fusion
-override, and a blank or missing query 422s pointing at the browse endpoint.
-"""
+# ====== Code Summary ======
+# Search route — per-request tuning (C3) and the blank-query browse pointer.
+#
+# The service is mocked; these pin the wire contract: the knobs reach the service as a SearchTuning, the
+# default response is unchanged (no debug keys), debug adds fusion_score/rerank_score per hit (also on
+# top of a projection), a SearchTuningError is a 422, score_kind follows a skipped rerank / fusion
+# override, and a blank or missing query 422s pointing at the browse endpoint.
 
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
 
+from backend.context import CONTEXT
+from backend.libs.search import SearchTuning, SearchTuningError
+from backend.libs.search import service as service_module
 from shared_libs.pipelines.search import SearchPipeline
 from shared_libs.public_models import FieldType
-from shared_libs.public_models.search import Hit, SearchResult
+from shared_libs.public_models.search import FUSION_FLAG, RERANK_FLAG, Hit, SearchResult
 
 _URL = "/api/v1/collections/33333333-3333-3333-3333-333333333333/search"
 
@@ -39,7 +42,6 @@ def _pipeline_with_embed() -> dict:
 
 def _wire(monkeypatch, search_blob: dict, hits: list[Hit]) -> AsyncMock:
     """Patch the collection reads + the search service; return the search() mock."""
-    from backend.context import CONTEXT  # noqa: PLC0415
 
     collection = SimpleNamespace(pipeline=_pipeline_with_embed(), search=search_blob)
     monkeypatch.setattr(CONTEXT.database.collections, "get", AsyncMock(return_value=collection))
@@ -71,7 +73,6 @@ _FUSED = Hit(
 
 def test_default_request_passes_an_untuned_search_and_no_debug_keys(client, monkeypatch) -> None:
     """No tuning knob → an all-default SearchTuning; hits carry no fusion/rerank keys."""
-    from backend.libs.search import SearchTuning  # noqa: PLC0415
 
     search = _wire(monkeypatch, {}, [_RERANKED])
     body = client.post(_URL, json={"query": "audit"}).json()
@@ -83,7 +84,6 @@ def test_default_request_passes_an_untuned_search_and_no_debug_keys(client, monk
 
 def test_knobs_reach_the_service(client, monkeypatch) -> None:
     """min_score / rerank / fusion / debug arrive verbatim on the SearchTuning."""
-    from backend.libs.search import SearchTuning  # noqa: PLC0415
 
     search = _wire(monkeypatch, {}, [])
     payload = {"query": "q", "min_score": 0.3, "rerank": False, "fusion": "dbsf", "debug": True}
@@ -133,7 +133,6 @@ def test_rerank_false_on_a_rerank_blob_reports_the_fusion_kind(client, monkeypat
 
 def test_tuning_error_is_a_422(client, monkeypatch) -> None:
     """rerank=true on a graph without a rerank stage → 422 with the service's message."""
-    from backend.libs.search import SearchTuningError  # noqa: PLC0415
 
     search = _wire(monkeypatch, {}, [])
     search.side_effect = SearchTuningError(
@@ -164,7 +163,6 @@ def test_min_score_must_be_non_negative(client, monkeypatch) -> None:
 
 def _service_with_captured_run(monkeypatch):
     """A SearchService whose runner records (blob, run_input, finalize) instead of running."""
-    from backend.libs.search import service as service_module  # noqa: PLC0415
 
     captured: dict = {}
 
@@ -179,8 +177,6 @@ def _service_with_captured_run(monkeypatch):
 
 async def test_service_turns_tuning_into_query_flags(fastapi_app, monkeypatch) -> None:
     """rerank=False / fusion ride as QuerySpec flags; min_score yields a finalize step."""
-    from backend.libs.search import SearchTuning  # noqa: PLC0415
-    from shared_libs.public_models.search import FUSION_FLAG, RERANK_FLAG  # noqa: PLC0415
 
     service, captured = _service_with_captured_run(monkeypatch)
     collection = SimpleNamespace(search={}, estimate_overrides=None)
@@ -196,7 +192,6 @@ async def test_service_turns_tuning_into_query_flags(fastapi_app, monkeypatch) -
 
 async def test_service_rejects_rerank_true_without_a_rerank_stage(fastapi_app, monkeypatch) -> None:
     """rerank=True on the stock (rerank-less) graph raises before the run; a rerank blob runs."""
-    from backend.libs.search import SearchTuning, SearchTuningError  # noqa: PLC0415
 
     service, captured = _service_with_captured_run(monkeypatch)
     with pytest.raises(SearchTuningError):

@@ -1,9 +1,9 @@
-"""The PaddleOCR provider brick — the OCR-family node backed by the paddle_server sidecar's
-OCR-only endpoint (_read over a mocked httpx, preflight, registration, config defaults).
-
-Everything is offline: the node's httpx client is monkeypatched, so no live paddle_server is
-needed. Mirrors how the pp_structure/mistral bricks are tested (no real engine).
-"""
+# ====== Code Summary ======
+# The PaddleOCR provider brick — the OCR-family node backed by the paddle_server sidecar's
+# OCR-only endpoint (_read over a mocked httpx, preflight, registration, config defaults).
+#
+# Everything is offline: the node's httpx client is monkeypatched, so no live paddle_server is
+# needed. Mirrors how the pp_structure/mistral bricks are tested (no real engine).
 
 import asyncio
 

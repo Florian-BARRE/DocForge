@@ -30,7 +30,7 @@ def _snapshot_routes() -> set[tuple[str, str]]:
     """
     if not _SNAPSHOT.exists():
         pytest.skip("OpenAPI snapshot not available — skipping route coverage check.")
-    spec: dict[str, Any] = json.loads(_SNAPSHOT.read_text())
+    spec: dict[str, Any] = json.loads(_SNAPSHOT.read_text(encoding="utf-8"))
     return {
         (method.upper(), path)
         for path, operations in spec["paths"].items()

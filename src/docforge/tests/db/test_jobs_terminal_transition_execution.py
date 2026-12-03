@@ -1,38 +1,38 @@
-"""EXECUTES the job terminal-transition helpers (JobApi.mark_done / mark_failed / mark_terminal and
-the JobReaperOps.terminate document mirror) against a real Postgres — the concurrency fix from
-worker-robustness wave A that a shape-only unit test can never prove.
-
-Wave A added a live-worker watchdog (``reap_over_job_timeout``) that terminates a RUNNING job while its
-worker races to finish the SAME job. The three terminal helpers were load-then-mutate guarded only by
-an in-Python status check, which (a) could overwrite a committed outcome and (b) read a STALE row from
-the reaper's own identity map. They are now DB-level CONDITIONAL UPDATEs guarded on the committed
-status, so whoever commits first wins and the loser is a clean no-op. Only a real DB exercises the
-``WHERE status = 'running'`` predicate and the ``RETURNING`` no-op — a mock cannot catch a WHERE bug,
-which is exactly this defect's class.
-
-Covered, end to end:
-  * mark_done flips RUNNING→DONE, but is a NO-OP on an already-terminal (FAILED) job — the "reaper
-    wrote first, worker finished second" race never resurrects a reaped FAILED job to DONE.
-  * mark_terminal transitions a RUNNING (and a queued PENDING) job and RETURNs it; on an already-DONE
-    job it returns None and leaves the row DONE — and through terminate the fully-ingested document is
-    NOT flipped to FAILED (the "worker finished first" race).
-  * mark_failed closes the open stage-event row on a real transition, but leaves the timeline untouched
-    when the job was already made terminal by a concurrent writer (rowcount 0).
-
-Also covers the 0.22.1 side-job correctness fixes (a non-ingest ``metadata_sync`` row in the shared
-ingest-oriented job table):
-  * terminate's KIND GATE — force-cancelling or reaping a metadata_sync side-job (which is the
-    document's LATEST job, so the latest-owner guard alone would pass) terminates the JOB but leaves the
-    healthy DONE document UNCHANGED; only an ingest termination mirrors document status.
-  * abandon — a PENDING metadata_sync row whose enqueue failed is flipped FAILED (freeing the
-    ``uq_job_active_per_document`` lock) so a subsequent create_metadata_sync no longer wedges.
-  * abandon_ingest — the ingest counterpart: a PENDING ingest job whose queue put failed is flipped
-    FAILED through the terminate path (NOT the RUNNING-only mark_failed, which would no-op), mirrors the
-    document FAILED (it owns the lifecycle), and frees the active lock so a fresh ingest job inserts.
-
-Each test opens its own engine/session against the session-scoped migrated throwaway db and seeds its
-own collection/document/job, so the tests are order-independent (every read is id-scoped).
-"""
+# ====== Code Summary ======
+# EXECUTES the job terminal-transition helpers (JobApi.mark_done / mark_failed / mark_terminal and
+# the JobReaperOps.terminate document mirror) against a real Postgres — the concurrency fix from
+# worker-robustness wave A that a shape-only unit test can never prove.
+#
+# Wave A added a live-worker watchdog (``reap_over_job_timeout``) that terminates a RUNNING job while its
+# worker races to finish the SAME job. The three terminal helpers were load-then-mutate guarded only by
+# an in-Python status check, which (a) could overwrite a committed outcome and (b) read a STALE row from
+# the reaper's own identity map. They are now DB-level CONDITIONAL UPDATEs guarded on the committed
+# status, so whoever commits first wins and the loser is a clean no-op. Only a real DB exercises the
+# ``WHERE status = 'running'`` predicate and the ``RETURNING`` no-op — a mock cannot catch a WHERE bug,
+# which is exactly this defect's class.
+#
+# Covered, end to end:
+#   * mark_done flips RUNNING→DONE, but is a NO-OP on an already-terminal (FAILED) job — the "reaper
+#     wrote first, worker finished second" race never resurrects a reaped FAILED job to DONE.
+#   * mark_terminal transitions a RUNNING (and a queued PENDING) job and RETURNs it; on an already-DONE
+#     job it returns None and leaves the row DONE — and through terminate the fully-ingested document is
+#     NOT flipped to FAILED (the "worker finished first" race).
+#   * mark_failed closes the open stage-event row on a real transition, but leaves the timeline untouched
+#     when the job was already made terminal by a concurrent writer (rowcount 0).
+#
+# Also covers the 0.22.1 side-job correctness fixes (a non-ingest ``metadata_sync`` row in the shared
+# ingest-oriented job table):
+#   * terminate's KIND GATE — force-cancelling or reaping a metadata_sync side-job (which is the
+#     document's LATEST job, so the latest-owner guard alone would pass) terminates the JOB but leaves the
+#     healthy DONE document UNCHANGED; only an ingest termination mirrors document status.
+#   * abandon — a PENDING metadata_sync row whose enqueue failed is flipped FAILED (freeing the
+#     ``uq_job_active_per_document`` lock) so a subsequent create_metadata_sync no longer wedges.
+#   * abandon_ingest — the ingest counterpart: a PENDING ingest job whose queue put failed is flipped
+#     FAILED through the terminate path (NOT the RUNNING-only mark_failed, which would no-op), mirrors the
+#     document FAILED (it owns the lifecycle), and frees the active lock so a fresh ingest job inserts.
+#
+# Each test opens its own engine/session against the session-scoped migrated throwaway db and seeds its
+# own collection/document/job, so the tests are order-independent (every read is id-scoped).
 
 # ====== Standard Library Imports ======
 import uuid

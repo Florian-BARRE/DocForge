@@ -1,10 +1,10 @@
-"""POST /api/v1/pipelines/ingest/stages/{view,apply} — the product UI's stage rail.
-
-Ported from section 9 of the scratchpad's test_stage_layer.py, plus an API-level equivalent of
-test_chains.py::test_chain_step_config_is_completed_build_safe (a SetChain step missing a
-required config field is auto-filled '' by the compiler, so /stages/apply always builds even
-before the user fills secrets) — see [[port-scratchpad-gap-plan]].
-"""
+# ====== Code Summary ======
+# POST /api/v1/pipelines/ingest/stages/{view,apply} — the product UI's stage rail.
+#
+# Ported from section 9 of the scratchpad's test_stage_layer.py, plus an API-level equivalent of
+# test_chains.py::test_chain_step_config_is_completed_build_safe (a SetChain step missing a
+# required config field is auto-filled '' by the compiler, so /stages/apply always builds even
+# before the user fills secrets) — see [[port-scratchpad-gap-plan]].
 
 
 def test_discovery_exposes_the_stage_urls(client) -> None:

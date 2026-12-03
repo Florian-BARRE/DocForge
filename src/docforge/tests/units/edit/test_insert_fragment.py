@@ -1,4 +1,5 @@
-"""InsertFragment: id collision suffixing, root chaining, FromFirst remap on the 2nd copy."""
+# ====== Code Summary ======
+# InsertFragment: id collision suffixing, root chaining, FromFirst remap on the 2nd copy.
 
 from shared_libs.pipelines.edit import InsertFragment
 

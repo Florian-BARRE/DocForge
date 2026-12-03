@@ -1,9 +1,9 @@
-"""PipelineRunner: the RunBundle output contract, fresh run inputs, and loud failures.
-
-Ported from the scratchpad's test_worker_runner.py. ``worker/backend/libs`` is already on
-sys.path courtesy of the root conftest (see [[bootstrap-mechanics]]) so ``runner`` imports as a
-top-level package here, no extra bootstrap needed.
-"""
+# ====== Code Summary ======
+# PipelineRunner: the RunBundle output contract, fresh run inputs, and loud failures.
+#
+# Ported from the scratchpad's test_worker_runner.py. ``worker/backend/libs`` is already on
+# sys.path courtesy of the root conftest (see [[bootstrap-mechanics]]) so ``runner`` imports as a
+# top-level package here, no extra bootstrap needed.
 
 import uuid
 

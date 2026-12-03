@@ -1,8 +1,8 @@
-"""rebuild_index safety refusals: 409 ``rebuild_force_cancel_refused`` for a forced cancel of a running
-rebuild on a live worker (allowed on a dead one), 409 ``rebuild_unsupported_chunk_lexical`` at
-admission for a legacy chunk-scope lexical field, and 409 ``rebuild_index_active`` on a collection
-DELETE while a rebuild runs (facade refuses before cancelling anything). Facades mocked.
-"""
+# ====== Code Summary ======
+# rebuild_index safety refusals: 409 ``rebuild_force_cancel_refused`` for a forced cancel of a running
+# rebuild on a live worker (allowed on a dead one), 409 ``rebuild_unsupported_chunk_lexical`` at
+# admission for a legacy chunk-scope lexical field, and 409 ``rebuild_index_active`` on a collection
+# DELETE while a rebuild runs (facade refuses before cancelling anything). Facades mocked.
 
 import uuid
 from contextlib import asynccontextmanager

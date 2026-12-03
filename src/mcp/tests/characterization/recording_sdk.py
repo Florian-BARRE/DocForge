@@ -52,7 +52,8 @@ def to_plain(value: Any) -> Any:
     if isinstance(value, bytes):
         return {"$bytes": len(value), "crc32": zlib.crc32(value)}
     if isinstance(value, Path):
-        return {"$path": str(value)}
+        # "/" on every OS, as the goldens store it (a Windows Path prints with "\\").
+        return {"$path": value.as_posix()}
     if isinstance(value, datetime | date):
         return {"$datetime": value.isoformat()}
     if value is ...:

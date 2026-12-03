@@ -1,17 +1,18 @@
-"""Collections router: a schema-change PATCH must RECONCILE the vector store and enqueue the repair
-backfills — not merely flip an informational needs_reindex flag.
-
-A field toggled filterable/semantic after first ingest is the risk: without reconcile its Qdrant
-payload index / named vector is never provisioned and a filter silently returns 0 hits. These pin
-that PATCH .../collections/{id} with a `fields` diff calls collections.reconcile_store (add missing
-indexes live) AND queue.enqueue_backfill (repopulate existing points), while a PATCH that touches no
-fields does neither. CONTEXT.database + CONTEXT.queue are mocked, so no store is touched.
-"""
+# ====== Code Summary ======
+# Collections router: a schema-change PATCH must RECONCILE the vector store and enqueue the repair
+# backfills — not merely flip an informational needs_reindex flag.
+#
+# A field toggled filterable/semantic after first ingest is the risk: without reconcile its Qdrant
+# payload index / named vector is never provisioned and a filter silently returns 0 hits. These pin
+# that PATCH .../collections/{id} with a `fields` diff calls collections.reconcile_store (add missing
+# indexes live) AND queue.enqueue_backfill (repopulate existing points), while a PATCH that touches no
+# fields does neither. CONTEXT.database + CONTEXT.queue are mocked, so no store is touched.
 
 import uuid
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
+from backend.context import CONTEXT
 from shared_libs.services.db.facades import CollectionUpdateResult
 
 FAKE_ID = "22222222-2222-2222-2222-222222222222"
@@ -34,7 +35,6 @@ def _fake_collection() -> SimpleNamespace:
 
 def _mock_ctx(monkeypatch, *, reconcile_return=None, **collections_methods):
     """Wire CONTEXT.database.collections + CONTEXT.queue with the given async mocks."""
-    from backend.context import CONTEXT  # noqa: PLC0415
 
     facade = SimpleNamespace(
         reconcile_store=AsyncMock(return_value=reconcile_return or set()),

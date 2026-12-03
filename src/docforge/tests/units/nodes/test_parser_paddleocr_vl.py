@@ -1,12 +1,12 @@
-"""The PaddleOCR-VL 1.6 parser brick — the sidecar→IR mapper (against a REAL captured sample), the
-network node (_parse over a mocked httpx, preflight, registration), and its Config.
-
-Everything is offline: the mapper runs over the captured PaddleOCR-VL sidecar contract fixture
-(``fixtures/paddleocr_vl_contract.json``, normalized from a real two-page PaddleOCR-VL 1.6 capture —
-attention.pdf p8 with a rowspan table + multifig.pdf p0 with images), and the node's httpx client is
-monkeypatched, so no live paddle_server is needed. Mirrors how the pp_structure/docling/granite
-bricks are tested (no real engine).
-"""
+# ====== Code Summary ======
+# The PaddleOCR-VL 1.6 parser brick — the sidecar→IR mapper (against a REAL captured sample), the
+# network node (_parse over a mocked httpx, preflight, registration), and its Config.
+#
+# Everything is offline: the mapper runs over the captured PaddleOCR-VL sidecar contract fixture
+# (``fixtures/paddleocr_vl_contract.json``, normalized from a real two-page PaddleOCR-VL 1.6 capture —
+# attention.pdf p8 with a rowspan table + multifig.pdf p0 with images), and the node's httpx client is
+# monkeypatched, so no live paddle_server is needed. Mirrors how the pp_structure/docling/granite
+# bricks are tested (no real engine).
 
 import asyncio
 import json
@@ -29,7 +29,9 @@ from shared_libs.public_models import BlockType, DocumentIR, IntakeResult
 # ==================== the real captured sidecar contract ====================
 
 _CONTRACT = json.loads(
-    (pathlib.Path(__file__).parent / "fixtures" / "paddleocr_vl_contract.json").read_text()
+    (pathlib.Path(__file__).parent / "fixtures" / "paddleocr_vl_contract.json").read_text(
+        encoding="utf-8"
+    )
 )
 
 # A tiny canned contract for the _parse network test (a table + a formula + an image + an unmapped

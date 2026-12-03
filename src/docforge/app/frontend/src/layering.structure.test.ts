@@ -1,5 +1,5 @@
 // ====== Code Summary ======
-// Layer guard of the frontend import graph (R-32). The dependency direction is
+// Layer guard of the frontend import graph. The dependency direction is
 // features -> shell -> components -> hooks / utils / api: a layer may import itself and the layers
 // to its right, never one to its left. In particular components/ and shell/ never import from
 // features/ (the former inversions — TokenControl -> features/auth, components -> shell — moved the

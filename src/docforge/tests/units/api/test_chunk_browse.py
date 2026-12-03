@@ -1,17 +1,33 @@
-"""POST /collections/{id}/chunks/browse — the query-less, filter-only chunk listing (C2).
-
-Route level (ChunkBrowser mocked): the shared filter gate (422s + resolved values + hints), the lean
-default shape (no score, no drawing geometry), return_fields, the opaque cursor round-trip, 404, and
-READ authz + collection scope. Store level (fake Qdrant client): the (document, chunk_index) order,
-keyset pagination across documents, the exclusion filter, and ChunkBrowser's limit+1 → next_cursor.
-"""
+# ====== Code Summary ======
+# POST /collections/{id}/chunks/browse — the query-less, filter-only chunk listing (C2).
+#
+# Route level (ChunkBrowser mocked): the shared filter gate (422s + resolved values + hints), the lean
+# default shape (no score, no drawing geometry), return_fields, the opaque cursor round-trip, 404, and
+# READ authz + collection scope. Store level (fake Qdrant client): the (document, chunk_index) order,
+# keyset pagination across documents, the exclusion filter, and ChunkBrowser's limit+1 → next_cursor.
 
 import uuid
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
+import pytest
+from fastapi import HTTPException, routing
+
+import shared_libs.services.db.facades.search_facade as module
+from backend.context import CONTEXT
+from backend.libs.auth.principal import AuthPrincipal
+from backend.libs.search import (
+    BrowseCursor,
+    BrowsePage,
+    ChunkBrowser,
+    FilterResolution,
+    SearchFilterResolver,
+)
+from backend.libs.search.read_port import CollectionReadPortImpl
 from shared_libs.public_models import FieldType
 from shared_libs.public_models.search import Hit
+from shared_libs.services.db.facades import SearchFacade
+from shared_libs.services.db.qdrant import Match, QdrantBrowseApi
 
 _COLLECTION = "33333333-3333-3333-3333-333333333333"
 _URL = f"/api/v1/collections/{_COLLECTION}/chunks/browse"
@@ -40,8 +56,6 @@ def _hit(chunk: int, document: str) -> Hit:
 
 def _wire(monkeypatch, hits: list[Hit], next_cursor=None, stored: list | None = None) -> AsyncMock:
     """Patch the collection reads, the stored-value lookup and the browser; return browse()."""
-    from backend.context import CONTEXT  # noqa: PLC0415
-    from backend.libs.search import BrowsePage  # noqa: PLC0415
 
     collection = SimpleNamespace(pipeline={}, search={}, title_field=None)
     monkeypatch.setattr(CONTEXT.database.collections, "get", AsyncMock(return_value=collection))
@@ -58,7 +72,6 @@ def _wire(monkeypatch, hits: list[Hit], next_cursor=None, stored: list | None = 
 
 def _no_resolution(monkeypatch) -> None:
     """Make the stored-value resolution a pass-through (no Postgres)."""
-    from backend.libs.search import FilterResolution, SearchFilterResolver  # noqa: PLC0415
 
     async def _resolve(self, filters, schema, sent=None):
         return FilterResolution(filters=dict(filters or {}), original=dict(sent or {}))
@@ -68,7 +81,6 @@ def _no_resolution(monkeypatch) -> None:
 
 def test_default_page_is_lean_ordered_and_scoreless(client, monkeypatch) -> None:
     """Default fields: no score, no drawing geometry, page_number kept; order is the browser's."""
-    from backend.libs.search import BrowseCursor  # noqa: PLC0415
 
     _no_resolution(monkeypatch)
     cursor = BrowseCursor("doc-b", 4, "11111111-1111-1111-1111-000000000004")
@@ -89,7 +101,6 @@ def test_default_page_is_lean_ordered_and_scoreless(client, monkeypatch) -> None
 
 def test_cursor_round_trips_to_the_browser(client, monkeypatch) -> None:
     """A next_cursor sent back is decoded to the same keyset position; the last page has none."""
-    from backend.libs.search import BrowseCursor  # noqa: PLC0415
 
     browse = _wire(monkeypatch, [])
     cursor = BrowseCursor("doc-a", 7, "c-7")
@@ -127,7 +138,6 @@ def test_filter_gate_is_shared_with_search(client, monkeypatch) -> None:
 
 def test_empty_first_page_explains_the_filter(client, monkeypatch) -> None:
     """A filtered empty FIRST page carries the zero-hit culprit hint; a later empty page does not."""
-    from backend.libs.search import BrowseCursor  # noqa: PLC0415
 
     _no_resolution(monkeypatch)
     _wire(monkeypatch, [])
@@ -141,7 +151,6 @@ def test_empty_first_page_explains_the_filter(client, monkeypatch) -> None:
 
 def test_unknown_collection_is_a_404(client, monkeypatch) -> None:
     """No collection → 404."""
-    from backend.context import CONTEXT  # noqa: PLC0415
 
     _wire(monkeypatch, [])
     monkeypatch.setattr(CONTEXT.database.collections, "get", AsyncMock(return_value=None))
@@ -157,13 +166,6 @@ def test_limit_bounds(client, monkeypatch) -> None:
 
 async def test_read_capability_and_collection_scope(client) -> None:
     """The route's guard: a READ key scoped to the collection passes; another scope or no READ → 403."""
-    import pytest  # noqa: PLC0415
-    from fastapi import (
-        HTTPException,  # noqa: PLC0415
-        routing,  # noqa: PLC0415
-    )
-
-    from backend.libs.auth.principal import AuthPrincipal  # noqa: PLC0415
 
     guard = next(
         sub.call
@@ -234,7 +236,6 @@ _POINTS = [
 
 async def test_browse_api_orders_by_document_then_chunk_index() -> None:
     """Keys come back (document_id, chunk_index) ascending whatever the store order."""
-    from shared_libs.services.db.qdrant import QdrantBrowseApi  # noqa: PLC0415
 
     keys = await QdrantBrowseApi.page(_fake_qdrant(_POINTS), "c", limit=10)
     assert [key[2] for key in keys] == ["a0", "a1", "a2", "b0", "c5"]
@@ -242,7 +243,6 @@ async def test_browse_api_orders_by_document_then_chunk_index() -> None:
 
 async def test_browse_api_keyset_pagination_has_no_gap_or_duplicate() -> None:
     """Walking pages of 2 with the last key as cursor visits every point exactly once, in order."""
-    from shared_libs.services.db.qdrant import QdrantBrowseApi  # noqa: PLC0415
 
     client = _fake_qdrant(_POINTS)
     seen: list[str] = []
@@ -258,8 +258,6 @@ async def test_browse_api_keyset_pagination_has_no_gap_or_duplicate() -> None:
 
 async def test_facade_browse_applies_the_searchability_exclusion() -> None:
     """browse_keys sends the enabled==false must_not (and the filter) to both facet and scroll."""
-    from shared_libs.services.db.facades import SearchFacade  # noqa: PLC0415
-    from shared_libs.services.db.qdrant import Match  # noqa: PLC0415
 
     qdrant = MagicMock()
     qdrant.raw = _fake_qdrant(_POINTS)
@@ -269,8 +267,6 @@ async def test_facade_browse_applies_the_searchability_exclusion() -> None:
     postgres.session.return_value.__aenter__ = AsyncMock(return_value=session)
     postgres.session.return_value.__aexit__ = AsyncMock(return_value=None)
     facade = SearchFacade(postgres, qdrant)
-
-    import shared_libs.services.db.facades.search_facade as module  # noqa: PLC0415
 
     original = module.DocumentApi.list_disabled_ids
     module.DocumentApi.list_disabled_ids = AsyncMock(return_value=[])
@@ -291,7 +287,6 @@ async def test_facade_browse_applies_the_searchability_exclusion() -> None:
 
 async def test_facade_browse_on_an_uningested_collection_is_empty() -> None:
     """No Qdrant space yet → an empty page, Postgres untouched."""
-    from shared_libs.services.db.facades import SearchFacade  # noqa: PLC0415
 
     qdrant = MagicMock()
     qdrant.raw.collection_exists = AsyncMock(return_value=False)
@@ -303,8 +298,6 @@ async def test_facade_browse_on_an_uningested_collection_is_empty() -> None:
 
 async def test_chunk_browser_cursor_and_hydration_order(fastapi_app, monkeypatch) -> None:
     """limit+1 keys → next_cursor = the last kept key; hits keep the key order, vanished rows drop."""
-    from backend.libs.search import BrowseCursor, ChunkBrowser  # noqa: PLC0415
-    from backend.libs.search.read_port import CollectionReadPortImpl  # noqa: PLC0415
 
     database = MagicMock()
     database.search.browse_keys = AsyncMock(

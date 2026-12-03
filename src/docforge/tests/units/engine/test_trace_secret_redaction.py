@@ -1,5 +1,6 @@
-"""A full-tier trace dump is persisted to SeaweedFS and served by the trace-payload endpoint, so a
-provider secret carried in a node payload (a GenerationRequest endpoint api_key) must be masked."""
+# ====== Code Summary ======
+# A full-tier trace dump is persisted to SeaweedFS and served by the trace-payload endpoint, so a
+# provider secret carried in a node payload (a GenerationRequest endpoint api_key) must be masked.
 
 from pydantic import BaseModel
 

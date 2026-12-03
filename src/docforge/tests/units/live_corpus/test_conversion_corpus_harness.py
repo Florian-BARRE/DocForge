@@ -1,6 +1,7 @@
-"""Offline tests of the conversion-corpus harness (tests/live/conversion_corpus): the fingerprint
-must ignore run-volatile values (UUIDs) and must move when a conversion really changes, and the
-snapshot diff must name the leaf that moved. The live smoke itself needs the stack."""
+# ====== Code Summary ======
+# Offline tests of the conversion-corpus harness (tests/live/conversion_corpus): the fingerprint
+# must ignore run-volatile values (UUIDs) and must move when a conversion really changes, and the
+# snapshot diff must name the leaf that moved. The live smoke itself needs the stack.
 
 # ====== Standard Library Imports ======
 import json

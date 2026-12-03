@@ -1,10 +1,11 @@
-"""Live SSE stream of a job (GET /jobs/{id}/stream). Two layers, no live stack:
-1. the poll-backed generator (stream_job_events) driven against a fake jobs facade — asserts the SSE
-   frames are well-formed ``data: {...}\\n\\n``, that a newly-landed stage event is pushed, and that
-   the loop stops at the terminal status;
-2. the route wiring — the endpoint is registered, streams text/event-stream, and 404s an unknown job.
-The fake facade yields successive job snapshots + growing event lists across polls; sleep is a no-op
-so the test runs with zero real delay."""
+# ====== Code Summary ======
+# Live SSE stream of a job (GET /jobs/{id}/stream). Two layers, no live stack:
+# 1. the poll-backed generator (stream_job_events) driven against a fake jobs facade — asserts the SSE
+#    frames are well-formed ``data: {...}\n\n``, that a newly-landed stage event is pushed, and that
+#    the loop stops at the terminal status;
+# 2. the route wiring — the endpoint is registered, streams text/event-stream, and 404s an unknown job.
+# The fake facade yields successive job snapshots + growing event lists across polls; sleep is a no-op
+# so the test runs with zero real delay.
 
 import asyncio
 import json

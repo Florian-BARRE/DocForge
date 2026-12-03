@@ -1,10 +1,10 @@
-"""Stuck-transfer reaper cron — fail collection_transfer rows a worker crash left RUNNING forever.
-
-  * reap_stuck_transfers — the CRON coroutine: honours WORKER_REAP_ENABLED, forwards the configured
-    staleness horizon to the tracker facade, and returns the reaped ids as strings.
-
-The facade's reap_stale is stubbed (it has its own tests); this pins the cron's flag-gate + wiring.
-"""
+# ====== Code Summary ======
+# Stuck-transfer reaper cron — fail collection_transfer rows a worker crash left RUNNING forever.
+#
+#   * reap_stuck_transfers — the CRON coroutine: honours WORKER_REAP_ENABLED, forwards the configured
+#     staleness horizon to the tracker facade, and returns the reaped ids as strings.
+#
+# The facade's reap_stale is stubbed (it has its own tests); this pins the cron's flag-gate + wiring.
 
 import sys
 import uuid

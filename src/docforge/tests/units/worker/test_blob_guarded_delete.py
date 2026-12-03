@@ -1,15 +1,16 @@
-"""BlobApi.delete_unreferenced — the concurrency-safe orphan purge (audit Finding 4).
-
-The old flow was TWO statements: a ``find_unreferenced`` SELECT then a ``delete_rows`` DELETE, with the
-S3 purge after the commit. That left a TOCTOU window: a concurrent ingest of the SAME bytes (content-
-addressed dedup) could insert a reference row AFTER the SELECT snapshot but BEFORE the commit, so the
-hash was judged unreferenced and its S3 object deleted out from under the new document. The fix folds
-the reference test INTO the DELETE (``WHERE NOT EXISTS(reference)``, re-evaluated at delete time) and
-uses ``RETURNING`` so only the rows actually removed are deleted from S3.
-
-The true concurrency proof is a live two-transaction race (a ``-m db`` test — a real Postgres); here,
-serviceless, we prove the STATEMENT is a single guarded DELETE that re-checks all four referencing
-columns and returns the removed hashes (so no earlier snapshot can go stale)."""
+# ====== Code Summary ======
+# BlobApi.delete_unreferenced — the concurrency-safe orphan purge (audit Finding 4).
+#
+# The old flow was TWO statements: a ``find_unreferenced`` SELECT then a ``delete_rows`` DELETE, with the
+# S3 purge after the commit. That left a TOCTOU window: a concurrent ingest of the SAME bytes (content-
+# addressed dedup) could insert a reference row AFTER the SELECT snapshot but BEFORE the commit, so the
+# hash was judged unreferenced and its S3 object deleted out from under the new document. The fix folds
+# the reference test INTO the DELETE (``WHERE NOT EXISTS(reference)``, re-evaluated at delete time) and
+# uses ``RETURNING`` so only the rows actually removed are deleted from S3.
+#
+# The true concurrency proof is a live two-transaction race (a ``-m db`` test — a real Postgres); here,
+# serviceless, we prove the STATEMENT is a single guarded DELETE that re-checks all four referencing
+# columns and returns the removed hashes (so no earlier snapshot can go stale).
 
 import uuid
 from unittest.mock import AsyncMock, MagicMock

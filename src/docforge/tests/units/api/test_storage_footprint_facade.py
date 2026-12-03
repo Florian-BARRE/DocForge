@@ -1,9 +1,10 @@
-"""StorageFootprintFacade + StorageFootprintHelpers: the byte arithmetic, in isolation. The store
-APIs (Postgres aggregates, Qdrant profile) are mocked to canned inputs — nothing hits a DB or Qdrant
-— so the tests lock the FORMULAS and the ROLL-UP: dense/sparse/payload sizing, the per-document
-Postgres bucket fold, S3 dedup (a shared blob counted once physically but in each doc's logical sum),
-the null-document observability rows folding into the collection total, per-document sorting, and the
-grand total using the deduped physical S3 cost."""
+# ====== Code Summary ======
+# StorageFootprintFacade + StorageFootprintHelpers: the byte arithmetic, in isolation. The store
+# APIs (Postgres aggregates, Qdrant profile) are mocked to canned inputs — nothing hits a DB or Qdrant
+# — so the tests lock the FORMULAS and the ROLL-UP: dense/sparse/payload sizing, the per-document
+# Postgres bucket fold, S3 dedup (a shared blob counted once physically but in each doc's logical sum),
+# the null-document observability rows folding into the collection total, per-document sorting, and the
+# grand total using the deduped physical S3 cost.
 
 import uuid
 from types import SimpleNamespace

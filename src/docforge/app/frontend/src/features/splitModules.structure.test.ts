@@ -1,5 +1,5 @@
 // ====== Code Summary ======
-// Structure + model guard of the R-33 split (view + hook + pure model): the eight oversized
+// Structure + model guard of the split feature modules (view + hook + pure model): the eight oversized
 // components/hooks stay within the 400-line budget, the pure models stay React-free, and the
 // models' key maths behave as the former inline code did.
 
@@ -28,7 +28,7 @@ const sources = import.meta.glob(
   { query: "?raw", import: "default", eager: true },
 ) as Record<string, string>;
 
-describe("R-33 split modules", () => {
+describe("split feature modules", () => {
   it("finds the split modules", () => {
     expect(Object.keys(sources).length).toBeGreaterThanOrEqual(25);
   });

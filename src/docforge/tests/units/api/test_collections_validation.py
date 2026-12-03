@@ -1,8 +1,8 @@
-"""Collections router: MODEL-LEVEL 422s — every case FastAPI/pydantic rejects before the
-handler body ever runs, so no Postgres/store mocking is needed (CONTEXT.database is never
-touched). Store-backed CRUD (name clash 409, schema diff, needs_reindex, delete) lives in
-tests/live/ against the real stack — see [[port-scratchpad-gap-plan]].
-"""
+# ====== Code Summary ======
+# Collections router: MODEL-LEVEL 422s — every case FastAPI/pydantic rejects before the
+# handler body ever runs, so no Postgres/store mocking is needed (CONTEXT.database is never
+# touched). Store-backed CRUD (name clash 409, schema diff, needs_reindex, delete) lives in
+# tests/live/ against the real stack — see [[port-scratchpad-gap-plan]].
 
 import uuid
 
@@ -163,7 +163,6 @@ def test_patch_collection_unknown_field_type_in_fields_is_422(client) -> None:
 
 
 # ── _validate_fields guards (store-free: called directly, so no name-clash / DB dependency) ──
-# `fastapi_app` registers app/ on sys.path; the `backend` imports are deferred until then.
 
 
 def test_validate_fields_reserved_payload_key_name_is_422(fastapi_app) -> None:

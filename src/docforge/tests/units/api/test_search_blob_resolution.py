@@ -1,30 +1,34 @@
-"""SearchService: the STORED-blob resolution + pool-size injection — the new seam that runs the
-collection's own search graph when it carries one, else the stock default.
-
-These exercise the pure resolution logic (no DB, no runner): a collection whose ``search`` has a
-``"nodes"`` list runs THAT topology; ``{}`` (or anything without ``"nodes"``) resolves to the stock
-default; and a per-query pool override lands on the resolved blob's retrieve node. ``from backend...``
-imports are deferred until after ``fastapi_app`` registered app/ on sys.path.
-
-NOTE: end-to-end run wiring (this resolved blob actually executed through FlowEngine against a real
-store) has NO test today, live or unit — that gap is still open. This file isolates only the pure
-branch that PICKS the blob; see tests/units/search/test_search_pipeline.py for the graph-execution
-coverage (against a mocked read port, not this resolution seam).
-"""
+# ====== Code Summary ======
+# SearchService: the STORED-blob resolution + pool-size injection — the new seam that runs the
+# collection's own search graph when it carries one, else the stock default.
+#
+# These exercise the pure resolution logic (no DB, no runner): a collection whose ``search`` has a
+# ``"nodes"`` list runs THAT topology; ``{}`` (or anything without ``"nodes"``) resolves to the stock
+# default; and a per-query pool override lands on the resolved blob's retrieve node.
+#
+# NOTE: end-to-end run wiring (this resolved blob actually executed through FlowEngine against a real
+# store) has NO test today, live or unit — that gap is still open. This file isolates only the pure
+# branch that PICKS the blob; see tests/units/search/test_search_pipeline.py for the graph-execution
+# coverage (against a mocked read port, not this resolution seam).
 
 from types import SimpleNamespace
+
+import pytest
+
+from backend.libs.search.service import SearchRunError, SearchService
+from shared_libs.pipelines.build import PipelineBuilder
+from shared_libs.pipelines.search import SearchPipeline
+from shared_libs.pipelines.validation import GraphValidator
 
 
 def _service(fastapi_app):
     """A SearchService with a dummy database — resolution never touches it."""
-    from backend.libs.search.service import SearchService  # noqa: PLC0415
 
     return SearchService(database=SimpleNamespace())
 
 
 def test_empty_search_resolves_to_stock_default(fastapi_app) -> None:
     """A {} sentinel resolves to the serialised stock default (a real 'nodes' graph)."""
-    from shared_libs.pipelines.search import SearchPipeline  # noqa: PLC0415
 
     service = _service(fastapi_app)
     resolved = service._SearchService__resolve_blob({})
@@ -61,9 +65,6 @@ def test_stored_graph_with_stale_config_field_self_heals(fastapi_app) -> None:
     A stale extra key would brick the extra='forbid' build at run time; the read-side heal strips it
     so the collection's own search resolves+builds instead of bricking (the ingest-normalizer parity).
     """
-    from shared_libs.pipelines.build import PipelineBuilder  # noqa: PLC0415
-    from shared_libs.pipelines.search import SearchPipeline  # noqa: PLC0415
-    from shared_libs.pipelines.validation import GraphValidator  # noqa: PLC0415
 
     service = _service(fastapi_app)
     stored = SearchPipeline.default_blob().model_dump(mode="json")
@@ -85,10 +86,6 @@ def test_stored_graph_with_unhealable_config_raises_search_run_error(fastapi_app
     It cannot be auto-healed, so resolution raises SearchRunError — the router maps that to the same
     422 as an unbuildable blob (re-save the search blob), never a silent mangle or a 500.
     """
-    import pytest  # noqa: PLC0415
-
-    from backend.libs.search.service import SearchRunError  # noqa: PLC0415
-    from shared_libs.pipelines.search import SearchPipeline  # noqa: PLC0415
 
     service = _service(fastapi_app)
     stored = SearchPipeline.default_blob().model_dump(mode="json")
@@ -101,9 +98,6 @@ def test_stored_graph_with_unhealable_config_raises_search_run_error(fastapi_app
 
 def test_stored_graph_with_unknown_kind_raises_search_run_error(fastapi_app) -> None:
     """A node naming a kind the registry no longer knows cannot be migrated — a clear SearchRunError."""
-    import pytest  # noqa: PLC0415
-
-    from backend.libs.search.service import SearchRunError  # noqa: PLC0415
 
     service = _service(fastapi_app)
     stored = {"id": "custom", "nodes": [{"id": "n", "family": "query", "kind": "gone_kind"}]}
@@ -119,7 +113,6 @@ def test_default_run_timeout_is_thirty_seconds(fastapi_app) -> None:
 
 def test_configured_run_timeout_is_stored_and_used(fastapi_app) -> None:
     """A configured timeout (SEARCH_RUN_TIMEOUT_SECONDS at boot) is stored and drives the run cap."""
-    from backend.libs.search.service import SearchService  # noqa: PLC0415
 
     service = SearchService(database=SimpleNamespace(), timeout_seconds=120.0)
     assert service._timeout_seconds == 120.0

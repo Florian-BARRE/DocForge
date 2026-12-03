@@ -1,21 +1,21 @@
-"""EXECUTES the race between a worker's claim of a queued job (``JobApi.mark_running``) and a cancel
-of the same job (``JobApi.mark_terminal`` → CANCELLED) against a real Postgres, two sessions racing.
-
-The worker reads the job at dequeue (still PENDING), then claims it. A cancel of the queued job can
-commit in between. The claim is a conditional ``UPDATE ... WHERE status = 'pending' RETURNING``: it
-blocks on the row lock the cancel holds, Postgres re-evaluates the WHERE on the committed row, and the
-claim matches nothing. A load-then-mutate claim would instead write RUNNING over the committed
-CANCELLED and clear the stop flag, and the cancelled job would run to DONE. Only a real database
-exercises the lock wait and the re-evaluation: a mock cannot catch this class of defect.
-
-Covered:
-  * the cancel holds the row lock when the claim arrives: the claim waits, the cancel commits, the
-    claim is refused, and the job stays CANCELLED with its stop flag raised;
-  * the claim commits first: the cancel that follows still wins (CANCELLED, flag raised);
-  * a terminal or already-running row is never claimed, and a fresh PENDING row is.
-
-Each test seeds its own collection, document and job, so the tests are order-independent.
-"""
+# ====== Code Summary ======
+# EXECUTES the race between a worker's claim of a queued job (``JobApi.mark_running``) and a cancel
+# of the same job (``JobApi.mark_terminal`` → CANCELLED) against a real Postgres, two sessions racing.
+#
+# The worker reads the job at dequeue (still PENDING), then claims it. A cancel of the queued job can
+# commit in between. The claim is a conditional ``UPDATE ... WHERE status = 'pending' RETURNING``: it
+# blocks on the row lock the cancel holds, Postgres re-evaluates the WHERE on the committed row, and the
+# claim matches nothing. A load-then-mutate claim would instead write RUNNING over the committed
+# CANCELLED and clear the stop flag, and the cancelled job would run to DONE. Only a real database
+# exercises the lock wait and the re-evaluation: a mock cannot catch this class of defect.
+#
+# Covered:
+#   * the cancel holds the row lock when the claim arrives: the claim waits, the cancel commits, the
+#     claim is refused, and the job stays CANCELLED with its stop flag raised;
+#   * the claim commits first: the cancel that follows still wins (CANCELLED, flag raised);
+#   * a terminal or already-running row is never claimed, and a fresh PENDING row is.
+#
+# Each test seeds its own collection, document and job, so the tests are order-independent.
 
 # ====== Standard Library Imports ======
 import asyncio

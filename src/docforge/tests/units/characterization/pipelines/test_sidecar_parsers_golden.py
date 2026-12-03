@@ -54,9 +54,9 @@ def _assert_golden(name: str, actual: str) -> None:
     path = GOLDEN_DIR / name
     if os.environ.get(REGENERATE_ENV) == "1":
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(actual)
+        path.write_text(actual, encoding="utf-8")
         return
-    assert actual == path.read_text(), (
+    assert actual == path.read_text(encoding="utf-8"), (
         f"{name} drifted from its golden. This is a characterization golden of today's output: a "
         f"change is a refactoring decision to review, not a test to fix (regenerate with {REGENERATE_ENV}=1)."
     )

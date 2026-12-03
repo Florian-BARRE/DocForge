@@ -1,22 +1,26 @@
-"""GET /collections/{id}/describe — the lean agent guide to querying one collection.
-
-Pins: field descriptions + real example values flow through; free text (text/text_list) never gets
-examples (a note instead) and long values are truncated; non-filterable high-cardinality fields get
-no examples; ``searchable_targets`` = content (both axes) + each vector-indexed field on its own axes;
-example requests use the collection's real field names/values (JSON-typed); unknown collection → 404;
-the route is READ-gated and collection-scoped (a key scoped elsewhere → 403); no blob leaks.
-
-Store access is mocked via CONTEXT.database; ``from backend...`` imports are deferred until the
-``fastapi_app`` fixture has registered app/ on sys.path.
-"""
+# ====== Code Summary ======
+# GET /collections/{id}/describe — the lean agent guide to querying one collection.
+#
+# Pins: field descriptions + real example values flow through; free text (text/text_list) never gets
+# examples (a note instead) and long values are truncated; non-filterable high-cardinality fields get
+# no examples; ``searchable_targets`` = content (both axes) + each vector-indexed field on its own axes;
+# example requests use the collection's real field names/values (JSON-typed); unknown collection → 404;
+# the route is READ-gated and collection-scoped (a key scoped elsewhere → 403); no blob leaks.
+#
+# Store access is mocked via CONTEXT.database.
 
 import uuid
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
-from fastapi import HTTPException
+from fastapi import HTTPException, routing
 
+from backend.context import CONTEXT
+from backend.libs.auth.principal import AuthPrincipal
+from backend.libs.describe import DescribeCache
+from backend.libs.describe import cache as cache_module
+from config import RUNTIME_CONFIG
 from shared_libs.public_models import FieldOrigin, FieldScope, FieldType
 from shared_libs.services.db.postgresql.tables import MetadataField
 
@@ -58,7 +62,6 @@ COUNTS = {"topic": 3, "year": 2, "summary": 900, "note": 500}
 
 def _wire(monkeypatch, *, collection, schema=SCHEMA):
     """Mock CONTEXT.database with collections/documents/metadata_values seams."""
-    from backend.context import CONTEXT  # noqa: PLC0415
 
     resolver = SimpleNamespace(
         distinct_count=AsyncMock(side_effect=lambda f: COUNTS[f.field_name]),
@@ -172,7 +175,6 @@ def test_unknown_collection_is_404(fastapi_app, monkeypatch, client) -> None:
 
 def _route_authorizer(fastapi_app):
     """The require(...) dependency wired on the describe route (via the lazy route-table flattener)."""
-    from fastapi import routing  # noqa: PLC0415
 
     for ctx in routing.iter_route_contexts(fastapi_app.routes):
         if ctx.path == "/api/v1/collections/{collection_id}/describe":
@@ -185,8 +187,6 @@ def _route_authorizer(fastapi_app):
 
 
 def _principal(permissions):
-    from backend.libs.auth.principal import AuthPrincipal  # noqa: PLC0415
-
     key = SimpleNamespace(permissions=permissions, revoked_at=None, user_id="u")
     return AuthPrincipal(
         user=SimpleNamespace(is_active=True), key=key, is_full_access=permissions is None
@@ -221,8 +221,6 @@ def _describe(client):
 
 
 def test_second_call_is_a_cache_hit_with_no_value_scan(fastapi_app, monkeypatch, client) -> None:
-    from backend.context import CONTEXT  # noqa: PLC0415
-
     resolver = _wire(monkeypatch, collection=_collection())
     first = _describe(client)
     scans = resolver.distinct_values.await_count
@@ -233,7 +231,6 @@ def test_second_call_is_a_cache_hit_with_no_value_scan(fastapi_app, monkeypatch,
 
 def test_a_moved_change_stamp_refreshes_the_guide(fastapi_app, monkeypatch, client) -> None:
     """A metadata edit/ingestion/schema PATCH moves the stamp → the next call recomposes."""
-    from backend.context import CONTEXT  # noqa: PLC0415
 
     _wire(monkeypatch, collection=_collection())
     assert _describe(client)["document_count"] == 42
@@ -244,9 +241,6 @@ def test_a_moved_change_stamp_refreshes_the_guide(fastapi_app, monkeypatch, clie
 
 
 def test_ttl_zero_disables_the_cache(fastapi_app, monkeypatch, client) -> None:
-    from backend.context import CONTEXT  # noqa: PLC0415
-    from config import RUNTIME_CONFIG  # noqa: PLC0415
-
     monkeypatch.setattr(RUNTIME_CONFIG, "DESCRIBE_CACHE_TTL_SECONDS", 0.0)
     _wire(monkeypatch, collection=_collection())
     _describe(client)
@@ -255,8 +249,6 @@ def test_ttl_zero_disables_the_cache(fastapi_app, monkeypatch, client) -> None:
 
 
 def test_expired_entry_is_never_served(fastapi_app, monkeypatch) -> None:
-    from backend.libs.describe import cache as cache_module  # noqa: PLC0415
-
     cache = cache_module.DescribeCache()
     clock = iter([100.0, 100.0 + 10_000.0])
     monkeypatch.setattr(cache_module.time, "monotonic", lambda: next(clock))
@@ -265,8 +257,6 @@ def test_expired_entry_is_never_served(fastapi_app, monkeypatch) -> None:
 
 
 def test_cache_is_bounded_lru(fastapi_app) -> None:
-    from backend.libs.describe import DescribeCache  # noqa: PLC0415
-
     cache = DescribeCache(max_entries=2)
     a, b, c = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
     cache.put(a, "s", SimpleNamespace(name="a"))

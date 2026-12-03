@@ -1,13 +1,13 @@
-"""Collection EXPORT: provider-secret redaction in the bundle contract.
-
-A `.dcexport` bundle is portable and downloadable by any READ-scoped key, so it must NEVER carry a
-live provider ``api_key``. This pins that ``CollectionExporter._contract`` runs the SAME masking the
-API's collection GET applies over the live ``pipeline`` + ``search`` blobs AND every archived
-``config_versions[].config`` snapshot — so ``collection.json`` contains no real secret, only masks.
-
-``collection_transfer`` is flat-importable (worker/backend/libs is on sys.path — see the root
-conftest); the exporter touches no ``backend.context``, so it imports without the worker CONTEXT shim.
-"""
+# ====== Code Summary ======
+# Collection EXPORT: provider-secret redaction in the bundle contract.
+#
+# A `.dcexport` bundle is portable and downloadable by any READ-scoped key, so it must NEVER carry a
+# live provider ``api_key``. This pins that ``CollectionExporter._contract`` runs the SAME masking the
+# API's collection GET applies over the live ``pipeline`` + ``search`` blobs AND every archived
+# ``config_versions[].config`` snapshot — so ``collection.json`` contains no real secret, only masks.
+#
+# ``collection_transfer`` is flat-importable (worker/backend/libs is on sys.path — see the root
+# conftest); the exporter touches no ``backend.context``, so it imports without the worker CONTEXT shim.
 
 from types import SimpleNamespace
 from unittest.mock import AsyncMock

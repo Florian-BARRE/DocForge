@@ -1,12 +1,12 @@
-"""TransferTrackerFacade — terminal-success write + the stuck-transfer reaper.
-
-``mark_done`` pins that a completed IMPORT stamps BOTH the new collection's id AND its name onto the
-tracking row, so a polled ``GET /transfers/{id}`` surfaces the real name instead of the null the UI
-falls back to generic text for. ``reap_stale`` marks a RUNNING transfer whose ``updated_at`` froze
-past the horizon as FAILED (recovering a row a worker hard-kill left RUNNING forever); the freshness
-discrimination lives in ``TransferApi.list_stale``'s WHERE, asserted here on the compiled SQL.
-Postgres is mocked (the same session-yielding stub the other facade tests use).
-"""
+# ====== Code Summary ======
+# TransferTrackerFacade — terminal-success write + the stuck-transfer reaper.
+#
+# ``mark_done`` pins that a completed IMPORT stamps BOTH the new collection's id AND its name onto the
+# tracking row, so a polled ``GET /transfers/{id}`` surfaces the real name instead of the null the UI
+# falls back to generic text for. ``reap_stale`` marks a RUNNING transfer whose ``updated_at`` froze
+# past the horizon as FAILED (recovering a row a worker hard-kill left RUNNING forever); the freshness
+# discrimination lives in ``TransferApi.list_stale``'s WHERE, asserted here on the compiled SQL.
+# Postgres is mocked (the same session-yielding stub the other facade tests use).
 
 import uuid
 from contextlib import asynccontextmanager

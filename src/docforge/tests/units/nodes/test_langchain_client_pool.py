@@ -1,15 +1,15 @@
-"""The shared LangChainClientPool — the connection-reuse fix for the hosted LLM/VLM/embed nodes.
-
-These pin the one behaviour the whole fix exists for: a node that calls its endpoint more than once
-(the metagen/contextualize/enrich per-item ForEach, a retry loop) constructs its ChatOpenAI /
-OpenAIEmbeddings — each of which owns an openai.AsyncOpenAI connection pool + TLS — ONCE and reuses
-it, instead of opening a fresh client per call. Critically, usage attribution still happens PER CALL:
-a UsageAccumulator is overlaid as a ``with_config`` callback binding over the ONE shared client, so
-two calls with two different sinks never cross-contaminate while both reuse the same connection.
-
-The autouse ``_reset_client_pools`` fixture (conftest.py) clears the process-wide pools before each
-test, so the reuse asserted here is strictly WITHIN a single test.
-"""
+# ====== Code Summary ======
+# The shared LangChainClientPool — the connection-reuse fix for the hosted LLM/VLM/embed nodes.
+#
+# These pin the one behaviour the whole fix exists for: a node that calls its endpoint more than once
+# (the metagen/contextualize/enrich per-item ForEach, a retry loop) constructs its ChatOpenAI /
+# OpenAIEmbeddings — each of which owns an openai.AsyncOpenAI connection pool + TLS — ONCE and reuses
+# it, instead of opening a fresh client per call. Critically, usage attribution still happens PER CALL:
+# a UsageAccumulator is overlaid as a ``with_config`` callback binding over the ONE shared client, so
+# two calls with two different sinks never cross-contaminate while both reuse the same connection.
+#
+# The autouse ``_reset_client_pools`` fixture (conftest.py) clears the process-wide pools before each
+# test, so the reuse asserted here is strictly WITHIN a single test.
 
 import asyncio
 

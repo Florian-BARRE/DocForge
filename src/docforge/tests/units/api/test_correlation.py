@@ -12,8 +12,15 @@ import re
 
 # ====== Third-Party Library Imports ======
 import fakeredis
+from arq.connections import ArqRedis
 from arq.constants import job_key_prefix
 from arq.jobs import deserialize_job_raw
+
+# ====== Internal Project Imports ======
+from backend.libs.requestid import RequestIdHelpers, RequestIdMiddleware
+from backend.utils.queue import QueueClient
+from config import RUNTIME_CONFIG
+from shared_libs.observability import CorrelationContext
 
 _HEX32 = re.compile(r"^[0-9a-f]{32}$")
 
@@ -21,7 +28,6 @@ _HEX32 = re.compile(r"^[0-9a-f]{32}$")
 # ─────────────────────────── Pure: inbound id resolution ───────────────────────────
 def test_resolve_mints_a_fresh_id_when_no_header(fastapi_app) -> None:
     """With no honoured header, a fresh uuid4-hex id is minted."""
-    from backend.libs.requestid import RequestIdHelpers  # noqa: PLC0415
 
     minted = RequestIdHelpers.resolve([])
     assert _HEX32.match(minted)
@@ -29,7 +35,6 @@ def test_resolve_mints_a_fresh_id_when_no_header(fastapi_app) -> None:
 
 def test_resolve_honours_x_request_id(fastapi_app) -> None:
     """An inbound X-Request-ID is preserved verbatim (upstream proxy id kept end-to-end)."""
-    from backend.libs.requestid import RequestIdHelpers  # noqa: PLC0415
 
     resolved = RequestIdHelpers.resolve([(b"x-request-id", b"upstream-abc-123")])
     assert resolved == "upstream-abc-123"
@@ -37,7 +42,6 @@ def test_resolve_honours_x_request_id(fastapi_app) -> None:
 
 def test_resolve_accepts_x_correlation_id_alias(fastapi_app) -> None:
     """X-Correlation-ID is accepted as an alias when X-Request-ID is absent."""
-    from backend.libs.requestid import RequestIdHelpers  # noqa: PLC0415
 
     resolved = RequestIdHelpers.resolve([(b"x-correlation-id", b"corr-77")])
     assert resolved == "corr-77"
@@ -45,7 +49,6 @@ def test_resolve_accepts_x_correlation_id_alias(fastapi_app) -> None:
 
 def test_resolve_prefers_x_request_id_over_correlation(fastapi_app) -> None:
     """When both are present, X-Request-ID wins (it is the primary honoured header)."""
-    from backend.libs.requestid import RequestIdHelpers  # noqa: PLC0415
 
     resolved = RequestIdHelpers.resolve(
         [(b"x-correlation-id", b"corr-77"), (b"x-request-id", b"req-9")]
@@ -55,7 +58,6 @@ def test_resolve_prefers_x_request_id_over_correlation(fastapi_app) -> None:
 
 def test_resolve_sanitises_header_injection_attempt(fastapi_app) -> None:
     """CR/LF and other unsafe bytes are stripped so the id can never split a header/log line."""
-    from backend.libs.requestid import RequestIdHelpers  # noqa: PLC0415
 
     resolved = RequestIdHelpers.resolve([(b"x-request-id", b"abc\r\nSet-Cookie: x=1")])
     assert "\r" not in resolved and "\n" not in resolved
@@ -64,7 +66,6 @@ def test_resolve_sanitises_header_injection_attempt(fastapi_app) -> None:
 
 def test_resolve_mints_when_inbound_is_all_unsafe(fastapi_app) -> None:
     """An inbound value that sanitises to empty falls back to a freshly minted id."""
-    from backend.libs.requestid import RequestIdHelpers  # noqa: PLC0415
 
     resolved = RequestIdHelpers.resolve([(b"x-request-id", b"\r\n\r\n")])
     assert _HEX32.match(resolved)
@@ -91,7 +92,6 @@ def test_response_honours_inbound_correlation_id_alias(client) -> None:
 
 def test_id_survives_on_401_short_circuit(client, monkeypatch) -> None:
     """A 401 (auth on, no bearer) still carries the header — RequestId is OUTER to Auth."""
-    from config import RUNTIME_CONFIG  # noqa: PLC0415
 
     monkeypatch.setattr(RUNTIME_CONFIG, "AUTH_ENABLED", True)
     response = client.get("/api/v1/collections", headers={"X-Request-ID": "on-401"})
@@ -101,7 +101,6 @@ def test_id_survives_on_401_short_circuit(client, monkeypatch) -> None:
 
 def test_id_survives_on_429_short_circuit(client, monkeypatch) -> None:
     """A 429 (limiter enabled, budget 0) still carries the header — RequestId is OUTER to RateLimit."""
-    from config import RUNTIME_CONFIG  # noqa: PLC0415
 
     monkeypatch.setattr(RUNTIME_CONFIG, "RATE_LIMIT_ENABLED", True)
     monkeypatch.setattr(RUNTIME_CONFIG, "RATE_LIMIT_PER_MINUTE", 0)
@@ -118,8 +117,6 @@ async def test_contextvar_is_bound_during_a_request(fastapi_app) -> None:
     real app mounts StaticFiles at ``/`` which would shadow any test route — this isolates the
     middleware's binding contract itself.
     """
-    from backend.libs.requestid import RequestIdMiddleware  # noqa: PLC0415
-    from shared_libs.observability import CorrelationContext  # noqa: PLC0415
 
     seen: dict[str, str | None] = {}
 
@@ -149,7 +146,6 @@ async def test_contextvar_is_bound_during_a_request(fastapi_app) -> None:
 
 def test_contextvar_is_unbound_outside_any_request(fastapi_app) -> None:
     """Outside a request nothing is bound (the log patcher then renders the placeholder)."""
-    from shared_libs.observability import CorrelationContext  # noqa: PLC0415
 
     assert CorrelationContext.get() is None
 
@@ -157,7 +153,6 @@ def test_contextvar_is_unbound_outside_any_request(fastapi_app) -> None:
 # ─────────────────────────── Enqueue threads the id as a normal task kwarg ───────────────────────────
 async def _fake_pool():
     """A real ArqRedis wired onto an in-memory fakeredis backend."""
-    from arq.connections import ArqRedis  # noqa: PLC0415
 
     fake = fakeredis.FakeAsyncRedis()
     return ArqRedis(connection_pool=fake.connection_pool), fake
@@ -177,8 +172,6 @@ async def test_enqueue_threads_correlation_id_as_normal_kwarg(fastapi_app) -> No
     argument — exactly what the worker's `with_correlation` wrapper consumes (and, unlike the shipped
     `_job_timeout` bug, one the task signature accepts, so it never crashes dispatch).
     """
-    from backend.utils.queue import QueueClient  # noqa: PLC0415
-    from shared_libs.observability import CorrelationContext  # noqa: PLC0415
 
     pool, fake = await _fake_pool()
     client = QueueClient("redis://localhost:6379")
@@ -201,7 +194,6 @@ async def test_enqueue_threads_correlation_id_as_normal_kwarg(fastapi_app) -> No
 
 async def test_enqueue_omits_kwarg_when_no_id_bound(fastapi_app) -> None:
     """With nothing bound the enqueue stays ids-only (the worker mints its own id) — no stray kwarg."""
-    from backend.utils.queue import QueueClient  # noqa: PLC0415
 
     pool, fake = await _fake_pool()
     client = QueueClient("redis://localhost:6379")

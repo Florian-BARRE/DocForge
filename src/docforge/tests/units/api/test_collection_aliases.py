@@ -1,11 +1,9 @@
-"""Collection aliases (G1): the alias-name grammar, the `{collection_id}` ref resolver (UUID or alias,
-unknown → 404), a key scoped `alias:<name>` following a re-point on the very next request and failing
-closed once the alias is gone, the alias write route (422 / 409 clash / 201 create / 200 re-point), the
-alias↔collection-name collision both ways, the collection DELETE refused while aliased (409), the
-key-write existence check, and the audit attribution of alias routes.
-
-``from backend...`` imports are deferred until the ``fastapi_app`` fixture registered app/ on sys.path.
-"""
+# ====== Code Summary ======
+# Collection aliases (G1): the alias-name grammar, the `{collection_id}` ref resolver (UUID or alias,
+# unknown → 404), a key scoped `alias:<name>` following a re-point on the very next request and failing
+# closed once the alias is gone, the alias write route (422 / 409 clash / 201 create / 200 re-point), the
+# alias↔collection-name collision both ways, the collection DELETE refused while aliased (409), the
+# key-write existence check, and the audit attribution of alias routes.
 
 import uuid
 from datetime import UTC, datetime
@@ -14,6 +12,22 @@ from unittest.mock import AsyncMock
 
 import pytest
 from fastapi import HTTPException
+from pydantic import ValidationError
+from starlette.requests import Request
+
+from backend.context import CONTEXT
+from backend.libs.audit.target_parser import AuditTargetParser
+from backend.libs.auth import KeyPermissions, KeyScopeAliases
+from backend.libs.auth.dependency import _KEY_CACHE
+from backend.libs.collection_ref import CollectionAliasName, CollectionRefResolver
+from backend.routers.collections.name_guard import CollectionNameGuard
+from config import RUNTIME_CONFIG
+from shared_libs.services.db.facades import (
+    CollectionAliasedError,
+    CollectionAliasNameClashError,
+    CollectionAliasTargetMissingError,
+    CollectionAliasWrite,
+)
 
 A = uuid.UUID("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")
 B = uuid.UUID("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb")
@@ -22,7 +36,6 @@ HEADERS = {"Authorization": "Bearer df_alias"}
 
 def _live_targets(monkeypatch, targets: dict[str, uuid.UUID]) -> AsyncMock:
     """Back `collection_aliases.targets_of` with a MUTABLE map (a re-point = a dict update)."""
-    from backend.context import CONTEXT  # noqa: PLC0415
 
     lookup = AsyncMock(side_effect=lambda names: {n: targets[n] for n in names if n in targets})
     monkeypatch.setattr(CONTEXT.database.collection_aliases, "targets_of", lookup)
@@ -31,9 +44,6 @@ def _live_targets(monkeypatch, targets: dict[str, uuid.UUID]) -> AsyncMock:
 
 def _scoped_key(monkeypatch, collections: list[str]) -> None:
     """Auth ON with one scoped read key (cache bypassed so every request re-authenticates)."""
-    from backend.context import CONTEXT  # noqa: PLC0415
-    from backend.libs.auth.dependency import _KEY_CACHE  # noqa: PLC0415
-    from config import RUNTIME_CONFIG  # noqa: PLC0415
 
     monkeypatch.setattr(RUNTIME_CONFIG, "AUTH_ENABLED", True)
     key = SimpleNamespace(
@@ -54,7 +64,6 @@ def _scoped_key(monkeypatch, collections: list[str]) -> None:
 
 def _unknown_collections(monkeypatch) -> AsyncMock:
     """Make every collection lookup miss: a 404 from the handler proves authZ let the call through."""
-    from backend.context import CONTEXT  # noqa: PLC0415
 
     get = AsyncMock(return_value=None)
     monkeypatch.setattr(CONTEXT.database.collections, "get", get)
@@ -66,23 +75,15 @@ def _unknown_collections(monkeypatch) -> AsyncMock:
 
 @pytest.mark.parametrize("name", ["handbook", "hand-book_2", "0x"])
 def test_valid_alias_names(fastapi_app, name) -> None:
-    from backend.libs.collection_ref import CollectionAliasName  # noqa: PLC0415
-
     assert CollectionAliasName.problem(name) is None
 
 
 @pytest.mark.parametrize("name", ["Handbook", "-x", "a b", "", "x" * 64, str(A), "import"])
 def test_invalid_alias_names(fastapi_app, name) -> None:
-    from backend.libs.collection_ref import CollectionAliasName  # noqa: PLC0415
-
     assert CollectionAliasName.problem(name) is not None
 
 
 def test_key_scope_grammar_and_fail_closed_resolution(fastapi_app) -> None:
-    from pydantic import ValidationError  # noqa: PLC0415
-
-    from backend.libs.auth import KeyPermissions  # noqa: PLC0415
-
     scope = KeyPermissions.model_validate(
         {"capabilities": ["read"], "collections": [str(A), "alias:handbook", "alias:gone"]}
     )
@@ -124,10 +125,6 @@ def test_query_ref_on_job_routes_resolves_an_alias(client, monkeypatch) -> None:
 
 
 async def test_query_ref_dependency_returns_the_target(fastapi_app, monkeypatch) -> None:
-    from starlette.requests import Request  # noqa: PLC0415
-
-    from backend.libs.collection_ref import CollectionRefResolver  # noqa: PLC0415
-
     _live_targets(monkeypatch, {"handbook": A})
     request = Request({"type": "http", "method": "GET", "path": "/", "headers": []})
     assert await CollectionRefResolver.from_query(request, "handbook") == A
@@ -164,8 +161,6 @@ def test_alias_scoped_key_fails_closed_once_the_alias_is_gone(client, monkeypatc
 
 
 async def test_key_write_refuses_an_unknown_alias(fastapi_app, monkeypatch) -> None:
-    from backend.libs.auth import KeyPermissions, KeyScopeAliases  # noqa: PLC0415
-
     _live_targets(monkeypatch, {"handbook": A})
     ok = KeyPermissions.model_validate(
         {"capabilities": ["read"], "collections": ["alias:handbook"]}
@@ -181,15 +176,11 @@ async def test_key_write_refuses_an_unknown_alias(fastapi_app, monkeypatch) -> N
 
 
 def _write(previous: uuid.UUID | None, target: uuid.UUID = A):
-    from shared_libs.services.db.facades import CollectionAliasWrite  # noqa: PLC0415
-
     now = datetime.now(UTC)
     return CollectionAliasWrite("handbook", target, previous, now, now)
 
 
 def _alias_store(monkeypatch, **methods) -> None:
-    from backend.context import CONTEXT  # noqa: PLC0415
-
     for name, mock in methods.items():
         monkeypatch.setattr(CONTEXT.database.collection_aliases, name, mock)
     monkeypatch.setattr(
@@ -209,11 +200,6 @@ def test_put_alias_creates_then_repoints(client, monkeypatch) -> None:
 
 
 def test_put_alias_refusals(client, monkeypatch) -> None:
-    from shared_libs.services.db.facades import (  # noqa: PLC0415
-        CollectionAliasNameClashError,
-        CollectionAliasTargetMissingError,
-    )
-
     _alias_store(
         monkeypatch,
         set=AsyncMock(
@@ -236,9 +222,6 @@ def test_delete_alias(client, monkeypatch) -> None:
 
 
 async def test_collection_name_equal_to_an_alias_is_a_409(fastapi_app, monkeypatch) -> None:
-    from backend.context import CONTEXT  # noqa: PLC0415
-    from backend.routers.collections.name_guard import CollectionNameGuard  # noqa: PLC0415
-
     monkeypatch.setattr(CONTEXT.database.collections, "get_by_name", AsyncMock(return_value=None))
     monkeypatch.setattr(
         CONTEXT.database.collection_aliases, "name_is_alias", AsyncMock(return_value=True)
@@ -249,9 +232,6 @@ async def test_collection_name_equal_to_an_alias_is_a_409(fastapi_app, monkeypat
 
 
 def test_delete_of_an_aliased_collection_is_a_409(client, monkeypatch) -> None:
-    from backend.context import CONTEXT  # noqa: PLC0415
-    from shared_libs.services.db.facades import CollectionAliasedError  # noqa: PLC0415
-
     monkeypatch.setattr(
         CONTEXT.database.collections,
         "delete",
@@ -265,8 +245,6 @@ def test_delete_of_an_aliased_collection_is_a_409(client, monkeypatch) -> None:
 
 
 def test_audit_targets_alias_routes_by_name(fastapi_app) -> None:
-    from backend.libs.audit.target_parser import AuditTargetParser  # noqa: PLC0415
-
     assert AuditTargetParser.parse("/api/v1/collection-aliases/handbook") == (
         "collection_alias",
         "handbook",

@@ -1,13 +1,13 @@
-"""JobProgressRecorder — the coarse percentage uses the PLANNED-path denominator.
-
-The denominator is the count of stages a successful run actually walks (``planned_stage_ids``), NOT
-every top-level node: an escalation/fallback stage that runs only on a bad outcome must not sit in the
-denominator, or the percentage is understated for the whole run. When no planned set is supplied the
-recorder falls back to every root id (the pre-fix behaviour), so the change is opt-in from the caller.
-
-The recorder's CONTEXT is fully mocked (mirrors test_jobs_usage): only the ``set_progress`` writes are
-asserted, for the percentage each root END advances to.
-"""
+# ====== Code Summary ======
+# JobProgressRecorder — the coarse percentage uses the PLANNED-path denominator.
+#
+# The denominator is the count of stages a successful run actually walks (``planned_stage_ids``), NOT
+# every top-level node: an escalation/fallback stage that runs only on a bad outcome must not sit in the
+# denominator, or the percentage is understated for the whole run. When no planned set is supplied the
+# recorder falls back to every root id (the pre-fix behaviour), so the change is opt-in from the caller.
+#
+# The recorder's CONTEXT is fully mocked (mirrors test_jobs_usage): only the ``set_progress`` writes are
+# asserted, for the percentage each root END advances to.
 
 import sys
 import uuid

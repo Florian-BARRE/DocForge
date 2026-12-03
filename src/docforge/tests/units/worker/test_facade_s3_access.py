@@ -1,10 +1,13 @@
-"""R-11 — the worker reaches S3 only through the Database façades. These pin the façade side: each
-new method performs EXACTLY the object-store operation the worker used to issue directly (same
-bucket, same key, same arguments), so only the call path changed, never the S3 effect."""
+# ====== Code Summary ======
+# The worker reaches S3 only through the Database façades. These pin the façade side: each
+# new method performs EXACTLY the object-store operation the worker used to issue directly (same
+# bucket, same key, same arguments), so only the call path changed, never the S3 effect.
 
 import pathlib
 from contextlib import asynccontextmanager
 from unittest.mock import AsyncMock, MagicMock
+
+import pytest
 
 from shared_libs.services.db.facades import documents_facade as documents_module
 from shared_libs.services.db.facades import transfer_facade as transfer_module
@@ -67,8 +70,6 @@ async def test_download_bundle_streams_the_object_to_the_local_path(monkeypatch)
 
 
 async def test_delete_bundle_deletes_the_object_and_propagates_failures(monkeypatch) -> None:
-    import pytest  # noqa: PLC0415
-
     s3, raw_client = _s3()
     delete = AsyncMock()
     monkeypatch.setattr(transfer_module.S3ObjectApi, "delete", delete)

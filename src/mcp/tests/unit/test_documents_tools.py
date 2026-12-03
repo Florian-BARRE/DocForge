@@ -83,7 +83,7 @@ async def test_http_transport_escaping_path_is_refused_sdk_never_called(
     """(b) HTTP + traversal/absolute-outside path: refused, sdk.documents.upload never awaited."""
     inbox = tmp_path / "inbox"
     inbox.mkdir()
-    (tmp_path / "secret.env").write_text("DOCFORGE_API_TOKEN=root")
+    (tmp_path / "secret.env").write_text("DOCFORGE_API_TOKEN=root", encoding="utf-8")
     guard = PathGuard(confine=True, inbox_dir=inbox)
     mcp, upload_mock = _register(guard)
     fn = _tool_fn(mcp, "upload_document")
@@ -99,7 +99,7 @@ async def test_http_transport_symlink_escape_is_refused_sdk_never_called(tmp_pat
     inbox = tmp_path / "inbox"
     inbox.mkdir()
     secret = tmp_path / "secret.env"
-    secret.write_text("DOCFORGE_API_TOKEN=root")
+    secret.write_text("DOCFORGE_API_TOKEN=root", encoding="utf-8")
     escape_link = inbox / "looks-safe.pdf"
     escape_link.symlink_to(secret)
     guard = PathGuard(confine=True, inbox_dir=inbox)

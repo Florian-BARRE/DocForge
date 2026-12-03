@@ -1,13 +1,13 @@
-"""EXECUTES the idempotency data layer (IdempotencyApi + IdempotencyFacade) against a real Postgres —
-the UNIQUE guard (uq_idempotency_key_scope) that a shape-only unit test never triggers, plus the
-complete/delete/prune SQL. Covers: a fresh guard insert; a concurrent/duplicate insert raising the
-UniqueViolation that the façade translates into a conflict (created=False + the incumbent row);
-complete caching the response for replay; delete dropping a row so a retry can re-run; and prune
-deleting strictly-expired rows.
-
-Each test opens its own engine/session against the session-scoped migrated throwaway db; the
-idempotency table is emptied at the top of each test so the suite is order-independent.
-"""
+# ====== Code Summary ======
+# EXECUTES the idempotency data layer (IdempotencyApi + IdempotencyFacade) against a real Postgres —
+# the UNIQUE guard (uq_idempotency_key_scope) that a shape-only unit test never triggers, plus the
+# complete/delete/prune SQL. Covers: a fresh guard insert; a concurrent/duplicate insert raising the
+# UniqueViolation that the façade translates into a conflict (created=False + the incumbent row);
+# complete caching the response for replay; delete dropping a row so a retry can re-run; and prune
+# deleting strictly-expired rows.
+#
+# Each test opens its own engine/session against the session-scoped migrated throwaway db; the
+# idempotency table is emptied at the top of each test so the suite is order-independent.
 
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta

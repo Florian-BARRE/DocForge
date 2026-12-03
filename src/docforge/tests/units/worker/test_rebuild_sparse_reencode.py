@@ -1,7 +1,8 @@
-"""rebuild_index re-encodes the content sparse vector when the old store's one came from ANOTHER sparse
-provider (IDF modifier disagreeing with the config) or is absent while the config has a sparse slot:
-the copy drops it and writes the vector re-encoded from the Postgres chunk text in the same upsert.
-A store whose content sparse vector matches the config keeps it verbatim (no provider call)."""
+# ====== Code Summary ======
+# rebuild_index re-encodes the content sparse vector when the old store's one came from ANOTHER sparse
+# provider (IDF modifier disagreeing with the config) or is absent while the config has a sparse slot:
+# the copy drops it and writes the vector re-encoded from the Postgres chunk text in the same upsert.
+# A store whose content sparse vector matches the config keeps it verbatim (no provider call).
 
 # ====== Standard Library Imports ======
 import uuid

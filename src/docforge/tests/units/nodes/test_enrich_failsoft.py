@@ -1,7 +1,7 @@
-"""Fail-soft enrich: OnFailure edges -> figure_entry — a flaky figure degrades, the doc SURVIVES.
-
-Ported from the scratchpad's test_enrich_failsoft.py.
-"""
+# ====== Code Summary ======
+# Fail-soft enrich: OnFailure edges -> figure_entry — a flaky figure degrades, the doc SURVIVES.
+#
+# Ported from the scratchpad's test_enrich_failsoft.py.
 
 import asyncio
 

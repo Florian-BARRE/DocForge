@@ -1,5 +1,5 @@
 # ====== Code Summary ======
-# Import-graph guard of the pipelines package (R-15). It parses every module of shared/libs with `ast`
+# Import-graph guard of the pipelines package. It parses every module of shared/libs with `ast`
 # — function-local imports included, because those are exactly how the validation <-> ingest/search
 # cycle used to hide — and asserts the allowed edges only: the public models import nothing of the
 # pipelines; the pipelines never import the services layer (one named, pure exception); the validation
@@ -17,8 +17,8 @@ SHARED_LIBS = pathlib.Path(__file__).resolve().parents[4] / "shared" / "libs"
 PIPELINES = SHARED_LIBS / "pipelines"
 
 # The ONLY pipelines -> services edge left: the preview projector flattens the execution record with
-# the PURE ExecutionTreeFlattener, which still lives in services/db/trace (R-10). Moving that
-# flattener next to the engine's NodeExecutionRecord removes this entry (follow-up, not R-15).
+# the PURE ExecutionTreeFlattener, which still lives in services/db/trace. Moving that
+# flattener next to the engine's NodeExecutionRecord removes this entry (a follow-up).
 ALLOWED_SERVICES_EDGES = {
     ("preview/projector.py", "shared_libs.services.db.trace"),
 }

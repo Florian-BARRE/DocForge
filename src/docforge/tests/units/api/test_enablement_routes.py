@@ -1,6 +1,7 @@
-"""P5 enablement routes: the PATCH toggle surface wired to the enablement facade (mocked). A
-document toggle is a single PG flag; chunk toggles echo the recomputed effective state and the
-reindex flag; unknown ids are a 404 (single) or listed in ``not_found`` (bulk). No live stack."""
+# ====== Code Summary ======
+# P5 enablement routes: the PATCH toggle surface wired to the enablement facade (mocked). A
+# document toggle is a single PG flag; chunk toggles echo the recomputed effective state and the
+# reindex flag; unknown ids are a 404 (single) or listed in ``not_found`` (bulk). No live stack.
 
 import uuid
 from types import SimpleNamespace

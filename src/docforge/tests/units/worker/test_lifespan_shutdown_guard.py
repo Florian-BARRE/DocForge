@@ -22,6 +22,9 @@ import pytest
 _DOCFORGE_ROOT = Path(__file__).resolve().parents[3]
 _WORKER_ROOT = _DOCFORGE_ROOT / "worker"
 _SUCCESS_SENTINEL = "SHUTDOWN_SURVIVED_NEVER_STARTED_CONTEXT"
+# A hang guard, not a speed check: the subprocess imports the whole worker graph (qdrant_client,
+# langchain, openai...), which takes 35 to 50 s on a Windows checkout and more under a full suite run.
+_SUBPROCESS_TIMEOUT_S = 300
 
 # Minimal env for the worker's RUNTIME_CONFIG import: every var without a default in
 # worker/config/runtime_config.py, plus the 5 mandatory LOGGING_* vars. Values are throwaway —
@@ -68,7 +71,7 @@ def test_shutdown_survives_never_started_context() -> None:
         env={**os.environ, **_WORKER_ENV},
         capture_output=True,
         text=True,
-        timeout=60,
+        timeout=_SUBPROCESS_TIMEOUT_S,
     )
 
     assert result.returncode == 0, (
@@ -81,7 +84,7 @@ def test_shutdown_survives_never_started_context() -> None:
 @pytest.mark.parametrize("missing_attr", ["logger", "heartbeat", "database"])
 def test_shutdown_guard_targets_the_documented_attributes(missing_attr: str) -> None:
     """Sanity: the three attributes this guard cares about are exactly what startup() sets first."""
-    lifespan_source = (_WORKER_ROOT / "backend" / "lifespan.py").read_text()
+    lifespan_source = (_WORKER_ROOT / "backend" / "lifespan.py").read_text(encoding="utf-8")
     assert f'hasattr(CONTEXT, "{missing_attr}")' in lifespan_source or missing_attr == "logger"
     if missing_attr == "logger":
         assert 'getattr(CONTEXT, "logger", None)' in lifespan_source

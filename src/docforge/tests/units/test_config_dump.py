@@ -1,7 +1,8 @@
-"""ConfigDumpHelpers.masked: the startup config dump must never leak a credential. configplusplus
-masks values whose NAME looks like a secret; this helper additionally redacts the ``user:pass@``
-userinfo of URL/DSN values (POSTGRES_DSN / REDIS_URL carry the password in the value under a name the
-name-heuristic misses). No app bootstrap — the helper is pure string work."""
+# ====== Code Summary ======
+# ConfigDumpHelpers.masked: the startup config dump must never leak a credential. configplusplus
+# masks values whose NAME looks like a secret; this helper additionally redacts the ``user:pass@``
+# userinfo of URL/DSN values (POSTGRES_DSN / REDIS_URL carry the password in the value under a name the
+# name-heuristic misses). No app bootstrap — the helper is pure string work.
 
 from shared_libs.observability import ConfigDumpHelpers
 

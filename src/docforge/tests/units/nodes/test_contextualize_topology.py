@@ -1,14 +1,14 @@
-"""The externalised llm-contextualize topology (prep -> ForEach(llm chain [+ keep_raw]) -> llm_apply),
-the shape the contextualize LLM stage emits.
-
-The old monolithic contextualizer node is GONE (P6b deleted it and made the prep the canonical
-(contextualize, llm)), so parity is proven against a REFERENCE reconstructed from the same fake
-situating function the monolith used (a chunk that carries the fail sentinel stays raw, every other
-chunk grows the canned snippet). A FAKE llm kind returns canned completions (it recovers the chunk
-text from the prompt the prep built), so the ONLY thing under test is the new topology. on_error is
-verified as a GRAPH EDGE (a keep_raw terminal vs a propagating item failure), and the prep is verified
-to emit one prompt per chunk, in order, never skipping.
-"""
+# ====== Code Summary ======
+# The externalised llm-contextualize topology (prep -> ForEach(llm chain [+ keep_raw]) -> llm_apply),
+# the shape the contextualize LLM stage emits.
+#
+# The old monolithic contextualizer node is GONE (P6b deleted it and made the prep the canonical
+# (contextualize, llm)), so parity is proven against a REFERENCE reconstructed from the same fake
+# situating function the monolith used (a chunk that carries the fail sentinel stays raw, every other
+# chunk grows the canned snippet). A FAKE llm kind returns canned completions (it recovers the chunk
+# text from the prompt the prep built), so the ONLY thing under test is the new topology. on_error is
+# verified as a GRAPH EDGE (a keep_raw terminal vs a propagating item failure), and the prep is verified
+# to emit one prompt per chunk, in order, never skipping.
 
 from shared_libs.pipelines.base import (
     FromGroupInput,

@@ -1,7 +1,7 @@
-"""UNIQUE_IN_GRAPH doctrine: a singleton kind duplicated anywhere in the graph is rejected;
-repeatable kinds (e.g. llm_context) may appear more than once. Ported from the scratchpad's
-test_contextualize_stage.py (section 6).
-"""
+# ====== Code Summary ======
+# UNIQUE_IN_GRAPH doctrine: a singleton kind duplicated anywhere in the graph is rejected;
+# repeatable kinds (e.g. llm_context) may appear more than once. Ported from the scratchpad's
+# test_contextualize_stage.py (section 6).
 
 from shared_libs.pipelines.ingest.nodes.contextualize.breadcrumb import ContextualizerBreadcrumbNode
 from shared_libs.pipelines.ingest.nodes.contextualize.llm import ContextualizerLlmNode

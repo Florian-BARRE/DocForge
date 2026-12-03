@@ -1,19 +1,20 @@
-"""ExplorerHelpers read-side mapping: the DTOs must surface each chunk's role + EFFECTIVE enabled
-state and each document's enabled flag. The effective chunk state follows the single policy
-(role_default_enabled) with the user's enabled_override winning when set. Pure attribute mapping,
-so SimpleNamespace stands in for the ORM rows.
-"""
+# ====== Code Summary ======
+# ExplorerHelpers read-side mapping: the DTOs must surface each chunk's role + EFFECTIVE enabled
+# state and each document's enabled flag. The effective chunk state follows the single policy
+# (role_default_enabled) with the user's enabled_override winning when set. Pure attribute mapping,
+# so SimpleNamespace stands in for the ORM rows.
 
 import uuid
 from types import SimpleNamespace
 
 import pytest
 
+from backend.routers.explorer.helpers import ExplorerHelpers
+
 
 @pytest.fixture
 def helpers(fastapi_app):
-    """ExplorerHelpers, imported only after the app fixture put app/ on sys.path."""
-    from backend.routers.explorer.helpers import ExplorerHelpers  # noqa: PLC0415
+    """The ExplorerHelpers class under test."""
 
     return ExplorerHelpers
 

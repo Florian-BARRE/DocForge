@@ -1,5 +1,5 @@
 # ====== Code Summary ======
-# Unit tests of the data layer's shared bricks (R-02): VectorSpaceProvisioner projects the schema onto
+# Unit tests of the data layer's shared bricks: VectorSpaceProvisioner projects the schema onto
 # the semantic / lexical / filterable field families exactly as the three former copies did, and the
 # two BlobApi stage-artifact queries keep the SQL the artifact-cache facade used to issue inline.
 # ConstraintViolation itself is pinned by characterization/services/test_constraint_decoder.py.

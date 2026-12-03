@@ -1,19 +1,20 @@
-"""Cross-node secret fallbacks: the endpoint rule for NESTED overrides and NESTED secrets.
-
-Pins the security fixes behind the release block:
-  HIGH-1 — a metagen per-field target with its own base_url never inherits the node's key (runtime),
-           and a write relying on that inheritance is refused (SecretReentryRequired).
-  HIGH-2 — a structgen step override at a foreign endpoint is refused on write (runtime: test_structgen).
-  HIGH-3 — ``targets[*].api_key`` is masked on every outbound surface, restored by (field, endpoint),
-           and never cross-restored onto a target whose endpoint changed.
-  LOW-1  — an unparseable port never normalises to the scheme's default port.
-"""
+# ====== Code Summary ======
+# Cross-node secret fallbacks: the endpoint rule for NESTED overrides and NESTED secrets.
+#
+# Pins the security fixes behind the release block:
+#   HIGH-1 — a metagen per-field target with its own base_url never inherits the node's key (runtime),
+#            and a write relying on that inheritance is refused (SecretReentryRequired).
+#   HIGH-2 — a structgen step override at a foreign endpoint is refused on write (runtime: test_structgen).
+#   HIGH-3 — ``targets[*].api_key`` is masked on every outbound surface, restored by (field, endpoint),
+#            and never cross-restored onto a target whose endpoint changed.
+#   LOW-1  — an unparseable port never normalises to the scheme's default port.
 
 import copy
 import uuid
 
 import pytest
 
+from backend.context import CONTEXT
 from shared_libs.pipelines.blob_secrets import (
     MASK,
     SecretReentryRequired,
@@ -270,8 +271,6 @@ def test_collection_get_and_list_mask_nested_keys(client, monkeypatch) -> None:
 def test_snippet_export_masks_nested_keys(client, fastapi_app, monkeypatch) -> None:
     from types import SimpleNamespace
     from unittest.mock import AsyncMock
-
-    from backend.context import CONTEXT  # noqa: PLC0415
 
     row = SimpleNamespace(id=uuid.uuid4(), pipeline=_keyed_targets_blob(), search={})
     monkeypatch.setattr(CONTEXT.database.collections, "get", AsyncMock(return_value=row))

@@ -1,9 +1,9 @@
-"""EXECUTES the schema field-ops data path against a real Postgres (qdrant/s3 None):
-* a RENAME is an in-place UPDATE of ``field_name`` — the field keeps its id, so its stored
-  ``document_metadata`` rows survive, and a ``title_field`` naming it follows the new name;
-* a REMOVE cascades its values away, and ``SchemaChangeFacade.count_field_values`` measured them first;
-* a rename SWAP (a↔b) applies without tripping the (collection, field_name) UNIQUE constraint.
-"""
+# ====== Code Summary ======
+# EXECUTES the schema field-ops data path against a real Postgres (qdrant/s3 None):
+# * a RENAME is an in-place UPDATE of ``field_name`` — the field keeps its id, so its stored
+#   ``document_metadata`` rows survive, and a ``title_field`` naming it follows the new name;
+# * a REMOVE cascades its values away, and ``SchemaChangeFacade.count_field_values`` measured them first;
+# * a rename SWAP (a↔b) applies without tripping the (collection, field_name) UNIQUE constraint.
 
 # ====== Standard Library Imports ======
 import uuid

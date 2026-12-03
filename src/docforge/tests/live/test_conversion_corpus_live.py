@@ -1,20 +1,20 @@
-"""Conversion non-regression smoke against the REAL running stack.
-
-Ingests the reference corpus (``conversion_corpus/corpus.py``: native, scanned and text-layer PDFs,
-a Word document through Gotenberg, a plain image) into a throwaway collection and compares, per
-document, the stable fingerprint of the result (IR, chunk count + boundaries, metadata, API response
-shapes) with the recorded snapshot. A dependency bump or code change that silently alters a
-conversion fails here with the exact leaves that moved.
-
-Environment:
-    DOCFORGE_LIVE_API_URL      API of the stack to test (default http://127.0.0.1:8000).
-    DOCFORGE_SMOKE_RECORD=1    Capture and WRITE the snapshot instead of comparing.
-    DOCFORGE_SMOKE_SNAPSHOT    Snapshot file to compare with / write (default snapshots/conversion_corpus.json).
-    DOCFORGE_SMOKE_WITH_EMBED=1  Keep the embed stage (needs the BGE host); default: conversion only.
-
-The recorded snapshot is only valid for the pinned conversion stack (docling, pypdf, pypdfium2,
-Gotenberg, Pillow): after an INTENDED conversion change, review the diff and re-record it.
-"""
+# ====== Code Summary ======
+# Conversion non-regression smoke against the REAL running stack.
+#
+# Ingests the reference corpus (``conversion_corpus/corpus.py``: native, scanned and text-layer PDFs,
+# a Word document through Gotenberg, a plain image) into a throwaway collection and compares, per
+# document, the stable fingerprint of the result (IR, chunk count + boundaries, metadata, API response
+# shapes) with the recorded snapshot. A dependency bump or code change that silently alters a
+# conversion fails here with the exact leaves that moved.
+#
+# Environment:
+#     DOCFORGE_LIVE_API_URL      API of the stack to test (default http://127.0.0.1:8000).
+#     DOCFORGE_SMOKE_RECORD=1    Capture and WRITE the snapshot instead of comparing.
+#     DOCFORGE_SMOKE_SNAPSHOT    Snapshot file to compare with / write (default snapshots/conversion_corpus.json).
+#     DOCFORGE_SMOKE_WITH_EMBED=1  Keep the embed stage (needs the BGE host); default: conversion only.
+#
+# The recorded snapshot is only valid for the pinned conversion stack (docling, pypdf, pypdfium2,
+# Gotenberg, Pillow): after an INTENDED conversion change, review the diff and re-record it.
 
 import os
 from pathlib import Path

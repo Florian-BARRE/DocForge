@@ -1,7 +1,8 @@
-"""ForEach body-group ids are part of the id-uniqueness scans (mint + fragment remap), so a minted
-or remapped id can never collide with a ForEach body's OWN id (e.g. ``loop_body``). Before the fix
-``all_node_ids`` / the fragment scan walked a ForEach's body NODES but skipped the body group's own
-id, letting a fresh/remapped id land on it."""
+# ====== Code Summary ======
+# ForEach body-group ids are part of the id-uniqueness scans (mint + fragment remap), so a minted
+# or remapped id can never collide with a ForEach body's OWN id (e.g. ``loop_body``). Before the fix
+# ``all_node_ids`` / the fragment scan walked a ForEach's body NODES but skipped the body group's own
+# id, letting a fresh/remapped id land on it.
 
 import pytest
 

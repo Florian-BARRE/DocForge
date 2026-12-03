@@ -1,7 +1,8 @@
-"""The chunk block-location read resolves a chunk's page from its primary block, but must return
-None for a PAGE-LESS document (an HTML doc with no page render, whose blocks carry the placeholder
-page index 0). The document's page_count is the discriminator: a falsy count (0 or NULL) → None; a
-positive count keeps the genuine 0-based page index (page 0 is a real first page). Postgres mocked."""
+# ====== Code Summary ======
+# The chunk block-location read resolves a chunk's page from its primary block, but must return
+# None for a PAGE-LESS document (an HTML doc with no page render, whose blocks carry the placeholder
+# page index 0). The document's page_count is the discriminator: a falsy count (0 or NULL) → None; a
+# positive count keeps the genuine 0-based page index (page 0 is a real first page). Postgres mocked.
 
 import uuid
 from unittest.mock import AsyncMock, MagicMock

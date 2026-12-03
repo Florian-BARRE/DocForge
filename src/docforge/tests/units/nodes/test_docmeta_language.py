@@ -1,12 +1,12 @@
-"""The docmeta/language node — the dedicated, configurable owner of DocumentIR.language.
-
-Language detection moved OUT of the parser mappers (which now emit language="") into this visible
-graph node. Locked here:
-  1. the stop-word LanguageDetector normalizes real text to an ISO 639-1 code (or "" on no signal),
-  2. mode='auto' stamps the detected code onto the IR, falling back to default_language on no signal,
-  3. mode='fixed' forces default_language regardless of the text,
-  4. the node is PURE — it never mutates the IR it consumes.
-"""
+# ====== Code Summary ======
+# The docmeta/language node — the dedicated, configurable owner of DocumentIR.language.
+#
+# Language detection moved OUT of the parser mappers (which now emit language="") into this visible
+# graph node. Locked here:
+#   1. the stop-word LanguageDetector normalizes real text to an ISO 639-1 code (or "" on no signal),
+#   2. mode='auto' stamps the detected code onto the IR, falling back to default_language on no signal,
+#   3. mode='fixed' forces default_language regardless of the text,
+#   4. the node is PURE — it never mutates the IR it consumes.
 
 import asyncio
 

@@ -1,11 +1,11 @@
-"""rebuild_collection_index — the arq task orchestrating an index rebuild over its PRE-CREATED job row.
-
-Serviceless: every facade on the worker CONTEXT is an AsyncMock recording into ONE shared call log, so
-the tests assert the step ORDER (wait → copy+swap → filter + meta-vector backfills → reconcile → done),
-that a failure fails the job and skips every later step, that a residual missing vector fails the job
-as ``rebuild_incomplete``, and that a terminal row at dequeue is skipped without touching the index.
-The Qdrant copy/swap mechanics themselves are covered in test_rebuild_index_store.py.
-"""
+# ====== Code Summary ======
+# rebuild_collection_index — the arq task orchestrating an index rebuild over its PRE-CREATED job row.
+#
+# Serviceless: every facade on the worker CONTEXT is an AsyncMock recording into ONE shared call log, so
+# the tests assert the step ORDER (wait → copy+swap → filter + meta-vector backfills → reconcile → done),
+# that a failure fails the job and skips every later step, that a residual missing vector fails the job
+# as ``rebuild_incomplete``, and that a terminal row at dequeue is skipped without touching the index.
+# The Qdrant copy/swap mechanics themselves are covered in test_rebuild_index_store.py.
 
 # ====== Standard Library Imports ======
 import uuid

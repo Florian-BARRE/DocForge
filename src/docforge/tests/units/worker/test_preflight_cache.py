@@ -1,13 +1,13 @@
-"""The runner's per-(collection, blob) preflight cache — the burst-ingestion probe-savings fix.
-
-The runner preflights every provider leaf before EVERY run, so K documents on one warm collection
-paid K×P live probes re-proving the same reachable endpoints. These pin the behaviour the cache
-exists for and its fail-fast guarantees: within the TTL the 2nd document of a collection SKIPS the
-probe; a FAILURE is never cached (the next document re-probes, so a recovered endpoint is not stuck
-failing); a pipeline-blob change re-probes; and a 0 TTL disables the cache (every document probes).
-
-The sweep is stubbed with a counter (no network). The process-wide cache is reset before each test.
-"""
+# ====== Code Summary ======
+# The runner's per-(collection, blob) preflight cache — the burst-ingestion probe-savings fix.
+#
+# The runner preflights every provider leaf before EVERY run, so K documents on one warm collection
+# paid K×P live probes re-proving the same reachable endpoints. These pin the behaviour the cache
+# exists for and its fail-fast guarantees: within the TTL the 2nd document of a collection SKIPS the
+# probe; a FAILURE is never cached (the next document re-probes, so a recovered endpoint is not stuck
+# failing); a pipeline-blob change re-probes; and a 0 TTL disables the cache (every document probes).
+#
+# The sweep is stubbed with a counter (no network). The process-wide cache is reset before each test.
 
 import uuid
 from types import SimpleNamespace

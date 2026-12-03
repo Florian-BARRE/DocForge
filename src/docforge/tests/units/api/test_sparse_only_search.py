@@ -1,7 +1,8 @@
-"""A sparse-only collection (dense slot off, ``bm25_local`` sparse) searches end to end with mocked
-stores: the default search graph rebuilds the real ``dense_sparse`` embedder from the contract, encodes
-NO dense vector, the real read port queries ``content_bm25`` alone (unfused) and the response's score
-kind is ``raw_sparse``. ``from backend...`` deferred until fastapi_app registered app/."""
+# ====== Code Summary ======
+# A sparse-only collection (dense slot off, ``bm25_local`` sparse) searches end to end with mocked
+# stores: the default search graph rebuilds the real ``dense_sparse`` embedder from the contract, encodes
+# NO dense vector, the real read port queries ``content_bm25`` alone (unfused) and the response's score
+# kind is ``raw_sparse``.
 
 import asyncio
 import uuid

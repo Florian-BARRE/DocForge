@@ -1,7 +1,8 @@
-"""EXECUTES MetadataValueResolver against a real Postgres: the JSONB element explosion (scalar AND
-keyword_list values), case-insensitive canonicalization returning every stored variant, the
-suggestion ordering (prefix > contains > similarity), distinct values/count, the chunk-scope table
-path, the per-field (hence per-collection) scoping and the batched title-field read."""
+# ====== Code Summary ======
+# EXECUTES MetadataValueResolver against a real Postgres: the JSONB element explosion (scalar AND
+# keyword_list values), case-insensitive canonicalization returning every stored variant, the
+# suggestion ordering (prefix > contains > similarity), distinct values/count, the chunk-scope table
+# path, the per-field (hence per-collection) scoping and the batched title-field read.
 
 # ====== Standard Library Imports ======
 import uuid

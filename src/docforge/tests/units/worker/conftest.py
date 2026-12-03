@@ -17,6 +17,9 @@ import types
 # ====== Third-Party Library Imports ======
 import pytest
 
+# ====== Internal Project Imports ======
+from shared_libs.services.db.facades import rebuild_guard
+
 
 def _import_worker_jobs_modules():
     """Import jobs.core + backfill + transfer + preview + metadata_sync under a fake backend.context."""
@@ -94,7 +97,6 @@ def jobs_metadata_sync(worker_jobs_modules):
 @pytest.fixture(autouse=True)
 def _no_rebuild_guard(monkeypatch):
     """Neutralise the ingest-admission rebuild guard (its SQL needs a real session; mocks are sync)."""
-    from shared_libs.services.db.facades import rebuild_guard  # noqa: PLC0415
 
     monkeypatch.setattr(rebuild_guard.RebuildGuard, "assert_no_rebuild", staticmethod(_async_noop))
 

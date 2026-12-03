@@ -1,5 +1,6 @@
-"""Unit tests for the RAG-benchmark metrics — pure, no network/stack. Run with:
-`uv run pytest tests/rag_eval/test_metrics.py`."""
+# ====== Code Summary ======
+# Unit tests for the RAG-benchmark metrics — pure, no network/stack. Run with:
+# `uv run pytest tests/rag_eval/test_metrics.py`.
 
 from tests.rag_eval.metrics import (
     aggregate,

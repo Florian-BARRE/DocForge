@@ -1,4 +1,5 @@
-"""TraceCapture: one payload side captured at the engine's trace level (off / shape / full)."""
+# ====== Code Summary ======
+# TraceCapture: one payload side captured at the engine's trace level (off / shape / full).
 
 from shared_libs.pipelines.engine import TraceLevel
 from shared_libs.pipelines.engine.trace_capture import TraceCapture

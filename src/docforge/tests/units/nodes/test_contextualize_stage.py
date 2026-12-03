@@ -1,8 +1,8 @@
-"""Contextualize stage: the pure stackable methods (breadcrumb / doc_meta / sliding), the llm method's
-described scope rules, and the UNIQUE_IN_GRAPH doctrine (singletons rejected on duplication, the llm
-method repeatable). The llm method's runtime behaviour (per-chunk situating, keep_raw, full scope) now
-lives in the externalised topology, covered by test_contextualize_topology.py and test_stack.py.
-"""
+# ====== Code Summary ======
+# Contextualize stage: the pure stackable methods (breadcrumb / doc_meta / sliding), the llm method's
+# described scope rules, and the UNIQUE_IN_GRAPH doctrine (singletons rejected on duplication, the llm
+# method repeatable). The llm method's runtime behaviour (per-chunk situating, keep_raw, full scope) now
+# lives in the externalised topology, covered by test_contextualize_topology.py and test_stack.py.
 
 from shared_libs.pipelines.build import PipelineBuilder
 from shared_libs.pipelines.ingest.nodes.contextualize.base import ContextualizerConsumes

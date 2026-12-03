@@ -3,13 +3,17 @@
 # optional sidecars are reachable (a parser/ocr/embed kind that needs a sidecar appears ONLY when that
 # sidecar's probe passes), in-worker kinds are always present, and gpu_present derives from a reachable
 # sidecar advertising a "cuda" device. The sidecar probe is faked (no network) so the logic is asserted
-# offline. `backend` imports are deferred into the tests: the api-dir autouse fixture boots the app
-# (inserting app/ on sys.path) before any test body runs — importing `backend` at module scope would
-# fail at collection time, before that fixture.
+# offline.
 
 # ====== Standard Library Imports ======
 import asyncio
 from types import SimpleNamespace
+
+# ====== Internal Project Imports ======
+from backend.libs.capabilities.probe import ProbeResult
+from backend.libs.capabilities.requirements import FAMILY_MAP, IN_WORKER_OR_CLOUD, SIDECARS
+from backend.libs.capabilities.service import CapabilitiesService
+from shared_libs.pipelines.registry import NodeRegistry
 
 # The five optional sidecars CapabilitiesService probes (keys the fake probe must answer for).
 _SIDECAR_NAMES = ["gotenberg", "bge_server", "paddle_server", "mineru_server", "dots_ocr_server"]
@@ -34,7 +38,6 @@ def _config(*, auth_enabled: bool = False) -> SimpleNamespace:
 
 def _fake_probe(reachable: dict[str, bool], devices: dict[str, str] | None = None):
     """Build a probe object with an async ``probe`` returning a canned per-sidecar reachability map."""
-    from backend.libs.capabilities.probe import ProbeResult  # noqa: PLC0415 — deferred (see header)
 
     devices = devices or {}
 
@@ -59,7 +62,6 @@ def _describe(
     auth_enabled: bool = False,
 ):
     """Run the async describe() to a CapabilitiesResponse with a faked probe."""
-    from backend.libs.capabilities.service import CapabilitiesService  # noqa: PLC0415 — deferred
 
     service = CapabilitiesService(
         _config(auth_enabled=auth_enabled), _fake_probe(reachable, devices)
@@ -163,12 +165,6 @@ def test_every_matrix_kind_is_gated_or_declared_in_worker() -> None:
     advertising a sidecar-hosted kind even when its sidecar is down. This fails the moment such a
     kind appears, forcing the gating decision (see requirements.py).
     """
-    from backend.libs.capabilities.requirements import (  # noqa: PLC0415 — deferred (see header)
-        FAMILY_MAP,
-        IN_WORKER_OR_CLOUD,
-        SIDECARS,
-    )
-    from shared_libs.pipelines.registry import NodeRegistry  # noqa: PLC0415
 
     classified = {cap for sidecar in SIDECARS for cap in sidecar.provides} | IN_WORKER_OR_CLOUD
     unclassified = sorted(

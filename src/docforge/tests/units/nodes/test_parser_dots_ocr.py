@@ -1,11 +1,11 @@
-"""The dots.ocr parser brick — the sidecar→IR mapper (against a fixture contract), the network node
-(_parse over a mocked httpx, preflight, registration), and its Config.
-
-Everything is offline: the mapper runs over a captured-shape dots.ocr sidecar contract fixture
-(``fixtures/dots_ocr_contract.json``), and the node's httpx client is monkeypatched, so no live
-dots_ocr_server (GPU-only) is needed. Mirrors how the mineru/paddleocr_vl/pp_structure/docling/granite
-bricks are tested (no real engine).
-"""
+# ====== Code Summary ======
+# The dots.ocr parser brick — the sidecar→IR mapper (against a fixture contract), the network node
+# (_parse over a mocked httpx, preflight, registration), and its Config.
+#
+# Everything is offline: the mapper runs over a captured-shape dots.ocr sidecar contract fixture
+# (``fixtures/dots_ocr_contract.json``), and the node's httpx client is monkeypatched, so no live
+# dots_ocr_server (GPU-only) is needed. Mirrors how the mineru/paddleocr_vl/pp_structure/docling/granite
+# bricks are tested (no real engine).
 
 import asyncio
 import json
@@ -26,7 +26,9 @@ from shared_libs.public_models import BlockType, DocumentIR, IntakeResult
 # ==================== the fixture sidecar contract ====================
 
 _CONTRACT = json.loads(
-    (pathlib.Path(__file__).parent / "fixtures" / "dots_ocr_contract.json").read_text()
+    (pathlib.Path(__file__).parent / "fixtures" / "dots_ocr_contract.json").read_text(
+        encoding="utf-8"
+    )
 )
 
 

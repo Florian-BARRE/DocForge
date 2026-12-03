@@ -1,8 +1,8 @@
-"""Corpus grid query route: POST /collections/{id}/documents/query. Registration + the fail-fast
-order (404 unknown collection, 422 bad metadata field/operator/sort) BEFORE any page read, the
-page-size clamp, and the row shaping (base fields + a compact metadata map, bulk-loaded — no N+1).
-No live stack — the Database façade + schema are mocked.
-"""
+# ====== Code Summary ======
+# Corpus grid query route: POST /collections/{id}/documents/query. Registration + the fail-fast
+# order (404 unknown collection, 422 bad metadata field/operator/sort) BEFORE any page read, the
+# page-size clamp, and the row shaping (base fields + a compact metadata map, bulk-loaded — no N+1).
+# No live stack — the Database façade + schema are mocked.
 
 import uuid
 from types import SimpleNamespace

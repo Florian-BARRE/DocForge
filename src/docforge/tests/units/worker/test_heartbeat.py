@@ -1,16 +1,16 @@
-"""Worker de-registration + crashed-worker pruning (the 'stale off workers accumulate forever' fix).
-
-Three surfaces:
-  * HeartbeatWriter.stop — on a CLEAN shutdown it cancels the beat loop AND deletes its own row, so
-    the worker vanishes from the fleet immediately; a delete error is best-effort (swallowed).
-  * JobsFacade.delete_heartbeat / prune_stale_heartbeats — the orchestration wrappers.
-  * JobApi.prune_stale_heartbeats — the PREDICATE: a DB-clock cutoff DELETE ... RETURNING, so a
-    crashed worker (no clean shutdown) is removed once it ages past the cutoff.
-
-HeartbeatWriter is flat-importable (worker/backend/libs on sys.path — see the root conftest); it
-only imports shared_libs, never the worker's backend package, so no fake-backend dance is needed.
-Postgres is fully mocked (same session-yielding stub as the reaper/ingestion-facade tests).
-"""
+# ====== Code Summary ======
+# Worker de-registration + crashed-worker pruning (the 'stale off workers accumulate forever' fix).
+#
+# Three surfaces:
+#   * HeartbeatWriter.stop — on a CLEAN shutdown it cancels the beat loop AND deletes its own row, so
+#     the worker vanishes from the fleet immediately; a delete error is best-effort (swallowed).
+#   * JobsFacade.delete_heartbeat / prune_stale_heartbeats — the orchestration wrappers.
+#   * JobApi.prune_stale_heartbeats — the PREDICATE: a DB-clock cutoff DELETE ... RETURNING, so a
+#     crashed worker (no clean shutdown) is removed once it ages past the cutoff.
+#
+# HeartbeatWriter is flat-importable (worker/backend/libs on sys.path — see the root conftest); it
+# only imports shared_libs, never the worker's backend package, so no fake-backend dance is needed.
+# Postgres is fully mocked (same session-yielding stub as the reaper/ingestion-facade tests).
 
 from contextlib import asynccontextmanager
 from types import SimpleNamespace
@@ -21,6 +21,7 @@ from sqlalchemy.dialects import postgresql
 
 from shared_libs.services.db.facades import JobsFacade
 from shared_libs.services.db.postgresql import apis as facade_module
+from shared_libs.services.db.postgresql.apis import JobApi
 
 
 def _postgres_yielding(session: MagicMock) -> MagicMock:
@@ -137,8 +138,6 @@ async def test_prune_stale_heartbeats_deletes_on_the_db_clock_and_returns_ids() 
             result.scalars.return_value.all.return_value = ["w-dead"]
             return result
 
-    from shared_libs.services.db.postgresql.apis import JobApi  # noqa: PLC0415
-
     removed = await JobApi.prune_stale_heartbeats(_CapturingSession(), older_than_seconds=180)
 
     assert removed == ["w-dead"]
@@ -162,8 +161,6 @@ async def test_delete_heartbeat_targets_the_worker_row() -> None:
         async def execute(self, statement):
             captured["statement"] = statement
             return MagicMock()
-
-    from shared_libs.services.db.postgresql.apis import JobApi  # noqa: PLC0415
 
     await JobApi.delete_heartbeat(_CapturingSession(), worker_id="w1")
 

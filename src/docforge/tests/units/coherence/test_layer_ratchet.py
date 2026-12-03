@@ -4,7 +4,7 @@
 # ``postgresql.tables``): never through a store client or its raw ``apis``; (2) the app and the worker
 # are separate deployables that never import each other; (3) ``shared/`` (the engine, the public
 # models, the services, the migrations) never imports the app or the worker. AST import scan, function-
-# local imports included. It complements ``characterization/pipelines/test_import_graph.py`` (R-15),
+# local imports included. It complements ``characterization/pipelines/test_import_graph.py``,
 # which pins the INSIDE of shared/libs (public_models, pipelines -> services, validation); this one pins
 # the edges between the zones. The app and the worker each resolve ``backend``/``config`` to THEIR OWN
 # tree (two roots, same names), so a cross-zone import can only be spelled ``app.…``/``worker.…`` or a

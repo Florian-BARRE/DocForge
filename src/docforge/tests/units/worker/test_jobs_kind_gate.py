@@ -1,11 +1,11 @@
-"""JobsFacade side-job handling — the ``JobReaperOps.terminate`` KIND GATE across every entry point, plus the
-``create_metadata_sync`` / ``abandon`` / ``abandon_ingest`` helpers.
-
-Serviceless (JobApi / DocumentApi patched, same stub style as test_jobs_reaper.py). The invariant: a
-terminating job's ROW is always terminated, but the owning DOCUMENT status is mirrored ONLY for
-``kind == INGEST`` — a ``metadata_sync`` side-job (the document's latest job) must never clobber a
-healthy DONE document. Real-SQL proof of the same gate lives in tests/db/.
-"""
+# ====== Code Summary ======
+# JobsFacade side-job handling — the ``JobReaperOps.terminate`` KIND GATE across every entry point, plus the
+# ``create_metadata_sync`` / ``abandon`` / ``abandon_ingest`` helpers.
+#
+# Serviceless (JobApi / DocumentApi patched, same stub style as test_jobs_reaper.py). The invariant: a
+# terminating job's ROW is always terminated, but the owning DOCUMENT status is mirrored ONLY for
+# ``kind == INGEST`` — a ``metadata_sync`` side-job (the document's latest job) must never clobber a
+# healthy DONE document. Real-SQL proof of the same gate lives in tests/db/.
 
 import uuid
 from contextlib import asynccontextmanager

@@ -1,7 +1,8 @@
-"""build_match_conditions / parse_range — the pure, qdrant-free query-time filter translator. The
-audit flagged that build_match_conditions had NO dedicated test while it is the ONLY query-time
-translator; this proves scalar → Match, list → MatchAny, and (the new) range mapping → Range for
-numeric AND datetime bounds, plus the malformed-range guards. Pure shared_libs — no fastapi/app."""
+# ====== Code Summary ======
+# build_match_conditions / parse_range — the pure, qdrant-free query-time filter translator. The
+# audit flagged that build_match_conditions had NO dedicated test while it is the ONLY query-time
+# translator; this proves scalar → Match, list → MatchAny, and (the new) range mapping → Range for
+# numeric AND datetime bounds, plus the malformed-range guards. Pure shared_libs — no fastapi/app.
 
 from datetime import datetime
 

@@ -1,14 +1,14 @@
-"""Per-request search tuning (C3): the pure nodes honour the request flags (rerank skip → the reranker
-is never called; fusion override reaches the read port), the rerank node keeps the fusion score, the
-hydrate node records score provenance, SearchTuning builds the flags / checks the blob / relabels
-score_kind, and the finalize step applies min_score BEFORE the per-document cap. No store, no network.
-"""
+# ====== Code Summary ======
+# Per-request search tuning (C3): the pure nodes honour the request flags (rerank skip → the reranker
+# is never called; fusion override reaches the read port), the rerank node keeps the fusion score, the
+# hydrate node records score provenance, SearchTuning builds the flags / checks the blob / relabels
+# score_kind, and the finalize step applies min_score BEFORE the per-document cap. No store, no network.
 
 import asyncio
 
 import pytest
 
-from backend.libs.search import SearchResultFinalizer, SearchTuning, SearchTuningError
+from backend.libs.search import MinScoreHint, SearchResultFinalizer, SearchTuning, SearchTuningError
 from shared_libs.pipelines.search import (
     COLLECTION_READ_CAPABILITY,
     CollectionReadPort,
@@ -218,7 +218,6 @@ def test_min_score_applies_before_grouping() -> None:
 
 def test_min_score_hint_when_threshold_empties_the_answer() -> None:
     """The threshold, not the filters, emptied the answer — the hint says so with the best score."""
-    from backend.libs.search import MinScoreHint  # noqa: PLC0415
 
     (hint,) = MinScoreHint.build({"threshold": 0.5, "dropped": 4, "top_dropped_score": 0.031}, 0)
     assert hint.field == "min_score"
@@ -226,8 +225,6 @@ def test_min_score_hint_when_threshold_empties_the_answer() -> None:
 
 
 def test_min_score_hint_silent_when_hits_remain_or_no_threshold() -> None:
-    from backend.libs.search import MinScoreHint  # noqa: PLC0415
-
     assert MinScoreHint.build({"threshold": 0.5, "dropped": 2, "top_dropped_score": 0.4}, 3) == []
     assert MinScoreHint.build({}, 0) == []
 

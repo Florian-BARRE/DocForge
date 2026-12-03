@@ -1,8 +1,8 @@
-"""Every GraphValidator check fires on the graph that should trigger it, and stays silent on a
-healthy one. Ported from the scratchpad's test_validation.py (structural + binding codes; the
-WhenEquals-specific codes live in tests/units/engine/test_conditions.py, foreach-specific ones in
-tests/units/validation/test_foreach_validation.py, duplicate-unique in test_duplicate_unique.py).
-"""
+# ====== Code Summary ======
+# Every GraphValidator check fires on the graph that should trigger it, and stays silent on a
+# healthy one. Ported from the scratchpad's test_validation.py (structural + binding codes; the
+# WhenEquals-specific codes live in tests/units/engine/test_conditions.py, foreach-specific ones in
+# tests/units/validation/test_foreach_validation.py, duplicate-unique in test_duplicate_unique.py).
 
 from enum import StrEnum
 

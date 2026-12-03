@@ -1,10 +1,10 @@
-"""The HyDE query node: with the provider chat call mocked, it APPENDS the model's hypothetical
-passage to the spec's text (so encode embeds the richer text) and stamps token usage; on any provider
-failure OR an empty answer it returns the ORIGINAL spec unchanged — the degrade discipline that keeps
-an enabled HyDE from ever breaking a search. Also proves the HyDE blob builds + validates and splices
-the transform between normalize and encode with all three spec consumers repointed. No network, no
-store.
-"""
+# ====== Code Summary ======
+# The HyDE query node: with the provider chat call mocked, it APPENDS the model's hypothetical
+# passage to the spec's text (so encode embeds the richer text) and stamps token usage; on any provider
+# failure OR an empty answer it returns the ORIGINAL spec unchanged — the degrade discipline that keeps
+# an enabled HyDE from ever breaking a search. Also proves the HyDE blob builds + validates and splices
+# the transform between normalize and encode with all three spec consumers repointed. No network, no
+# store.
 
 import asyncio
 

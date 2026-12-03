@@ -1,6 +1,6 @@
 # ====== Code Summary ======
 # Characterization (safety net) of the tool -> SDK call mapping, recorded on main before the tool
-# groups are reorganised (R-26). Every case of tool_call_cases.CASES invokes a tool through the
+# groups are reorganised. Every case of tool_call_cases.CASES invokes a tool through the
 # real server (build_mcp: argument validation, error translation, registration wiring) against a
 # recording stub SDK; the golden goldens/tool_sdk_calls.json pins, per case, which
 # `sdk.<resource>.<method>` the tool calls, in which order, and the exact positional/keyword

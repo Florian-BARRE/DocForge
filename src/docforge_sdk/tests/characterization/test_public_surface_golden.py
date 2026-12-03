@@ -1,6 +1,6 @@
 # ====== Code Summary ======
 # Characterization of the SDK's public import surface, recorded on the code as published (safety net
-# of the R-24/R-25 module splits). A user installs ``docforge-sdk`` from PyPI and writes
+# of the module splits). A user installs ``docforge-sdk`` from PyPI and writes
 # ``from docforge_sdk import ...`` / ``from docforge_sdk.resources.jobs import AsyncJobs``: the two
 # ``__all__`` lists, where every exported name resolves, every resource class with its public methods
 # and ``inspect.signature`` strings, and the two clients' wiring must stay byte-stable. A diff here is

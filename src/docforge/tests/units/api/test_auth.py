@@ -1,10 +1,9 @@
-"""API-key auth (Lot 4): key generation/hashing (AuthKeys), the authN gate (authenticate — bearer
-token -> AuthPrincipal, uniform 401 on any credential failure), the authZ gate (AuthzGuard.enforce /
-require — capability + path-scoped collection check on top of the authenticated principal), and the
-KeyPermissions scope model (extra="forbid" + the collections validator). All store access is mocked
-via CONTEXT.database.auth; ``from backend...``/``from config...`` imports are deferred until the
-``fastapi_app`` fixture has registered app/ on sys.path.
-"""
+# ====== Code Summary ======
+# API-key auth: key generation/hashing (AuthKeys), the authN gate (authenticate — bearer
+# token -> AuthPrincipal, uniform 401 on any credential failure), the authZ gate (AuthzGuard.enforce /
+# require — capability + path-scoped collection check on top of the authenticated principal), and the
+# KeyPermissions scope model (extra="forbid" + the collections validator). All store access is mocked
+# via CONTEXT.database.auth.
 
 import hashlib
 from datetime import UTC, datetime, timedelta
@@ -13,6 +12,19 @@ from unittest.mock import AsyncMock
 
 import pytest
 from fastapi import HTTPException
+from pydantic import ValidationError
+
+from backend.context import CONTEXT
+from backend.libs.auth import dependency as dep
+from backend.libs.auth import key_cache as kc
+from backend.libs.auth.authz import AuthzGuard, require
+from backend.libs.auth.dependency import _INVALID_CREDENTIAL, authenticate
+from backend.libs.auth.keys import AuthKeys
+from backend.libs.auth.middleware import AuthMiddleware
+from backend.libs.auth.permissions import Capability, KeyPermissions
+from backend.libs.auth.principal import AuthPrincipal
+from backend.routers.auth.whoami import whoami
+from config import RUNTIME_CONFIG
 
 # ── shared fakes ──────────────────────────────────────────────────────────────────────────────
 
@@ -59,7 +71,6 @@ def _user(*, is_active: bool = True) -> SimpleNamespace:
 
 def _principal(*, permissions, is_active: bool = True):
     """Build an AuthPrincipal directly, bypassing from_key, for authz-only tests."""
-    from backend.libs.auth.principal import AuthPrincipal  # noqa: PLC0415
 
     return AuthPrincipal(
         user=_user(is_active=is_active),
@@ -72,16 +83,12 @@ def _principal(*, permissions, is_active: bool = True):
 
 
 def test_hash_key_is_deterministic_sha256(fastapi_app) -> None:
-    from backend.libs.auth.keys import AuthKeys  # noqa: PLC0415
-
     plaintext = "df_some-plaintext-key"
     assert AuthKeys.hash_key(plaintext) == AuthKeys.hash_key(plaintext)
     assert AuthKeys.hash_key(plaintext) == hashlib.sha256(plaintext.encode()).hexdigest()
 
 
 def test_generate_key_shape(fastapi_app) -> None:
-    from backend.libs.auth.keys import AuthKeys  # noqa: PLC0415
-
     plaintext, prefix, key_hash = AuthKeys.generate_key()
 
     assert plaintext.startswith("df_")
@@ -91,8 +98,6 @@ def test_generate_key_shape(fastapi_app) -> None:
 
 
 def test_generate_key_two_calls_differ(fastapi_app) -> None:
-    from backend.libs.auth.keys import AuthKeys  # noqa: PLC0415
-
     first_plaintext, _, first_hash = AuthKeys.generate_key()
     second_plaintext, _, second_hash = AuthKeys.generate_key()
 
@@ -101,8 +106,6 @@ def test_generate_key_two_calls_differ(fastapi_app) -> None:
 
 
 def test_auth_keys_is_static_only(fastapi_app) -> None:
-    from backend.libs.auth.keys import AuthKeys  # noqa: PLC0415
-
     with pytest.raises(TypeError):
         AuthKeys()
 
@@ -111,10 +114,6 @@ def test_auth_keys_is_static_only(fastapi_app) -> None:
 
 
 async def test_authenticate_auth_off_returns_synthetic_root(fastapi_app, monkeypatch) -> None:
-    from backend.context import CONTEXT  # noqa: PLC0415
-    from backend.libs.auth.dependency import authenticate  # noqa: PLC0415
-    from config import RUNTIME_CONFIG  # noqa: PLC0415
-
     monkeypatch.setattr(RUNTIME_CONFIG, "AUTH_ENABLED", False)
     # `get_key_with_user` is the ACTUAL method `authenticate` calls on the enabled path (see
     # dependency.py step 3) — asserting non-invocation on it (rather than an unrelated method
@@ -134,9 +133,6 @@ async def test_authenticate_auth_off_returns_synthetic_root(fastapi_app, monkeyp
 
 
 async def test_authenticate_missing_header_is_401(fastapi_app, monkeypatch) -> None:
-    from backend.libs.auth.dependency import authenticate  # noqa: PLC0415
-    from config import RUNTIME_CONFIG  # noqa: PLC0415
-
     monkeypatch.setattr(RUNTIME_CONFIG, "AUTH_ENABLED", True)
 
     with pytest.raises(HTTPException) as exc:
@@ -147,9 +143,6 @@ async def test_authenticate_missing_header_is_401(fastapi_app, monkeypatch) -> N
 
 
 async def test_authenticate_malformed_scheme_is_401(fastapi_app, monkeypatch) -> None:
-    from backend.libs.auth.dependency import authenticate  # noqa: PLC0415
-    from config import RUNTIME_CONFIG  # noqa: PLC0415
-
     monkeypatch.setattr(RUNTIME_CONFIG, "AUTH_ENABLED", True)
 
     with pytest.raises(HTTPException) as exc:
@@ -159,9 +152,6 @@ async def test_authenticate_malformed_scheme_is_401(fastapi_app, monkeypatch) ->
 
 
 async def test_authenticate_empty_bearer_token_is_401(fastapi_app, monkeypatch) -> None:
-    from backend.libs.auth.dependency import authenticate  # noqa: PLC0415
-    from config import RUNTIME_CONFIG  # noqa: PLC0415
-
     monkeypatch.setattr(RUNTIME_CONFIG, "AUTH_ENABLED", True)
 
     with pytest.raises(HTTPException) as exc:
@@ -171,10 +161,6 @@ async def test_authenticate_empty_bearer_token_is_401(fastapi_app, monkeypatch) 
 
 
 async def test_authenticate_unknown_key_is_401(fastapi_app, monkeypatch) -> None:
-    from backend.context import CONTEXT  # noqa: PLC0415
-    from backend.libs.auth.dependency import authenticate  # noqa: PLC0415
-    from config import RUNTIME_CONFIG  # noqa: PLC0415
-
     monkeypatch.setattr(RUNTIME_CONFIG, "AUTH_ENABLED", True)
     auth = SimpleNamespace(get_key_with_user=AsyncMock(return_value=None))
     monkeypatch.setattr(CONTEXT, "database", SimpleNamespace(auth=auth))
@@ -186,10 +172,6 @@ async def test_authenticate_unknown_key_is_401(fastapi_app, monkeypatch) -> None
 
 
 async def test_authenticate_revoked_key_is_401(fastapi_app, monkeypatch) -> None:
-    from backend.context import CONTEXT  # noqa: PLC0415
-    from backend.libs.auth.dependency import authenticate  # noqa: PLC0415
-    from config import RUNTIME_CONFIG  # noqa: PLC0415
-
     monkeypatch.setattr(RUNTIME_CONFIG, "AUTH_ENABLED", True)
     revoked_key = _key(revoked_at="2026-01-01T00:00:00Z")
     auth = SimpleNamespace(
@@ -204,10 +186,6 @@ async def test_authenticate_revoked_key_is_401(fastapi_app, monkeypatch) -> None
 
 
 async def test_authenticate_inactive_owner_is_401(fastapi_app, monkeypatch) -> None:
-    from backend.context import CONTEXT  # noqa: PLC0415
-    from backend.libs.auth.dependency import authenticate  # noqa: PLC0415
-    from config import RUNTIME_CONFIG  # noqa: PLC0415
-
     monkeypatch.setattr(RUNTIME_CONFIG, "AUTH_ENABLED", True)
     active_key = _key()
     auth = SimpleNamespace(
@@ -222,10 +200,6 @@ async def test_authenticate_inactive_owner_is_401(fastapi_app, monkeypatch) -> N
 
 
 async def test_authenticate_missing_owner_is_401(fastapi_app, monkeypatch) -> None:
-    from backend.context import CONTEXT  # noqa: PLC0415
-    from backend.libs.auth.dependency import authenticate  # noqa: PLC0415
-    from config import RUNTIME_CONFIG  # noqa: PLC0415
-
     monkeypatch.setattr(RUNTIME_CONFIG, "AUTH_ENABLED", True)
     # The inner join collapses a missing owner row to None — the same opaque 401 as an unknown key.
     auth = SimpleNamespace(get_key_with_user=AsyncMock(return_value=None))
@@ -240,11 +214,6 @@ async def test_authenticate_missing_owner_is_401(fastapi_app, monkeypatch) -> No
 async def test_authenticate_valid_full_access_key_returns_principal(
     fastapi_app, monkeypatch
 ) -> None:
-    from backend.context import CONTEXT  # noqa: PLC0415
-    from backend.libs.auth.dependency import authenticate  # noqa: PLC0415
-    from backend.libs.auth.keys import AuthKeys  # noqa: PLC0415
-    from config import RUNTIME_CONFIG  # noqa: PLC0415
-
     monkeypatch.setattr(RUNTIME_CONFIG, "AUTH_ENABLED", True)
     plaintext, _, key_hash = AuthKeys.generate_key()
     full_access_key = _key(permissions=None)
@@ -263,10 +232,6 @@ async def test_authenticate_valid_full_access_key_returns_principal(
 
 
 async def test_authenticate_valid_scoped_key_is_not_full_access(fastapi_app, monkeypatch) -> None:
-    from backend.context import CONTEXT  # noqa: PLC0415
-    from backend.libs.auth.dependency import authenticate  # noqa: PLC0415
-    from config import RUNTIME_CONFIG  # noqa: PLC0415
-
     monkeypatch.setattr(RUNTIME_CONFIG, "AUTH_ENABLED", True)
     scoped_key = _key(permissions={"capabilities": ["read"], "collections": ["*"]})
     auth = SimpleNamespace(
@@ -286,7 +251,6 @@ def _frozen_now(monkeypatch, instant) -> None:
     Only ``datetime.now`` is redirected; ``UTC``/``timedelta`` stay real, and every comparison in
     ``authenticate``/``_is_last_used_stale`` runs against the single ``now`` this returns.
     """
-    from backend.libs.auth import dependency as dep  # noqa: PLC0415
 
     class _FrozenDatetime(dep.datetime):
         @classmethod
@@ -299,10 +263,6 @@ def _frozen_now(monkeypatch, instant) -> None:
 async def test_authenticate_expired_key_is_401_with_opaque_message(
     fastapi_app, monkeypatch
 ) -> None:
-    from backend.context import CONTEXT  # noqa: PLC0415
-    from backend.libs.auth.dependency import _INVALID_CREDENTIAL, authenticate  # noqa: PLC0415
-    from config import RUNTIME_CONFIG  # noqa: PLC0415
-
     monkeypatch.setattr(RUNTIME_CONFIG, "AUTH_ENABLED", True)
     fixed_now = datetime(2026, 7, 29, 12, 0, 0, tzinfo=UTC)
     _frozen_now(monkeypatch, fixed_now)
@@ -322,10 +282,6 @@ async def test_authenticate_expired_key_is_401_with_opaque_message(
 
 
 async def test_authenticate_future_expiry_key_authenticates(fastapi_app, monkeypatch) -> None:
-    from backend.context import CONTEXT  # noqa: PLC0415
-    from backend.libs.auth.dependency import authenticate  # noqa: PLC0415
-    from config import RUNTIME_CONFIG  # noqa: PLC0415
-
     monkeypatch.setattr(RUNTIME_CONFIG, "AUTH_ENABLED", True)
     fixed_now = datetime(2026, 7, 29, 12, 0, 0, tzinfo=UTC)
     _frozen_now(monkeypatch, fixed_now)
@@ -341,10 +297,6 @@ async def test_authenticate_future_expiry_key_authenticates(fastapi_app, monkeyp
 
 
 async def test_authenticate_null_expiry_key_never_expires(fastapi_app, monkeypatch) -> None:
-    from backend.context import CONTEXT  # noqa: PLC0415
-    from backend.libs.auth.dependency import authenticate  # noqa: PLC0415
-    from config import RUNTIME_CONFIG  # noqa: PLC0415
-
     monkeypatch.setattr(RUNTIME_CONFIG, "AUTH_ENABLED", True)
     never_expiring_key = _key(expires_at=None)
     auth = SimpleNamespace(
@@ -358,10 +310,6 @@ async def test_authenticate_null_expiry_key_never_expires(fastapi_app, monkeypat
 
 
 async def test_authenticate_touches_last_used_when_never_used(fastapi_app, monkeypatch) -> None:
-    from backend.context import CONTEXT  # noqa: PLC0415
-    from backend.libs.auth.dependency import authenticate  # noqa: PLC0415
-    from config import RUNTIME_CONFIG  # noqa: PLC0415
-
     monkeypatch.setattr(RUNTIME_CONFIG, "AUTH_ENABLED", True)
     fixed_now = datetime(2026, 7, 29, 12, 0, 0, tzinfo=UTC)
     _frozen_now(monkeypatch, fixed_now)
@@ -378,10 +326,6 @@ async def test_authenticate_touches_last_used_when_never_used(fastapi_app, monke
 
 
 async def test_authenticate_touches_last_used_when_stale(fastapi_app, monkeypatch) -> None:
-    from backend.context import CONTEXT  # noqa: PLC0415
-    from backend.libs.auth.dependency import authenticate  # noqa: PLC0415
-    from config import RUNTIME_CONFIG  # noqa: PLC0415
-
     monkeypatch.setattr(RUNTIME_CONFIG, "AUTH_ENABLED", True)
     fixed_now = datetime(2026, 7, 29, 12, 0, 0, tzinfo=UTC)
     _frozen_now(monkeypatch, fixed_now)
@@ -398,10 +342,6 @@ async def test_authenticate_touches_last_used_when_stale(fastapi_app, monkeypatc
 
 
 async def test_authenticate_skips_last_used_touch_when_fresh(fastapi_app, monkeypatch) -> None:
-    from backend.context import CONTEXT  # noqa: PLC0415
-    from backend.libs.auth.dependency import authenticate  # noqa: PLC0415
-    from config import RUNTIME_CONFIG  # noqa: PLC0415
-
     monkeypatch.setattr(RUNTIME_CONFIG, "AUTH_ENABLED", True)
     fixed_now = datetime(2026, 7, 29, 12, 0, 0, tzinfo=UTC)
     _frozen_now(monkeypatch, fixed_now)
@@ -418,10 +358,6 @@ async def test_authenticate_skips_last_used_touch_when_fresh(fastapi_app, monkey
 
 
 async def test_authenticate_swallows_last_used_touch_failure(fastapi_app, monkeypatch) -> None:
-    from backend.context import CONTEXT  # noqa: PLC0415
-    from backend.libs.auth.dependency import authenticate  # noqa: PLC0415
-    from config import RUNTIME_CONFIG  # noqa: PLC0415
-
     monkeypatch.setattr(RUNTIME_CONFIG, "AUTH_ENABLED", True)
     key = _key(last_used_at=None)
     auth = SimpleNamespace(
@@ -438,10 +374,6 @@ async def test_authenticate_swallows_last_used_touch_failure(fastapi_app, monkey
 
 
 async def test_authenticate_auth_off_never_touches_last_used(fastapi_app, monkeypatch) -> None:
-    from backend.context import CONTEXT  # noqa: PLC0415
-    from backend.libs.auth.dependency import authenticate  # noqa: PLC0415
-    from config import RUNTIME_CONFIG  # noqa: PLC0415
-
     monkeypatch.setattr(RUNTIME_CONFIG, "AUTH_ENABLED", False)
     auth = SimpleNamespace(get_key_with_user=AsyncMock(), touch_key_last_used=AsyncMock())
     monkeypatch.setattr(CONTEXT, "database", SimpleNamespace(auth=auth))
@@ -457,9 +389,6 @@ async def test_authenticate_auth_off_never_touches_last_used(fastapi_app, monkey
 
 async def test_authenticate_caches_lookup_skips_second_db_read(fastapi_app, monkeypatch) -> None:
     """A second authentication of the same key within the TTL is served from cache — no DB read."""
-    from backend.context import CONTEXT  # noqa: PLC0415
-    from backend.libs.auth.dependency import authenticate  # noqa: PLC0415
-    from config import RUNTIME_CONFIG  # noqa: PLC0415
 
     monkeypatch.setattr(RUNTIME_CONFIG, "AUTH_ENABLED", True)
     monkeypatch.setattr(RUNTIME_CONFIG, "AUTH_KEY_CACHE_TTL_SECONDS", 10.0)
@@ -482,10 +411,6 @@ async def test_authenticate_caches_lookup_skips_second_db_read(fastapi_app, monk
 
 async def test_authenticate_cache_expires_after_ttl_rehits_db(fastapi_app, monkeypatch) -> None:
     """Once the TTL elapses the cached entry is dropped and the next request reads the DB again."""
-    from backend.context import CONTEXT  # noqa: PLC0415
-    from backend.libs.auth import key_cache as kc  # noqa: PLC0415
-    from backend.libs.auth.dependency import authenticate  # noqa: PLC0415
-    from config import RUNTIME_CONFIG  # noqa: PLC0415
 
     monkeypatch.setattr(RUNTIME_CONFIG, "AUTH_ENABLED", True)
     monkeypatch.setattr(RUNTIME_CONFIG, "AUTH_KEY_CACHE_TTL_SECONDS", 10.0)
@@ -513,9 +438,6 @@ async def test_authenticate_caches_negative_result_for_unknown_key(
     fastapi_app, monkeypatch
 ) -> None:
     """An unknown key is negatively cached — a repeat 401 flood does NOT re-hit the DB each time."""
-    from backend.context import CONTEXT  # noqa: PLC0415
-    from backend.libs.auth.dependency import authenticate  # noqa: PLC0415
-    from config import RUNTIME_CONFIG  # noqa: PLC0415
 
     monkeypatch.setattr(RUNTIME_CONFIG, "AUTH_ENABLED", True)
     monkeypatch.setattr(RUNTIME_CONFIG, "AUTH_KEY_CACHE_TTL_SECONDS", 10.0)
@@ -534,9 +456,6 @@ async def test_authenticate_caches_negative_result_for_unknown_key(
 
 async def test_authenticate_cache_disabled_always_hits_db(fastapi_app, monkeypatch) -> None:
     """With the TTL at 0 the cache is off — every authentication reads the store."""
-    from backend.context import CONTEXT  # noqa: PLC0415
-    from backend.libs.auth.dependency import authenticate  # noqa: PLC0415
-    from config import RUNTIME_CONFIG  # noqa: PLC0415
 
     monkeypatch.setattr(RUNTIME_CONFIG, "AUTH_ENABLED", True)
     monkeypatch.setattr(RUNTIME_CONFIG, "AUTH_KEY_CACHE_TTL_SECONDS", 0.0)
@@ -557,9 +476,6 @@ async def test_authenticate_cache_disabled_always_hits_db(fastapi_app, monkeypat
 
 
 def test_enforce_full_access_bypasses_capability_and_collection(fastapi_app) -> None:
-    from backend.libs.auth.authz import AuthzGuard  # noqa: PLC0415
-    from backend.libs.auth.permissions import Capability  # noqa: PLC0415
-
     principal = _principal(permissions=None)
     request = _request(path_params={"collection_id": "any-collection-not-scoped"})
 
@@ -569,9 +485,6 @@ def test_enforce_full_access_bypasses_capability_and_collection(fastapi_app) -> 
 
 
 def test_enforce_scoped_key_missing_capability_is_403(fastapi_app) -> None:
-    from backend.libs.auth.authz import AuthzGuard  # noqa: PLC0415
-    from backend.libs.auth.permissions import Capability  # noqa: PLC0415
-
     principal = _principal(permissions={"capabilities": ["read"], "collections": ["*"]})
 
     with pytest.raises(HTTPException) as exc:
@@ -581,9 +494,6 @@ def test_enforce_scoped_key_missing_capability_is_403(fastapi_app) -> None:
 
 
 def test_enforce_scoped_key_wrong_collection_is_403(fastapi_app) -> None:
-    from backend.libs.auth.authz import AuthzGuard  # noqa: PLC0415
-    from backend.libs.auth.permissions import Capability  # noqa: PLC0415
-
     scoped_collection = "11111111-1111-1111-1111-111111111111"
     other_collection = "22222222-2222-2222-2222-222222222222"
     principal = _principal(
@@ -598,9 +508,6 @@ def test_enforce_scoped_key_wrong_collection_is_403(fastapi_app) -> None:
 
 
 def test_enforce_scoped_key_matching_collection_is_allowed(fastapi_app) -> None:
-    from backend.libs.auth.authz import AuthzGuard  # noqa: PLC0415
-    from backend.libs.auth.permissions import Capability  # noqa: PLC0415
-
     collection_id = "11111111-1111-1111-1111-111111111111"
     principal = _principal(permissions={"capabilities": ["read"], "collections": [collection_id]})
     request = _request(path_params={"collection_id": collection_id})
@@ -611,9 +518,6 @@ def test_enforce_scoped_key_matching_collection_is_allowed(fastapi_app) -> None:
 
 
 def test_enforce_scoped_key_wildcard_collection_is_allowed(fastapi_app) -> None:
-    from backend.libs.auth.authz import AuthzGuard  # noqa: PLC0415
-    from backend.libs.auth.permissions import Capability  # noqa: PLC0415
-
     principal = _principal(permissions={"capabilities": ["read"], "collections": ["*"]})
     request = _request(path_params={"collection_id": "any-uuid-string"})
 
@@ -624,8 +528,6 @@ def test_enforce_scoped_key_wildcard_collection_is_allowed(fastapi_app) -> None:
 
 def test_enforce_scoped_key_without_collection_path_param_skips_scope_check(fastapi_app) -> None:
     """No collection_id path param (e.g. a document_id-keyed route) — capability alone gates it."""
-    from backend.libs.auth.authz import AuthzGuard  # noqa: PLC0415
-    from backend.libs.auth.permissions import Capability  # noqa: PLC0415
 
     principal = _principal(
         permissions={
@@ -640,8 +542,6 @@ def test_enforce_scoped_key_without_collection_path_param_skips_scope_check(fast
 
 
 def test_enforce_malformed_permissions_blob_is_403(fastapi_app) -> None:
-    from backend.libs.auth.authz import AuthzGuard  # noqa: PLC0415
-    from backend.libs.auth.permissions import Capability  # noqa: PLC0415
 
     # Missing the required "collections" key — fails KeyPermissions.model_validate.
     principal = _principal(permissions={"capabilities": ["read"]})
@@ -653,9 +553,6 @@ def test_enforce_malformed_permissions_blob_is_403(fastapi_app) -> None:
 
 
 async def test_require_builds_a_working_dependency(fastapi_app) -> None:
-    from backend.libs.auth.authz import require  # noqa: PLC0415
-    from backend.libs.auth.permissions import Capability  # noqa: PLC0415
-
     principal = _principal(permissions={"capabilities": ["search"], "collections": ["*"]})
     dependency = require(Capability.SEARCH)
 
@@ -665,9 +562,6 @@ async def test_require_builds_a_working_dependency(fastapi_app) -> None:
 
 
 async def test_require_denies_when_capability_absent(fastapi_app) -> None:
-    from backend.libs.auth.authz import require  # noqa: PLC0415
-    from backend.libs.auth.permissions import Capability  # noqa: PLC0415
-
     principal = _principal(permissions={"capabilities": ["search"], "collections": ["*"]})
     dependency = require(Capability.ADMIN)
 
@@ -681,8 +575,6 @@ async def test_require_denies_when_capability_absent(fastapi_app) -> None:
 
 
 def test_key_permissions_valid_parse(fastapi_app) -> None:
-    from backend.libs.auth.permissions import Capability, KeyPermissions  # noqa: PLC0415
-
     permissions = KeyPermissions.model_validate(
         {"capabilities": ["read", "write"], "collections": ["*"]}
     )
@@ -697,10 +589,6 @@ def test_key_permissions_valid_parse(fastapi_app) -> None:
 
 
 def test_key_permissions_extra_field_is_rejected(fastapi_app) -> None:
-    from pydantic import ValidationError  # noqa: PLC0415
-
-    from backend.libs.auth.permissions import KeyPermissions  # noqa: PLC0415
-
     with pytest.raises(ValidationError):
         KeyPermissions.model_validate(
             {"capabilities": ["read"], "collections": ["*"], "bogus_field": True}
@@ -708,18 +596,12 @@ def test_key_permissions_extra_field_is_rejected(fastapi_app) -> None:
 
 
 def test_key_permissions_wildcard_alone_is_valid(fastapi_app) -> None:
-    from backend.libs.auth.permissions import KeyPermissions  # noqa: PLC0415
-
     permissions = KeyPermissions.model_validate({"capabilities": [], "collections": ["*"]})
 
     assert permissions.collections == ["*"]
 
 
 def test_key_permissions_wildcard_mixed_with_explicit_ids_is_rejected(fastapi_app) -> None:
-    from pydantic import ValidationError  # noqa: PLC0415
-
-    from backend.libs.auth.permissions import KeyPermissions  # noqa: PLC0415
-
     with pytest.raises(ValidationError):
         KeyPermissions.model_validate(
             {
@@ -730,8 +612,6 @@ def test_key_permissions_wildcard_mixed_with_explicit_ids_is_rejected(fastapi_ap
 
 
 def test_key_permissions_explicit_uuid_list_is_valid(fastapi_app) -> None:
-    from backend.libs.auth.permissions import KeyPermissions  # noqa: PLC0415
-
     collection_id = "11111111-1111-1111-1111-111111111111"
     permissions = KeyPermissions.model_validate(
         {"capabilities": [], "collections": [collection_id]}
@@ -741,17 +621,11 @@ def test_key_permissions_explicit_uuid_list_is_valid(fastapi_app) -> None:
 
 
 def test_key_permissions_non_uuid_entry_is_rejected(fastapi_app) -> None:
-    from pydantic import ValidationError  # noqa: PLC0415
-
-    from backend.libs.auth.permissions import KeyPermissions  # noqa: PLC0415
-
     with pytest.raises(ValidationError):
         KeyPermissions.model_validate({"capabilities": [], "collections": ["not-a-uuid"]})
 
 
 def test_key_permissions_grants_capability_and_collection(fastapi_app) -> None:
-    from backend.libs.auth.permissions import Capability, KeyPermissions  # noqa: PLC0415
-
     collection_id = "11111111-1111-1111-1111-111111111111"
     permissions = KeyPermissions.model_validate(
         {"capabilities": ["read"], "collections": [collection_id]}
@@ -794,8 +668,6 @@ class _SendRecorder:
 
 
 async def test_middleware_passes_non_http_scope_through(fastapi_app) -> None:
-    from backend.libs.auth.middleware import AuthMiddleware  # noqa: PLC0415
-
     called = {"downstream": False}
 
     async def downstream(scope, receive, send) -> None:
@@ -807,8 +679,6 @@ async def test_middleware_passes_non_http_scope_through(fastapi_app) -> None:
 
 
 async def test_middleware_passes_public_path_through_without_auth(fastapi_app) -> None:
-    from backend.libs.auth.middleware import AuthMiddleware  # noqa: PLC0415
-
     seen = {"scope": None}
 
     async def downstream(scope, receive, send) -> None:
@@ -824,9 +694,6 @@ async def test_middleware_passes_public_path_through_without_auth(fastapi_app) -
 async def test_middleware_injects_synthetic_principal_when_auth_off(
     fastapi_app, monkeypatch
 ) -> None:
-    from backend.libs.auth import dependency as dep  # noqa: PLC0415
-    from backend.libs.auth.middleware import AuthMiddleware  # noqa: PLC0415
-
     monkeypatch.setattr(dep.RUNTIME_CONFIG, "AUTH_ENABLED", False)
     seen = {"scope": None}
 
@@ -842,9 +709,6 @@ async def test_middleware_injects_synthetic_principal_when_auth_off(
 
 
 async def test_middleware_short_circuits_401_before_downstream(fastapi_app, monkeypatch) -> None:
-    from backend.libs.auth import dependency as dep  # noqa: PLC0415
-    from backend.libs.auth.middleware import AuthMiddleware  # noqa: PLC0415
-
     monkeypatch.setattr(dep.RUNTIME_CONFIG, "AUTH_ENABLED", True)
     called = {"downstream": False}
 
@@ -863,8 +727,6 @@ async def test_middleware_short_circuits_401_before_downstream(fastapi_app, monk
 
 
 async def test_whoami_reports_full_access_for_a_root_principal(fastapi_app) -> None:
-    from backend.libs.auth import Capability  # noqa: PLC0415
-    from backend.routers.auth.whoami import whoami  # noqa: PLC0415
 
     # A null-permissions / auth-off principal is full-access: every capability, wildcard scope.
     result = await whoami(principal=_principal(permissions=None))
@@ -875,8 +737,6 @@ async def test_whoami_reports_full_access_for_a_root_principal(fastapi_app) -> N
 
 
 async def test_whoami_reports_a_scoped_keys_grants(fastapi_app) -> None:
-    from backend.routers.auth.whoami import whoami  # noqa: PLC0415
-
     collection_id = "11111111-1111-1111-1111-111111111111"
     result = await whoami(
         principal=_principal(permissions={"capabilities": ["read"], "collections": [collection_id]})
@@ -889,7 +749,6 @@ async def test_whoami_reports_a_scoped_keys_grants(fastapi_app) -> None:
 
 
 async def test_whoami_degrades_to_403_on_a_malformed_permissions_blob(fastapi_app) -> None:
-    from backend.routers.auth.whoami import whoami  # noqa: PLC0415
 
     # A corrupt/legacy blob (extra='forbid' rejects the unknown field) must DEGRADE like the authz
     # gate — a clean 403, never an unhandled ValidationError surfaced as a 500 by auto_handle_errors.

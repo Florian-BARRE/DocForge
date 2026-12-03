@@ -1,11 +1,11 @@
-"""Live smoke coverage against the REAL running API: discovery, design surface, and a
-stages view/apply round trip on the stock ingestion blob.
-
-This is intentionally scoped to the read-only pipeline design surface (no store writes) — the
-fuller collections/documents/jobs CRUD battery described in the task brief is a follow-up
-(tracked in the final report), since it requires modelling the collections router's request/
-response contracts in more depth than the current context budget allows.
-"""
+# ====== Code Summary ======
+# Live smoke coverage against the REAL running API: discovery, design surface, and a
+# stages view/apply round trip on the stock ingestion blob.
+#
+# This is intentionally scoped to the read-only pipeline design surface (no store writes) — the
+# fuller collections/documents/jobs CRUD battery described in the task brief is a follow-up
+# (tracked in the final report), since it requires modelling the collections router's request/
+# response contracts in more depth than the current context budget allows.
 
 import pytest
 

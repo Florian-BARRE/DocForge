@@ -1,19 +1,19 @@
-"""BlobNormalizer — the losslessness proof, the stale-blob auto-heal, and the clear-error path.
-
-The durable source of truth is the stage-level PipelineState, not the expanded blob (which embeds
-engine-structural wiring that shifts as the engine evolves). Normalization round-trips a stored blob
-through that truth (read -> PipelineState -> assemble) to the current-engine topology. The core
-contract this file locks:
-
-1. LOSSLESSNESS — ``assemble(read(blob)) == blob`` for the default AND every representative
-   user-customisable shape (swapped provider, multi-step chain with score_below, disabled optional
-   stages, edited node config, each figure-class branch, the externalised llm contextualize method).
-   If any shape were lossy, the assert would fail here rather than silently altering a user's
-   pipeline at run time.
-2. STALE AUTO-HEAL — a blob missing engine-structural wiring is re-emitted whole.
-3. VERSION STAMP — a stamped-current blob fast-paths (round-trip skipped); the stamp is idempotent.
-4. CLEAR ERROR — an unmigratable blob raises BlobNormalizationError, never a silent alteration.
-"""
+# ====== Code Summary ======
+# BlobNormalizer — the losslessness proof, the stale-blob auto-heal, and the clear-error path.
+#
+# The durable source of truth is the stage-level PipelineState, not the expanded blob (which embeds
+# engine-structural wiring that shifts as the engine evolves). Normalization round-trips a stored blob
+# through that truth (read -> PipelineState -> assemble) to the current-engine topology. The core
+# contract this file locks:
+#
+# 1. LOSSLESSNESS — ``assemble(read(blob)) == blob`` for the default AND every representative
+#    user-customisable shape (swapped provider, multi-step chain with score_below, disabled optional
+#    stages, edited node config, each figure-class branch, the externalised llm contextualize method).
+#    If any shape were lossy, the assert would fail here rather than silently altering a user's
+#    pipeline at run time.
+# 2. STALE AUTO-HEAL — a blob missing engine-structural wiring is re-emitted whole.
+# 3. VERSION STAMP — a stamped-current blob fast-paths (round-trip skipped); the stamp is idempotent.
+# 4. CLEAR ERROR — an unmigratable blob raises BlobNormalizationError, never a silent alteration.
 
 import copy
 

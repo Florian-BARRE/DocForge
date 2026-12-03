@@ -1,5 +1,5 @@
 # ====== Code Summary ======
-# Drift guard for the R-25 codegen: the committed sync modules (the transport and every resource's
+# Drift guard for the sync codegen: the committed sync modules (the transport and every resource's
 # ``sync_*.py``) must equal what ``scripts/generate_sync.py`` derives from their async twins, each
 # async module must have a generated twin, and the transform itself keeps its contract (async syntax
 # dropped, ``AsyncX`` renamed, prose left alone). Editing a sync file by hand fails this test.

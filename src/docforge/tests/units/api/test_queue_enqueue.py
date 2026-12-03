@@ -1,12 +1,14 @@
-"""QueueClient.enqueue_ingest — the queued message is IDS ONLY. arq has no per-message job timeout
-(``enqueue_job`` accepts only ``_job_id``/``_queue_name``/``_defer_*``/``_expires``), so a budget is
-NEVER passed to it — passing an unknown ``_job_timeout`` kwarg would land as a task arg and crash
-``ingest_document``. The per-collection budget is applied by the WORKER (it reads
-``collection.job_timeout_seconds`` and hands it to the engine). The lazy arq pool is faked, so no
-Redis is touched.
-"""
+# ====== Code Summary ======
+# QueueClient.enqueue_ingest — the queued message is IDS ONLY. arq has no per-message job timeout
+# (``enqueue_job`` accepts only ``_job_id``/``_queue_name``/``_defer_*``/``_expires``), so a budget is
+# NEVER passed to it — passing an unknown ``_job_timeout`` kwarg would land as a task arg and crash
+# ``ingest_document``. The per-collection budget is applied by the WORKER (it reads
+# ``collection.job_timeout_seconds`` and hands it to the engine). The lazy arq pool is faked, so no
+# Redis is touched.
 
 from unittest.mock import AsyncMock
+
+from backend.utils.queue import QueueClient
 
 
 def _queue_with_fake_pool(fastapi_app) -> tuple:
@@ -15,9 +17,6 @@ def _queue_with_fake_pool(fastapi_app) -> tuple:
     Depends on ``fastapi_app`` only to guarantee the APP's ``backend`` package is the one on
     sys.path (the worker suite can otherwise register a competing ``backend`` — see worker conftest).
     """
-    from backend.utils.queue import (
-        QueueClient,  # noqa: PLC0415 — deferred until app/ is on sys.path
-    )
 
     client = QueueClient("redis://localhost:6379")
     pool = AsyncMock()

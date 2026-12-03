@@ -1,12 +1,12 @@
-"""Unit guard for CollectionIndexSignature — the DERIVED reindex fingerprint that replaced the broken
-sticky ``needs_reindex`` boolean.
-
-The crux of the fix: the signature must move ONLY for changes that truly invalidate the indexed
-vectors — a semantic/lexical/type change on the metadata surface, or an embed-space change — and must
-stay STABLE for a ``filterable``-only toggle (its Qdrant payload index is added live by
-reconcile_store, needing no reindex). These pins prove exactly that, so the derived flag can never
-over-flag a filterable edit nor miss a real vector-space change.
-"""
+# ====== Code Summary ======
+# Unit guard for CollectionIndexSignature — the DERIVED reindex fingerprint that replaced the broken
+# sticky ``needs_reindex`` boolean.
+#
+# The crux of the fix: the signature must move ONLY for changes that truly invalidate the indexed
+# vectors — a semantic/lexical/type change on the metadata surface, or an embed-space change — and must
+# stay STABLE for a ``filterable``-only toggle (its Qdrant payload index is added live by
+# reconcile_store, needing no reindex). These pins prove exactly that, so the derived flag can never
+# over-flag a filterable edit nor miss a real vector-space change.
 
 # ====== Standard Library Imports ======
 import copy

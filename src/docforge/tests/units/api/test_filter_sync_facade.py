@@ -1,6 +1,7 @@
-"""FilterSyncFacade — denormalises a document's FILTERABLE document-scope metadata onto every one
-of its chunk Qdrant points. Postgres + Qdrant fully mocked (pattern from test_search_exclusion.py):
-the test proves WHAT gets read and WHAT gets written, never a real store."""
+# ====== Code Summary ======
+# FilterSyncFacade — denormalises a document's FILTERABLE document-scope metadata onto every one
+# of its chunk Qdrant points. Postgres + Qdrant fully mocked (pattern from test_search_exclusion.py):
+# the test proves WHAT gets read and WHAT gets written, never a real store.
 
 import uuid
 from contextlib import asynccontextmanager

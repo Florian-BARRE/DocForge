@@ -1,10 +1,11 @@
-"""The harness's benchmark blob against the CURRENT blob models — no stack, no network.
-
-`DocForgeClient.chunk_blob` is driven through the real FastAPI app (a TestClient: the design and
-stage routes are pure, the stores connect lazily), then its blob goes through the exact validation
-POST /collections runs before any store touch. A harness override the pipeline's node configs no
-longer accept (issue #223: `timeout_seconds` on the dense_sparse embed node) fails here, not as a
-422 in the retrieval gate. Run with: `python -m pytest tests/rag_eval/test_harness_blob.py`."""
+# ====== Code Summary ======
+# The harness's benchmark blob against the CURRENT blob models — no stack, no network.
+#
+# `DocForgeClient.chunk_blob` is driven through the real FastAPI app (a TestClient: the design and
+# stage routes are pure, the stores connect lazily), then its blob goes through the exact validation
+# POST /collections runs before any store touch. A harness override the pipeline's node configs no
+# longer accept (issue #223: `timeout_seconds` on the dense_sparse embed node) fails here, not as a
+# 422 in the retrieval gate. Run with: `python -m pytest tests/rag_eval/test_harness_blob.py`.
 
 import pathlib
 import sys

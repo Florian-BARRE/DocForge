@@ -1,15 +1,15 @@
-"""The parse subprocess' resident-memory watchdog — the default-ON guard against a docling OOM.
-
-Covers the four pieces end to end:
-
-- ``ParseRssWatchdog.wait`` decides reply / timeout / rss from a fake pipe + fake RSS readings
-  (fully deterministic, no process);
-- the pool KILLS a real forked child whose tree RSS crosses the limit (a scripted RSS reader keeps
-  it deterministic; one test also allocates for real with a wide margin) and raises the attributed
-  ``ParseMemoryExceededError``, while a child under the limit completes and keeps its warm process;
-- ``ProcessTreeHelpers`` counts and kills descendants;
-- the default derives from cgroup v2 ``memory.max`` / host RAM and honours an explicit override.
-"""
+# ====== Code Summary ======
+# The parse subprocess' resident-memory watchdog — the default-ON guard against a docling OOM.
+#
+# Covers the four pieces end to end:
+#
+# - ``ParseRssWatchdog.wait`` decides reply / timeout / rss from a fake pipe + fake RSS readings
+#   (fully deterministic, no process);
+# - the pool KILLS a real forked child whose tree RSS crosses the limit (a scripted RSS reader keeps
+#   it deterministic; one test also allocates for real with a wide margin) and raises the attributed
+#   ``ParseMemoryExceededError``, while a child under the limit completes and keeps its warm process;
+# - ``ProcessTreeHelpers`` counts and kills descendants;
+# - the default derives from cgroup v2 ``memory.max`` / host RAM and honours an explicit override.
 
 import multiprocessing
 import os
@@ -256,7 +256,7 @@ def test_process_tree_counts_and_kills_descendants() -> None:
 
 def test_budget_uses_the_cgroup_limit_when_set(tmp_path: pathlib.Path) -> None:
     path = tmp_path / "memory.max"
-    path.write_text(f"{4 * _GIB}\n")
+    path.write_text(f"{4 * _GIB}\n", encoding="utf-8")
     budget = ContainerMemoryBudget.detect(cgroup_memory_max=path, total_ram_bytes=16 * _GIB)
     assert budget == MemoryBudget(total_bytes=4 * _GIB, source="cgroup memory.max")
 
@@ -266,7 +266,7 @@ def test_budget_falls_back_to_host_ram(tmp_path: pathlib.Path, content: str | No
     """Unlimited ("max"), absent, or above-RAM cgroup values all fall back to host RAM."""
     path = tmp_path / "memory.max"
     if content is not None:
-        path.write_text(content)
+        path.write_text(content, encoding="utf-8")
     budget = ContainerMemoryBudget.detect(cgroup_memory_max=path, total_ram_bytes=16 * _GIB)
     assert budget == MemoryBudget(total_bytes=16 * _GIB, source="host RAM")
 

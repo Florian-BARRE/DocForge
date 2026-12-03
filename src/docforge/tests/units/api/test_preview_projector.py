@@ -1,35 +1,26 @@
-"""PreviewProjector — the PURE projection of an inline dry-run's in-memory result into the bounded
-report. It proves the feature's heart WITHOUT a store: a delivered RunBundle yields an IR summary +
-the first N chunks (text clipped, the rest only counted) + the ACTUAL metered cost + the flattened
-execution trace; a zero-chunk delivery is a warning (not a failure); and a failed run (no bundle) is
-DATA — ok=false + the deepest failing node + its partial trace — never an exception.
-"""
+# ====== Code Summary ======
+# PreviewProjector — the PURE projection of an inline dry-run's in-memory result into the bounded
+# report. It proves the feature's heart WITHOUT a store: a delivered RunBundle yields an IR summary +
+# the first N chunks (text clipped, the rest only counted) + the ACTUAL metered cost + the flattened
+# execution trace; a zero-chunk delivery is a warning (not a failure); and a failed run (no bundle) is
+# DATA — ok=false + the deepest failing node + its partial trace — never an exception.
 
-import pathlib
-import sys
-
-# The ``backend`` package lives under app/ — put it on the path exactly as the api conftest's
-# fastapi_app fixture does, so this pure test module imports it at collection time without booting.
-_APP_DIR = str(pathlib.Path(__file__).resolve().parents[3] / "app")
-if _APP_DIR not in sys.path:
-    sys.path.insert(0, _APP_DIR)
-
-from shared_libs.pipelines.base import (  # noqa: E402
+from shared_libs.pipelines.base import (
     ErrorInfo,
     NodeExecutionRecord,
     NodeStatus,
     NodeUsage,
 )
-from shared_libs.pipelines.ingest.estimate import RateTable  # noqa: E402
-from shared_libs.pipelines.preview.projector import PreviewProjector  # noqa: E402
-from shared_libs.public_models import (  # noqa: E402
+from shared_libs.pipelines.ingest.estimate import RateTable
+from shared_libs.pipelines.preview.projector import PreviewProjector
+from shared_libs.public_models import (
     Chunk,
     DocumentIR,
     IntakeResult,
     Provenance,
     RunBundle,
 )
-from shared_libs.public_models.ir import Block, BlockType  # noqa: E402
+from shared_libs.public_models.ir import Block, BlockType
 
 
 def _block(block_id: str, block_type: BlockType, order: int) -> Block:

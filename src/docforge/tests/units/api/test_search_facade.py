@@ -1,6 +1,7 @@
-"""SearchFacade.hybrid_ids: the un-ingested guard. A collection provisions its Qdrant space lazily at
-first indexing, so searching one that was created but never ingested must return [] (empty pairs),
-NOT raise and become an HTTP 500. Postgres is never touched when the space does not exist yet."""
+# ====== Code Summary ======
+# SearchFacade.hybrid_ids: the un-ingested guard. A collection provisions its Qdrant space lazily at
+# first indexing, so searching one that was created but never ingested must return [] (empty pairs),
+# NOT raise and become an HTTP 500. Postgres is never touched when the space does not exist yet.
 
 import uuid
 from types import SimpleNamespace

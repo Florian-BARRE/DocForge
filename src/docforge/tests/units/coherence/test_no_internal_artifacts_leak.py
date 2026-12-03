@@ -18,7 +18,8 @@ import pytest
 # tests/units/coherence/<this> → parents[3] is src/docforge; its parents[1] is the repo root.
 _SRC_ROOT = pathlib.Path(__file__).resolve().parents[3]
 _REPO_ROOT = _SRC_ROOT.parents[1]
-_THIS = str(pathlib.Path(__file__).resolve().relative_to(_REPO_ROOT))
+# git prints its paths with "/" on every OS: compare in that form, not the native separator.
+_THIS = pathlib.Path(__file__).resolve().relative_to(_REPO_ROOT).as_posix()
 
 # Internal artifacts that must NEVER be tracked (gitignored, kept local).
 _FORBIDDEN_TRACKED_EXACT = {

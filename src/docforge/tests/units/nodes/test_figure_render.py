@@ -1,11 +1,11 @@
-"""FigureRenderNode PDF-source selection: the canonical parser PDF is preferred (its bboxes align,
-so figure crops are embedded), a view-only preview PDF (html/md parsed natively) is the fallback for
-page renders ONLY (no crops, since its raster does not match the native-parse bboxes), and no PDF at
-all passes the IR through untouched.
-
-pypdfium2 is a worker-image native lib absent from the unit env, so the private rasterizer is
-stubbed — these tests assert the SELECTION logic (which bytes, crops on/off), not the rasterization.
-"""
+# ====== Code Summary ======
+# FigureRenderNode PDF-source selection: the canonical parser PDF is preferred (its bboxes align,
+# so figure crops are embedded), a view-only preview PDF (html/md parsed natively) is the fallback for
+# page renders ONLY (no crops, since its raster does not match the native-parse bboxes), and no PDF at
+# all passes the IR through untouched.
+#
+# pypdfium2 is a worker-image native lib absent from the unit env, so the private rasterizer is
+# stubbed — these tests assert the SELECTION logic (which bytes, crops on/off), not the rasterization.
 
 from shared_libs.pipelines.ingest.nodes.parse.figure_render.core import (
     FigureRenderConfig,

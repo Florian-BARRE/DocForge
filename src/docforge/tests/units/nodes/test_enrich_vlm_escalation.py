@@ -1,10 +1,10 @@
-"""VLM quality-escalation: a scored VlmProduces + a ScoreBelow edge escalate to the next provider,
-the branch closing on the model-free vlm_entry terminal fed best-first — the OCR pattern, for VLM.
-
-A low-confidence description on the first (cheap) provider escalates to the second (robust) one; a
-high-confidence description closes the branch directly. Both paths converge on a single-slot
-{entry} terminal, keeping the ForEach body contract intact.
-"""
+# ====== Code Summary ======
+# VLM quality-escalation: a scored VlmProduces + a ScoreBelow edge escalate to the next provider,
+# the branch closing on the model-free vlm_entry terminal fed best-first — the OCR pattern, for VLM.
+#
+# A low-confidence description on the first (cheap) provider escalates to the second (robust) one; a
+# high-confidence description closes the branch directly. Both paths converge on a single-slot
+# {entry} terminal, keeping the ForEach body contract intact.
 
 import asyncio
 

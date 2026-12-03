@@ -1,10 +1,10 @@
-"""The PP-StructureV3 (PaddleOCR) parser brick — the new sidecar→IR mapper, the HTML-table
-flattener, and the network node (_parse over a mocked httpx, preflight, registration).
-
-Everything is offline: the mapper runs over CANNED sidecar responses and the node's httpx client is
-monkeypatched, so no live paddle_server is needed. This mirrors how the docling/granite bricks are
-tested (no real engine).
-"""
+# ====== Code Summary ======
+# The PP-StructureV3 (PaddleOCR) parser brick — the new sidecar→IR mapper, the HTML-table
+# flattener, and the network node (_parse over a mocked httpx, preflight, registration).
+#
+# Everything is offline: the mapper runs over CANNED sidecar responses and the node's httpx client is
+# monkeypatched, so no live paddle_server is needed. This mirrors how the docling/granite bricks are
+# tested (no real engine).
 
 import asyncio
 

@@ -9,13 +9,19 @@ from types import SimpleNamespace
 
 # ====== Third-Party Library Imports ======
 import pytest
+from prometheus_client import REGISTRY
+
+# ====== Internal Project Imports ======
+import backend.libs.metrics.search_collectors  # noqa: F401
+from backend import CONTEXT
+from backend.libs.metrics.http_middleware import SCOPE_ROUTE_TEMPLATE, HttpMetricsMiddleware
+from config import RUNTIME_CONFIG
+from shared_libs.services.db.postgresql.tables import JobStatus
 
 
 @pytest.fixture
 def stub_infra(monkeypatch):
     """Stub the metrics service's infra sources so a scrape is deterministic and serviceless."""
-    from backend import CONTEXT  # noqa: PLC0415
-    from shared_libs.services.db.postgresql.tables import JobStatus  # noqa: PLC0415
 
     async def _queue_depth() -> int:
         return 3
@@ -33,7 +39,6 @@ def stub_infra(monkeypatch):
 
 def test_metrics_returns_prometheus_text(client, monkeypatch, stub_infra) -> None:
     """GET /metrics returns text/plain with the HTTP series and infra gauges refreshed."""
-    from config import RUNTIME_CONFIG  # noqa: PLC0415
 
     monkeypatch.setattr(RUNTIME_CONFIG, "METRICS_ENABLED", True)
 
@@ -60,8 +65,6 @@ def test_metrics_lists_the_search_series(client, monkeypatch, stub_infra) -> Non
     they appear in the exposition even before any search has run — the same property the infra
     gauges rely on.
     """
-    import backend.libs.metrics.search_collectors  # noqa: F401,PLC0415  (registers the series)
-    from config import RUNTIME_CONFIG  # noqa: PLC0415
 
     monkeypatch.setattr(RUNTIME_CONFIG, "METRICS_ENABLED", True)
     body = client.get("/metrics").text
@@ -81,7 +84,6 @@ def test_metrics_lists_the_search_series(client, monkeypatch, stub_infra) -> Non
 
 def test_metrics_exempt_from_auth(client, monkeypatch, stub_infra) -> None:
     """With auth ON and no bearer, /metrics is still served (it lives outside /api/v1)."""
-    from config import RUNTIME_CONFIG  # noqa: PLC0415
 
     monkeypatch.setattr(RUNTIME_CONFIG, "METRICS_ENABLED", True)
     monkeypatch.setattr(RUNTIME_CONFIG, "AUTH_ENABLED", True)
@@ -93,7 +95,6 @@ def test_metrics_exempt_from_auth(client, monkeypatch, stub_infra) -> None:
 
 def test_metrics_disabled_returns_404(client, monkeypatch) -> None:
     """With METRICS_ENABLED false the endpoint is hidden (404), without unwiring it."""
-    from config import RUNTIME_CONFIG  # noqa: PLC0415
 
     monkeypatch.setattr(RUNTIME_CONFIG, "METRICS_ENABLED", False)
     response = client.get("/metrics")
@@ -102,7 +103,6 @@ def test_metrics_disabled_returns_404(client, monkeypatch) -> None:
 
 def test_metrics_method_label_is_bounded(client, monkeypatch, stub_infra) -> None:
     """A forged/junk HTTP verb collapses to method="OTHER" — no unbounded label series minting."""
-    from config import RUNTIME_CONFIG  # noqa: PLC0415
 
     monkeypatch.setattr(RUNTIME_CONFIG, "METRICS_ENABLED", True)
 
@@ -124,7 +124,6 @@ def test_metrics_excluded_from_openapi(client) -> None:
 
 def test_route_template_prefers_matched_route(fastapi_app) -> None:
     """A normally-routed request labels by the route TEMPLATE the router stashed on the scope."""
-    from backend.libs.metrics.http_middleware import HttpMetricsMiddleware  # noqa: PLC0415
 
     scope = {"type": "http", "route": SimpleNamespace(path="/api/v1/collections/{collection_id}")}
     assert (
@@ -137,10 +136,6 @@ def test_route_template_uses_stashed_template_on_short_circuit(fastapi_app) -> N
 
     This is what stops idempotency replays/rejections collapsing into __unmatched__.
     """
-    from backend.libs.metrics.http_middleware import (  # noqa: PLC0415
-        SCOPE_ROUTE_TEMPLATE,
-        HttpMetricsMiddleware,
-    )
 
     scope = {"type": "http", SCOPE_ROUTE_TEMPLATE: "/api/v1/collections"}
     # Even a 409 reject (no scope['route']) attributes to the real endpoint via the stash.
@@ -149,7 +144,6 @@ def test_route_template_uses_stashed_template_on_short_circuit(fastapi_app) -> N
 
 def test_route_template_gate_rejection_gets_distinct_label(fastapi_app) -> None:
     """A 401/429 gate short-circuit (no route, no stash) gets its own bucket, distinct from a 404."""
-    from backend.libs.metrics.http_middleware import HttpMetricsMiddleware  # noqa: PLC0415
 
     assert HttpMetricsMiddleware._route_template({"type": "http"}, 401) == "__gate_rejected__"
     assert HttpMetricsMiddleware._route_template({"type": "http"}, 429) == "__gate_rejected__"
@@ -157,7 +151,6 @@ def test_route_template_gate_rejection_gets_distinct_label(fastapi_app) -> None:
 
 def test_route_template_genuine_404_stays_unmatched(fastapi_app) -> None:
     """A genuine no-match (no route, no stash, a 404 status) collapses to the __unmatched__ sentinel."""
-    from backend.libs.metrics.http_middleware import HttpMetricsMiddleware  # noqa: PLC0415
 
     assert HttpMetricsMiddleware._route_template({"type": "http"}, 404) == "__unmatched__"
 
@@ -167,7 +160,6 @@ def test_route_template_genuine_404_stays_unmatched(fastapi_app) -> None:
 
 async def _drive_metrics(*, content_type: bytes, template: str) -> None:
     """Run HttpMetricsMiddleware over a stub downstream sending one response with ``content_type``."""
-    from backend.libs.metrics.http_middleware import HttpMetricsMiddleware  # noqa: PLC0415
 
     async def _downstream(scope, receive, send) -> None:
         await send(
@@ -196,7 +188,6 @@ async def _drive_metrics(*, content_type: bytes, template: str) -> None:
 
 async def test_sse_stream_is_counted_but_not_timed(fastapi_app) -> None:
     """A text/event-stream response is counted in the request counter but NOT observed in latency."""
-    from prometheus_client import REGISTRY  # noqa: PLC0415
 
     template = "__sse_probe__"
     labels = {"method": "GET", "path": template}
@@ -213,7 +204,6 @@ async def test_sse_stream_is_counted_but_not_timed(fastapi_app) -> None:
 
 async def test_non_stream_response_is_timed(fastapi_app) -> None:
     """The counterpart: a normal JSON response IS observed in the latency histogram."""
-    from prometheus_client import REGISTRY  # noqa: PLC0415
 
     template = "__json_probe__"
     labels = {"method": "GET", "path": template}

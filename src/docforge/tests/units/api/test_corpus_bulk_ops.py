@@ -1,9 +1,9 @@
-"""Corpus bulk ops over the shared DocumentSelector: delete / set-enabled / reingest. Covers the
-selector XOR contract (422, serviceless — Pydantic rejects before the handler), the validate-before-
-spend fail-fast ordering (404 collection, 403 scope, 422 bad selector / stale pipeline BEFORE any
-mutation or enqueue), selector resolution (explicit ids vs filter+exclude), the fan-out cap, and the
-empty/no-match edges. No live stack — the façades + queue are mocked.
-"""
+# ====== Code Summary ======
+# Corpus bulk ops over the shared DocumentSelector: delete / set-enabled / reingest. Covers the
+# selector XOR contract (422, serviceless — Pydantic rejects before the handler), the validate-before-
+# spend fail-fast ordering (404 collection, 403 scope, 422 bad selector / stale pipeline BEFORE any
+# mutation or enqueue), selector resolution (explicit ids vs filter+exclude), the fan-out cap, and the
+# empty/no-match edges. No live stack — the façades + queue are mocked.
 
 import uuid
 from types import SimpleNamespace

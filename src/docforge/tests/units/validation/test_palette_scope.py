@@ -1,11 +1,11 @@
-"""Palette scoping is ENFORCED at the write boundary, not merely advisory.
-
-Each pipeline kind is assembled from a fixed set of families (its FAMILIES + the FAMILY_KINDS
-allowlist for shared families). A blob may only contain kinds that pipeline's palette actually
-offers — including the SELECTABLE=False internal wiring the stage builder emits, but NOT a foreign
-kind (a search kind in an ingest graph, or vice-versa). These tests pin the ``PaletteScopeValidator``
-rule and its enforcement through the shared, CONTEXT-free ``BlobStructureValidator``.
-"""
+# ====== Code Summary ======
+# Palette scoping is ENFORCED at the write boundary, not merely advisory.
+#
+# Each pipeline kind is assembled from a fixed set of families (its FAMILIES + the FAMILY_KINDS
+# allowlist for shared families). A blob may only contain kinds that pipeline's palette actually
+# offers — including the SELECTABLE=False internal wiring the stage builder emits, but NOT a foreign
+# kind (a search kind in an ingest graph, or vice-versa). These tests pin the ``PaletteScopeValidator``
+# rule and its enforcement through the shared, CONTEXT-free ``BlobStructureValidator``.
 
 import pytest
 

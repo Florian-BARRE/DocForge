@@ -1,15 +1,16 @@
-"""Config-version minting is concurrency-safe: two simultaneous config PATCHes on the SAME collection
-mint DISTINCT, sequential versions — never a duplicate (collection_id, version) or a 500.
-
-Before the fix, ``_apply_config`` read ``max(version)`` then wrote ``max + 1`` with nothing
-serializing the pair, so two concurrent PATCHes both read N and both wrote N+1. The fix locks the
-collection row ``FOR UPDATE`` (``CollectionApi.get_for_update``) before the read-modify-write, with a
-``UNIQUE (collection_id, version)`` constraint as the DB backstop.
-
-These tests are serviceless: a small in-memory fake models the two mechanics that matter — the
-per-row FOR UPDATE lock (an ``asyncio.Lock`` released at transaction end) and the UNIQUE constraint
-(a duplicate version raises ``IntegrityError``). The negative test proves the fake genuinely catches a
-collision, so the positive test is not vacuous."""
+# ====== Code Summary ======
+# Config-version minting is concurrency-safe: two simultaneous config PATCHes on the SAME collection
+# mint DISTINCT, sequential versions — never a duplicate (collection_id, version) or a 500.
+#
+# Before the fix, ``_apply_config`` read ``max(version)`` then wrote ``max + 1`` with nothing
+# serializing the pair, so two concurrent PATCHes both read N and both wrote N+1. The fix locks the
+# collection row ``FOR UPDATE`` (``CollectionApi.get_for_update``) before the read-modify-write, with a
+# ``UNIQUE (collection_id, version)`` constraint as the DB backstop.
+#
+# These tests are serviceless: a small in-memory fake models the two mechanics that matter — the
+# per-row FOR UPDATE lock (an ``asyncio.Lock`` released at transaction end) and the UNIQUE constraint
+# (a duplicate version raises ``IntegrityError``). The negative test proves the fake genuinely catches a
+# collision, so the positive test is not vacuous.
 
 import asyncio
 import uuid
@@ -17,8 +18,10 @@ from contextlib import asynccontextmanager
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
+import pytest
 from sqlalchemy.exc import IntegrityError
 
+from shared_libs.services.db.facades import ConfigVersionConflictError
 from shared_libs.services.db.facades import collections_facade as cf_module
 from shared_libs.services.db.facades.collections_facade import CollectionsFacade
 
@@ -133,9 +136,6 @@ async def test_without_the_row_lock_the_race_would_collide(monkeypatch) -> None:
 
 async def test_stale_expected_version_conflicts_and_writes_nothing(monkeypatch) -> None:
     """The stage-apply CAS: a write based on an old head version raises instead of overwriting."""
-    import pytest  # noqa: PLC0415
-
-    from shared_libs.services.db.facades import ConfigVersionConflictError  # noqa: PLC0415
 
     store = _FakeConfigStore(initial_max=3)
     _wire(monkeypatch, store, lock=True)

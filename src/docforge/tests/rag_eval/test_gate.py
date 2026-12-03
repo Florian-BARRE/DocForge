@@ -1,5 +1,6 @@
-"""Unit tests for the retrieval-quality gate's PURE `compare()` — no network/stack. Run with:
-`uv run pytest tests/rag_eval/test_gate.py -m "not live"`."""
+# ====== Code Summary ======
+# Unit tests for the retrieval-quality gate's PURE `compare()` — no network/stack. Run with:
+# `uv run pytest tests/rag_eval/test_gate.py -m "not live"`.
 
 import json
 

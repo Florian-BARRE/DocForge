@@ -1,14 +1,18 @@
-"""Search router: the query-to-hits wiring with the graph-based search pipeline mocked out at the
-CONTEXT.search_service seam. Asserts the route stays the request-side gate (404 / 409 / 422 ladder),
-resolves the query knobs, DELEGATES retrieval to the search service with the right arguments, and
-flattens the graph's Hits (chunk_index/token_count lifted out of Hit.metadata) into the client
-response. No network, no live stack, no hand-rolled facade retrieval."""
+# ====== Code Summary ======
+# Search router: the query-to-hits wiring with the graph-based search pipeline mocked out at the
+# CONTEXT.search_service seam. Asserts the route stays the request-side gate (404 / 409 / 422 ladder),
+# resolves the query knobs, DELEGATES retrieval to the search service with the right arguments, and
+# flattens the graph's Hits (chunk_index/token_count lifted out of Hit.metadata) into the client
+# response. No network, no live stack, no hand-rolled facade retrieval.
 
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
 
+from backend.libs.search import QueryEmbedderProbe
+from config import RUNTIME_CONFIG
+from shared_libs.pipelines.reachability import ProbeStatus
 from shared_libs.public_models import FieldType
 from shared_libs.public_models.search import Hit, SearchResult
 
@@ -745,10 +749,6 @@ async def test_query_embedder_probe_blocks_a_disallowed_host(fastapi_app, monkey
     NOT the embed node's, classify reports BLOCKED and never touches the network — a raising httpx
     client proves no probe happened (a probe would classify UNREACHABLE, not BLOCKED)."""
     import httpx
-
-    from backend.libs.search import QueryEmbedderProbe  # noqa: PLC0415
-    from config import RUNTIME_CONFIG  # noqa: PLC0415
-    from shared_libs.pipelines.reachability import ProbeStatus  # noqa: PLC0415
 
     monkeypatch.setattr(RUNTIME_CONFIG, "PROVIDER_EGRESS_ALLOWLIST", "only-other-host")
 

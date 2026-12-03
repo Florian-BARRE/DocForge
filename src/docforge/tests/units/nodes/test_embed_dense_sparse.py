@@ -1,7 +1,8 @@
-"""The ``(embed, dense_sparse)`` node end to end with HTTP mocked: the three modes (dense only, sparse
-only, dense + sparse), the ONE combined ``/embed_all`` per batch when both slots are the same
-bge_server, two independent servers called separately, and the sparse IDF flag each sparse provider
-dictates (``bm25_local`` → IDF, ``bge_server`` learned weights → none)."""
+# ====== Code Summary ======
+# The ``(embed, dense_sparse)`` node end to end with HTTP mocked: the three modes (dense only, sparse
+# only, dense + sparse), the ONE combined ``/embed_all`` per batch when both slots are the same
+# bge_server, two independent servers called separately, and the sparse IDF flag each sparse provider
+# dictates (``bm25_local`` → IDF, ``bge_server`` learned weights → none).
 
 import json
 import uuid

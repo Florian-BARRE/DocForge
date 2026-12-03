@@ -1,7 +1,8 @@
-"""EXECUTES the collection-alias table + facade against a real Postgres (migration b4d9e2a7c6f1):
-create / atomic re-point / delete through ``CollectionAliasFacade``, the name-clash refusal, the
-collection delete refused while an alias targets it, and the schema backstops — the name primary key
-(unique), the slug CHECK, and the ``collection_id`` FK (unknown target refused, ON DELETE RESTRICT)."""
+# ====== Code Summary ======
+# EXECUTES the collection-alias table + facade against a real Postgres (migration b4d9e2a7c6f1):
+# create / atomic re-point / delete through ``CollectionAliasFacade``, the name-clash refusal, the
+# collection delete refused while an alias targets it, and the schema backstops — the name primary key
+# (unique), the slug CHECK, and the ``collection_id`` FK (unknown target refused, ON DELETE RESTRICT).
 
 # ====== Standard Library Imports ======
 import uuid

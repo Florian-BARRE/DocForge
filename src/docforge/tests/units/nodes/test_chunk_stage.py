@@ -1,8 +1,8 @@
-"""Chunk stage: shared projection rules, the 3 methods (structure/fixed/semantic), family/blob
-wiring, and the 5 audit fixes (cyclic parent, oversized atomic, run-on hard-cut, caption fusion).
-
-Ported from the scratchpad's test_chunk_stage.py.
-"""
+# ====== Code Summary ======
+# Chunk stage: shared projection rules, the 3 methods (structure/fixed/semantic), family/blob
+# wiring, and the 5 audit fixes (cyclic parent, oversized atomic, run-on hard-cut, caption fusion).
+#
+# Ported from the scratchpad's test_chunk_stage.py.
 
 from shared_libs.pipelines.build import PipelineBuilder
 from shared_libs.pipelines.engine import FlowEngine

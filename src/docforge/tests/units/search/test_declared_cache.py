@@ -1,14 +1,14 @@
-"""DeclaredVectorsCache — one store read per collection per TTL; an expired entry is re-read."""
+# ====== Code Summary ======
+# DeclaredVectorsCache — one store read per collection per TTL; an expired entry is re-read.
 
 import uuid
 from unittest.mock import AsyncMock
 
+from backend.libs.search import declared_cache
 from shared_libs.services.db.qdrant import DeclaredVectors
 
 
 async def test_reads_once_within_the_ttl_then_again_after_expiry(monkeypatch) -> None:
-    from backend.libs.search import declared_cache  # noqa: PLC0415
-
     clock = [100.0]
     monkeypatch.setattr(declared_cache.time, "monotonic", lambda: clock[0])
     loader = AsyncMock(return_value=DeclaredVectors(dense=frozenset({"content_dense"})))
@@ -29,8 +29,6 @@ async def test_reads_once_within_the_ttl_then_again_after_expiry(monkeypatch) ->
 
 
 async def test_a_failed_store_read_is_none_and_not_cached() -> None:
-    from backend.libs.search import declared_cache  # noqa: PLC0415
-
     loader = AsyncMock(side_effect=[ConnectionError("qdrant down"), DeclaredVectors()])
     cache = declared_cache.DeclaredVectorsCache(ttl_seconds=30)
     collection_id = uuid.uuid4()

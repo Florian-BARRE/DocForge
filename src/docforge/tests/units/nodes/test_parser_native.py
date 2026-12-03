@@ -1,12 +1,12 @@
-"""The native (page-less) parse path — html/md reach Docling as ORIGINAL bytes.
-
-Two guarantees are locked here without needing Docling installed:
-  1. DoclingIRMapper keeps the full heading tree of a page-less document (num_pages == 0, items
-     with no bbox) instead of dropping every block for lack of provenance — the regression that
-     collapsed a structured HTML charter into a single chunk.
-  2. BaseParserNode routes a NATIVE_FORMATS source (no PDF view) to the engine instead of degrading
-     it to an empty IR, and still degrades a non-native source that has no PDF view.
-"""
+# ====== Code Summary ======
+# The native (page-less) parse path — html/md reach Docling as ORIGINAL bytes.
+#
+# Two guarantees are locked here without needing Docling installed:
+#   1. DoclingIRMapper keeps the full heading tree of a page-less document (num_pages == 0, items
+#      with no bbox) instead of dropping every block for lack of provenance — the regression that
+#      collapsed a structured HTML charter into a single chunk.
+#   2. BaseParserNode routes a NATIVE_FORMATS source (no PDF view) to the engine instead of degrading
+#      it to an empty IR, and still degrades a non-native source that has no PDF view.
 
 import asyncio
 from types import SimpleNamespace

@@ -1,17 +1,16 @@
-"""The read_technical surface withheld from text-only callers (findings M1, M2, L1, L3).
+# ====== Code Summary ======
+# The read_technical surface withheld from text-only callers (findings M1, M2, L1, L3).
+#
+# M1: the search + chunk-browse hits never carry the drawing geometry (block_ids, 0-based page, bbox,
+# block_locations) for a key without read_technical, even when ``return_fields`` asks for it —
+# page_number (the citation) stays; a technical key still gets it. M2: every route returning a
+# collection contract either shapes it through CollectionTechnicalView or demands read_technical (a
+# source-level ratchet over the real app), and the shape nulls the blobs on the PATCH response too. L1:
+# a job's error has its URLs / host:port / request paths masked for a non-technical reader (list, get,
+# document failure_reason) while error_type and the failed node are kept. L3: key creation/rotation
+# refuses the reserved author names "root" / "anonymous".
 
-M1: the search + chunk-browse hits never carry the drawing geometry (block_ids, 0-based page, bbox,
-block_locations) for a key without read_technical, even when ``return_fields`` asks for it —
-page_number (the citation) stays; a technical key still gets it. M2: every route returning a
-collection contract either shapes it through CollectionTechnicalView or demands read_technical (a
-source-level ratchet over the real app), and the shape nulls the blobs on the PATCH response too. L1:
-a job's error has its URLs / host:port / request paths masked for a non-technical reader (list, get,
-document failure_reason) while error_type and the failed node are kept. L3: key creation/rotation
-refuses the reserved author names "root" / "anonymous".
-
-``from backend...`` imports are deferred until the ``fastapi_app`` fixture registered app/ on sys.path.
-"""
-
+import importlib
 import inspect
 import uuid
 from datetime import UTC, datetime
@@ -19,10 +18,22 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
+from fastapi.routing import APIRoute
 from pydantic import ValidationError
 
+from backend.context import CONTEXT
+from backend.libs.auth.dependency import _KEY_CACHE
+from backend.libs.auth.principal import AuthPrincipal
+from backend.libs.error_redaction import JobErrorRedactor
+from backend.libs.search import BrowsePage, FilterResolution, SearchFilterResolver
+from backend.routers.auth.models import CreateKeyRequest, RotateKeyRequest
+from backend.routers.collections.models import CollectionModel, UpdateCollectionResponse
+from backend.routers.collections.technical_view import CollectionTechnicalView
+from backend.routers.jobs.router import get_job, list_jobs
+from config import RUNTIME_CONFIG
 from shared_libs.public_models import FieldType
 from shared_libs.public_models.search import Hit, SearchResult
+from shared_libs.services.db.postgresql.tables import DocumentStatus, JobKind, JobStatus
 
 COLL = "33333333-3333-3333-3333-333333333333"
 _TECHNICAL_GEOMETRY = {"block_ids", "page", "bbox", "block_locations"}
@@ -38,9 +49,6 @@ _PROVIDER_ERROR = (
 
 def _key_resolves(monkeypatch, capabilities: list[str]) -> None:
     """Turn auth ON and make every bearer resolve to a wildcard key holding ``capabilities``."""
-    from backend.context import CONTEXT  # noqa: PLC0415
-    from backend.libs.auth.dependency import _KEY_CACHE  # noqa: PLC0415
-    from config import RUNTIME_CONFIG  # noqa: PLC0415
 
     monkeypatch.setattr(RUNTIME_CONFIG, "AUTH_ENABLED", True)
     key = SimpleNamespace(
@@ -63,7 +71,6 @@ def _key_resolves(monkeypatch, capabilities: list[str]) -> None:
 
 def _principal(capabilities: list[str] | None):
     """A scoped principal (None = full access)."""
-    from backend.libs.auth.principal import AuthPrincipal  # noqa: PLC0415
 
     key = SimpleNamespace(
         id=uuid.uuid4(),
@@ -105,8 +112,6 @@ def _hit(chunk: int) -> Hit:
 
 def _wire_reads(monkeypatch) -> None:
     """Patch the collection reads + make the stored-value filter resolution a pass-through."""
-    from backend.context import CONTEXT  # noqa: PLC0415
-    from backend.libs.search import FilterResolution, SearchFilterResolver  # noqa: PLC0415
 
     pipeline = {
         "node_type": "group",
@@ -139,8 +144,6 @@ def _wire_reads(monkeypatch) -> None:
 
 
 def _wire_search(monkeypatch) -> None:
-    from backend.context import CONTEXT  # noqa: PLC0415
-
     _wire_reads(monkeypatch)
     result = SearchResult(query="q", hits=[_hit(1)])
     monkeypatch.setattr(
@@ -149,9 +152,6 @@ def _wire_search(monkeypatch) -> None:
 
 
 def _wire_browse(monkeypatch) -> None:
-    from backend.context import CONTEXT  # noqa: PLC0415
-    from backend.libs.search import BrowsePage  # noqa: PLC0415
-
     _wire_reads(monkeypatch)
     browse = AsyncMock(return_value=BrowsePage(hits=[_hit(1)], next_cursor=None))
     monkeypatch.setattr(CONTEXT, "chunk_browser", SimpleNamespace(browse=browse), raising=False)
@@ -221,9 +221,6 @@ def test_browse_geometry_follows_read_technical(
 
 def test_every_collection_returning_route_is_shaped_or_technical(fastapi_app) -> None:
     """A route answering a CollectionModel either shapes it or demands read_technical."""
-    from fastapi.routing import APIRoute  # noqa: PLC0415
-
-    from backend.routers.collections.models import CollectionModel  # noqa: PLC0415
 
     def _caps(dependant) -> set[str]:
         found: set[str] = set()
@@ -262,9 +259,6 @@ def test_every_collection_returning_route_is_shaped_or_technical(fastapi_app) ->
 
 
 def test_shape_nulls_blobs_on_the_patch_response_and_keeps_the_diff(fastapi_app) -> None:
-    from backend.routers.collections.models import UpdateCollectionResponse  # noqa: PLC0415
-    from backend.routers.collections.technical_view import CollectionTechnicalView  # noqa: PLC0415
-
     response = UpdateCollectionResponse.model_construct(
         name="c", pipeline={"nodes": []}, search={"x": 1}, dry_run=True, schema_diff={"added": []}
     )
@@ -281,8 +275,6 @@ def test_shape_nulls_blobs_on_the_patch_response_and_keeps_the_diff(fastapi_app)
 
 
 def test_mask_strips_every_network_locator_and_keeps_the_message(fastapi_app) -> None:
-    from backend.libs.error_redaction import JobErrorRedactor  # noqa: PLC0415
-
     masked = JobErrorRedactor.mask(_PROVIDER_ERROR)
 
     for leak in ("bge_server", "8000", "/embed", "paddle_server", "8080", "/ocr", "10.0.3.7"):
@@ -297,8 +289,6 @@ def test_mask_strips_every_network_locator_and_keeps_the_message(fastapi_app) ->
 
 
 def _failed_job():
-    from shared_libs.services.db.postgresql.tables import JobKind, JobStatus  # noqa: PLC0415
-
     return SimpleNamespace(
         id=uuid.uuid4(),
         document_id=uuid.uuid4(),
@@ -342,9 +332,6 @@ def _entry(job):
 async def test_job_routes_mask_the_error_without_read_technical(
     fastapi_app, monkeypatch, capabilities, masked
 ) -> None:
-    from backend.context import CONTEXT  # noqa: PLC0415
-    from backend.routers.jobs.router import get_job, list_jobs  # noqa: PLC0415
-
     entry = _entry(_failed_job())
     jobs = SimpleNamespace(
         get_with_names=AsyncMock(return_value=entry),
@@ -380,11 +367,6 @@ async def test_job_routes_mask_the_error_without_read_technical(
 async def test_document_failure_reason_is_masked_for_a_text_reader(
     fastapi_app, monkeypatch
 ) -> None:
-    import importlib  # noqa: PLC0415
-
-    from backend.context import CONTEXT  # noqa: PLC0415
-    from shared_libs.services.db.postgresql.tables import DocumentStatus  # noqa: PLC0415
-
     module = importlib.import_module("backend.routers.explorer.router")
     jobs = SimpleNamespace(get_latest_for_document=AsyncMock(return_value=_failed_job()))
     monkeypatch.setattr(CONTEXT, "database", SimpleNamespace(jobs=jobs), raising=False)
@@ -402,8 +384,6 @@ async def test_document_failure_reason_is_masked_for_a_text_reader(
 
 @pytest.mark.parametrize("name", ["root", "anonymous", " Root ", "ANONYMOUS"])
 def test_key_create_and_rotate_refuse_reserved_names(fastapi_app, name) -> None:
-    from backend.routers.auth.models import CreateKeyRequest, RotateKeyRequest  # noqa: PLC0415
-
     with pytest.raises(ValidationError, match="reserved"):
         CreateKeyRequest(name=name)
     with pytest.raises(ValidationError, match="reserved"):
@@ -417,6 +397,4 @@ def test_key_create_route_answers_422_on_a_reserved_name(client) -> None:
 
 
 def test_regular_key_name_is_accepted(fastapi_app) -> None:
-    from backend.routers.auth.models import CreateKeyRequest  # noqa: PLC0415
-
     assert CreateKeyRequest(name="root-ci").name == "root-ci"

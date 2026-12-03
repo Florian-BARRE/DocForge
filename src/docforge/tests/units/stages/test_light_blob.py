@@ -1,10 +1,10 @@
-"""Knob B — the light ingestion preset: a fast, local, free retrieval core.
-
-``light_blob()`` is ``IngestAssembler.assemble(light_state())`` with every enrichment stage off
-(figure enrich, the contextualize stack, chunk + document metagen). It must enjoy the same
-"always builds" guarantee as ``default_blob`` and pass the graph validator with zero issues, while
-``default_blob`` stays unchanged.
-"""
+# ====== Code Summary ======
+# Knob B — the light ingestion preset: a fast, local, free retrieval core.
+#
+# ``light_blob()`` is ``IngestAssembler.assemble(light_state())`` with every enrichment stage off
+# (figure enrich, the contextualize stack, chunk + document metagen). It must enjoy the same
+# "always builds" guarantee as ``default_blob`` and pass the graph validator with zero issues, while
+# ``default_blob`` stays unchanged.
 
 from shared_libs.pipelines.build import PipelineBuilder
 from shared_libs.pipelines.ingest import IngestPipeline

@@ -1,4 +1,5 @@
-"""ProgressEmitter: fires the caller-owned callback and marks an aborting callback on the context."""
+# ====== Code Summary ======
+# ProgressEmitter: fires the caller-owned callback and marks an aborting callback on the context.
 
 import asyncio
 

@@ -1,11 +1,11 @@
-"""StageCacheHook — the worker-side seam (before/after) over an in-memory fake facade.
-
-Covers the hook's whole contract without a real store: a MISS returns None + records "miss" and
-remembers the key; ``after`` serialises + stores + records "stored"; a subsequent MISS-then-lookup
-is a HIT that deserialises the artefact, bumps the row and records "hit". Per-collection isolation is
-proven by two hooks differing ONLY in collection_id (a store in one is a miss in the other). An
-unknown / non-cacheable stage id is a no-op, and a store failure is swallowed (the run must survive).
-"""
+# ====== Code Summary ======
+# StageCacheHook — the worker-side seam (before/after) over an in-memory fake facade.
+#
+# Covers the hook's whole contract without a real store: a MISS returns None + records "miss" and
+# remembers the key; ``after`` serialises + stores + records "stored"; a subsequent MISS-then-lookup
+# is a HIT that deserialises the artefact, bumps the row and records "hit". Per-collection isolation is
+# proven by two hooks differing ONLY in collection_id (a store in one is a miss in the other). An
+# unknown / non-cacheable stage id is a no-op, and a store failure is swallowed (the run must survive).
 
 import uuid
 from types import SimpleNamespace

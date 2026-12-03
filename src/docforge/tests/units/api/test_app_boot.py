@@ -1,4 +1,5 @@
-"""App boot + discovery + import hygiene lock (ported from scratchpad test_app_boot.py)."""
+# ====== Code Summary ======
+# App boot + discovery + import hygiene lock (ported from scratchpad test_app_boot.py).
 
 import pathlib
 import subprocess

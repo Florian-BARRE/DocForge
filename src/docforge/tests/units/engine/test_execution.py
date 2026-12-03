@@ -1,8 +1,8 @@
-"""Engine execution semantics: ErrorPolicy SKIP/FAIL, nested groups, progress, timeouts.
-
-Ported from the scratchpad's test_engine_v2.py, split into focused pytest functions with real
-assertions (the scratchpad already asserted; this only reorganises + removes the prints).
-"""
+# ====== Code Summary ======
+# Engine execution semantics: ErrorPolicy SKIP/FAIL, nested groups, progress, timeouts.
+#
+# Ported from the scratchpad's test_engine_v2.py, split into focused pytest functions with real
+# assertions (the scratchpad already asserted; this only reorganises + removes the prints).
 
 import asyncio
 

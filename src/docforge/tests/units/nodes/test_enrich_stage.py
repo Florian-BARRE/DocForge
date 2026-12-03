@@ -1,10 +1,10 @@
-"""Enrich stage e2e: extract -> ForEach[classify -> switch x5 -> branches] -> apply, via blob.
-
-Ported from the scratchpad's test_enrich_stage.py. The whole scenario (7 figures, one engine
-run) is expensive to re-run per assertion, so it executes ONCE in a module-scoped fixture and
-each test asserts one facet of the single trace/result — mirroring how the scratchpad narrates
-it, just split into independently-reportable pytest failures.
-"""
+# ====== Code Summary ======
+# Enrich stage e2e: extract -> ForEach[classify -> switch x5 -> branches] -> apply, via blob.
+#
+# Ported from the scratchpad's test_enrich_stage.py. The whole scenario (7 figures, one engine
+# run) is expensive to re-run per assertion, so it executes ONCE in a module-scoped fixture and
+# each test asserts one facet of the single trace/result — mirroring how the scratchpad narrates
+# it, just split into independently-reportable pytest failures.
 
 import struct
 

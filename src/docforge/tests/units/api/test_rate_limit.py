@@ -11,11 +11,18 @@
 # ====== Standard Library Imports ======
 import uuid
 
+# ====== Third-Party Library Imports ======
+from limits.aio.strategies import MovingWindowRateLimiter
+
+# ====== Internal Project Imports ======
+from backend.libs.auth import AuthPrincipal
+from backend.libs.ratelimit import RateLimitEngine, RateLimitExemptions, RateLimitKeyResolver
+from config import RUNTIME_CONFIG
+
 
 # ─────────────────────────── Pure: exemption policy ───────────────────────────
 def test_exemptions_only_api_v1_limited_minus_jobs_subtree() -> None:
     """Only /api/v1/* is limited, and the whole job-monitoring subtree is exempt."""
-    from backend.libs.ratelimit import RateLimitExemptions  # noqa: PLC0415
 
     # 1. Ordinary API routes are limited.
     assert RateLimitExemptions.is_limited("/api/v1/collections") is True
@@ -43,8 +50,6 @@ def _scope(headers: list[tuple[bytes, bytes]] | None = None, client=("10.0.0.9",
 
 def test_keying_uses_api_key_identity_when_authenticated() -> None:
     """An authenticated caller is keyed by its API key id, independent of IP."""
-    from backend.libs.auth import AuthPrincipal  # noqa: PLC0415
-    from backend.libs.ratelimit import RateLimitKeyResolver  # noqa: PLC0415
 
     key_id = uuid.uuid4()
 
@@ -58,8 +63,6 @@ def test_keying_uses_api_key_identity_when_authenticated() -> None:
 
 def test_keying_falls_back_to_client_ip_without_identity() -> None:
     """With no API key (auth off / synthetic root) the caller is keyed by client IP."""
-    from backend.libs.auth import AuthPrincipal  # noqa: PLC0415
-    from backend.libs.ratelimit import RateLimitKeyResolver  # noqa: PLC0415
 
     principal = AuthPrincipal.synthetic_root()
     key = RateLimitKeyResolver.resolve(_scope(client=("198.51.100.4", 40)), principal, True)
@@ -68,7 +71,6 @@ def test_keying_falls_back_to_client_ip_without_identity() -> None:
 
 def test_keying_honours_leftmost_forwarded_for_when_trusted() -> None:
     """The leftmost X-Forwarded-For hop is the real client when the proxy is trusted."""
-    from backend.libs.ratelimit import RateLimitKeyResolver  # noqa: PLC0415
 
     scope = _scope(headers=[(b"x-forwarded-for", b"203.0.113.7, 10.0.0.1")])
     assert RateLimitKeyResolver.resolve(scope, None, trust_forwarded_for=True) == "ip:203.0.113.7"
@@ -76,7 +78,6 @@ def test_keying_honours_leftmost_forwarded_for_when_trusted() -> None:
 
 def test_keying_ignores_forwarded_for_when_untrusted() -> None:
     """When XFF is not trusted the transport peer address is used instead."""
-    from backend.libs.ratelimit import RateLimitKeyResolver  # noqa: PLC0415
 
     scope = _scope(headers=[(b"x-forwarded-for", b"203.0.113.7")], client=("10.0.0.2", 9))
     assert RateLimitKeyResolver.resolve(scope, None, trust_forwarded_for=False) == "ip:10.0.0.2"
@@ -85,8 +86,6 @@ def test_keying_ignores_forwarded_for_when_untrusted() -> None:
 # ─────────────────────────── Pure: the reusable engine ───────────────────────────
 async def test_engine_allows_up_to_budget_then_denies(fastapi_app, monkeypatch) -> None:
     """The engine allows exactly RATE_LIMIT_PER_MINUTE hits per key, then denies the next."""
-    from backend.libs.ratelimit import RateLimitEngine  # noqa: PLC0415
-    from config import RUNTIME_CONFIG  # noqa: PLC0415
 
     monkeypatch.setattr(RUNTIME_CONFIG, "RATE_LIMIT_PER_MINUTE", 2)
     engine = RateLimitEngine()
@@ -99,10 +98,6 @@ async def test_engine_allows_up_to_budget_then_denies(fastapi_app, monkeypatch) 
 
 async def test_engine_fails_open_on_storage_error(fastapi_app, monkeypatch) -> None:
     """A limiter storage error makes the engine FAIL OPEN (allow), never raise (no self-DoS)."""
-    from limits.aio.strategies import MovingWindowRateLimiter  # noqa: PLC0415
-
-    from backend.libs.ratelimit import RateLimitEngine  # noqa: PLC0415
-    from config import RUNTIME_CONFIG  # noqa: PLC0415
 
     monkeypatch.setattr(RUNTIME_CONFIG, "RATE_LIMIT_PER_MINUTE", 1)
 
@@ -120,7 +115,6 @@ async def test_engine_fails_open_on_storage_error(fastapi_app, monkeypatch) -> N
 # ─────────────────────────── Integration: middleware ───────────────────────────
 def test_disabled_never_limits(client, monkeypatch) -> None:
     """With RATE_LIMIT_ENABLED false (default), a limited route is never 429'd."""
-    from config import RUNTIME_CONFIG  # noqa: PLC0415
 
     monkeypatch.setattr(RUNTIME_CONFIG, "RATE_LIMIT_ENABLED", False)
     headers = {"X-Forwarded-For": "203.0.113.20"}
@@ -131,7 +125,6 @@ def test_disabled_never_limits(client, monkeypatch) -> None:
 
 def test_enabled_returns_429_after_budget(client, monkeypatch) -> None:
     """With the limiter on and a budget of N, request N+1 from one caller gets 429 + Retry-After."""
-    from config import RUNTIME_CONFIG  # noqa: PLC0415
 
     monkeypatch.setattr(RUNTIME_CONFIG, "RATE_LIMIT_ENABLED", True)
     monkeypatch.setattr(RUNTIME_CONFIG, "RATE_LIMIT_PER_MINUTE", 2)
@@ -151,7 +144,6 @@ def test_enabled_returns_429_after_budget(client, monkeypatch) -> None:
 
 def test_exempt_job_subtree_never_limited(client, monkeypatch) -> None:
     """Even over budget, the job-poll subtree is exempt so the UI is never throttled."""
-    from config import RUNTIME_CONFIG  # noqa: PLC0415
 
     monkeypatch.setattr(RUNTIME_CONFIG, "RATE_LIMIT_ENABLED", True)
     monkeypatch.setattr(RUNTIME_CONFIG, "RATE_LIMIT_PER_MINUTE", 1)
@@ -165,9 +157,6 @@ def test_exempt_job_subtree_never_limited(client, monkeypatch) -> None:
 
 def test_limiter_fails_open_on_storage_error(client, monkeypatch) -> None:
     """A limiter storage error must FAIL OPEN (allow + log), never surface as a 500 self-DoS."""
-    from limits.aio.strategies import MovingWindowRateLimiter  # noqa: PLC0415
-
-    from config import RUNTIME_CONFIG  # noqa: PLC0415
 
     monkeypatch.setattr(RUNTIME_CONFIG, "RATE_LIMIT_ENABLED", True)
     monkeypatch.setattr(RUNTIME_CONFIG, "RATE_LIMIT_PER_MINUTE", 1)
@@ -186,7 +175,6 @@ def test_limiter_fails_open_on_storage_error(client, monkeypatch) -> None:
 
 def test_distinct_ips_have_independent_budgets(client, monkeypatch) -> None:
     """Two different client IPs get separate windows — one caller's flood never limits another."""
-    from config import RUNTIME_CONFIG  # noqa: PLC0415
 
     monkeypatch.setattr(RUNTIME_CONFIG, "RATE_LIMIT_ENABLED", True)
     monkeypatch.setattr(RUNTIME_CONFIG, "RATE_LIMIT_PER_MINUTE", 1)
@@ -204,7 +192,6 @@ def test_distinct_ips_have_independent_budgets(client, monkeypatch) -> None:
 # ─────────────── Integration: failed-auth throttling (the credential-flood bypass) ───────────────
 def test_failed_auth_flood_throttled_by_ip_when_enabled(client, monkeypatch) -> None:
     """With auth ON + limiter ON, a bad-credential flood is throttled by IP (401s become 429s)."""
-    from config import RUNTIME_CONFIG  # noqa: PLC0415
 
     # Auth ON so a missing bearer yields 401; limiter ON with a tiny budget; XFF trusted for IP keying.
     monkeypatch.setattr(RUNTIME_CONFIG, "AUTH_ENABLED", True)
@@ -228,7 +215,6 @@ def test_failed_auth_flood_throttled_by_ip_when_enabled(client, monkeypatch) -> 
 
 def test_failed_auth_not_throttled_when_limiter_off(client, monkeypatch) -> None:
     """Limiter OFF (default) → failed-auth requests stay plain 401s, never 429 (passthrough preserved)."""
-    from config import RUNTIME_CONFIG  # noqa: PLC0415
 
     monkeypatch.setattr(RUNTIME_CONFIG, "AUTH_ENABLED", True)
     monkeypatch.setattr(RUNTIME_CONFIG, "RATE_LIMIT_ENABLED", False)
@@ -243,7 +229,6 @@ def test_failed_auth_not_throttled_when_limiter_off(client, monkeypatch) -> None
 
 def test_failed_auth_flood_distinct_ips_independent(client, monkeypatch) -> None:
     """One IP's credential flood being throttled must not throttle another IP's first bad attempt."""
-    from config import RUNTIME_CONFIG  # noqa: PLC0415
 
     monkeypatch.setattr(RUNTIME_CONFIG, "AUTH_ENABLED", True)
     monkeypatch.setattr(RUNTIME_CONFIG, "RATE_LIMIT_ENABLED", True)

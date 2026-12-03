@@ -1,8 +1,8 @@
-"""The standard Docling parser's converter build: the OCR / table knobs reach PdfPipelineOptions, and
-the OCR, layout and table batches run one page at a time, which keeps a multi-page scan's peak RSS
-under the parse watchdog (#163) with the same text. Fake `docling.*` modules are injected only for
-the `_build_converter` call, as for the granite node, so the test stays offline.
-"""
+# ====== Code Summary ======
+# The standard Docling parser's converter build: the OCR / table knobs reach PdfPipelineOptions, and
+# the OCR, layout and table batches run one page at a time, which keeps a multi-page scan's peak RSS
+# under the parse watchdog (#163) with the same text. Fake `docling.*` modules are injected only for
+# the `_build_converter` call, as for the granite node, so the test stays offline.
 
 import sys
 from types import ModuleType, SimpleNamespace

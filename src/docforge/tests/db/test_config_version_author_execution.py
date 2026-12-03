@@ -1,7 +1,8 @@
-"""EXECUTES the config-version authorship against a real Postgres (PG-only facade paths, qdrant/s3
-None): creation and a config write stamp ``author_key_id`` + ``author_label``, the history read facade
-pages them newest-first with the predecessor row, and deleting the authoring key SETs the FK NULL
-while the label snapshot survives (migration a8e3b5d1c9f4)."""
+# ====== Code Summary ======
+# EXECUTES the config-version authorship against a real Postgres (PG-only facade paths, qdrant/s3
+# None): creation and a config write stamp ``author_key_id`` + ``author_label``, the history read facade
+# pages them newest-first with the predecessor row, and deleting the authoring key SETs the FK NULL
+# while the label snapshot survives (migration a8e3b5d1c9f4).
 
 # ====== Standard Library Imports ======
 import uuid

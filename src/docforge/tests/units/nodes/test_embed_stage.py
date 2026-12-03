@@ -1,9 +1,10 @@
-"""Embed stage: batching, dense+sparse, semantic field vectors, chunk linkage, and the trace's
-record strip (large numeric vectors compacted to a placeholder — never the raw payload).
+# ====== Code Summary ======
+# Embed stage: batching, dense+sparse, semantic field vectors, chunk linkage, and the trace's
+# record strip (large numeric vectors compacted to a placeholder — never the raw payload).
+#
+# Ported from the scratchpad's test_embed_stage.py.
 
-Ported from the scratchpad's test_embed_stage.py.
-"""
-
+import asyncio
 import json
 import uuid
 
@@ -494,8 +495,6 @@ async def test_overload_503_is_retried_but_never_split() -> None:
 
 
 async def test_retry_after_is_honoured_before_the_next_attempt(monkeypatch) -> None:
-    import asyncio  # noqa: PLC0415
-
     slept: list[float] = []
 
     async def _sleep(delay: float) -> None:
