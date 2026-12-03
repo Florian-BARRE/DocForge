@@ -172,7 +172,9 @@ def _service_with_captured_run(monkeypatch):
 
     monkeypatch.setattr(service_module.SearchRunner, "run", _run)
     monkeypatch.setattr(service_module.SearchContractBuilder, "build", lambda collection: None)
-    return service_module.SearchService(database=SimpleNamespace()), captured
+    return service_module.SearchService(
+        database=SimpleNamespace(), max_disabled_exclusions=2000
+    ), captured
 
 
 async def test_service_turns_tuning_into_query_flags(fastapi_app, monkeypatch) -> None:

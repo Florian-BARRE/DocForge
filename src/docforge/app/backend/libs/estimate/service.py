@@ -16,7 +16,6 @@ import uuid
 from loggerplusplus import LoggerClass
 
 # ====== Internal Project Imports ======
-from config import RUNTIME_CONFIG
 from shared_libs.pipelines.build.blob import GroupNodeBlob
 from shared_libs.pipelines.ingest import BlobNormalizer
 from shared_libs.pipelines.ingest.estimate import (
@@ -45,13 +44,17 @@ from .sampler import DocumentSampler
 class CostEstimateService(LoggerClass):
     """Gathers a collection's config + document stats and runs the pure cost estimator."""
 
-    def __init__(self, database: Database) -> None:
-        """Store the database façade — the only impure dependency (reads only)."""
+    def __init__(self, database: Database, sample_cap: int) -> None:
+        """
+        Args:
+            database (Database): The database façade — the only impure dependency (reads only).
+            sample_cap (int): The most documents read for one estimate (ESTIMATE_MAX_SAMPLE_DOCUMENTS).
+        """
         LoggerClass.__init__(self)
         self._database = database
         # A filter/id subset matching MORE than this samples the first N rows and scales the estimate
         # linearly (via the sampler's document_count seam) — so a 100k-doc estimate never fetches 100k.
-        self._sample_cap = RUNTIME_CONFIG.ESTIMATE_MAX_SAMPLE_DOCUMENTS
+        self._sample_cap = sample_cap
 
     async def estimate(
         self, collection_id: uuid.UUID, request: CollectionEstimateRequest

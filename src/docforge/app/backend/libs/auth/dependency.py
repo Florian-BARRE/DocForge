@@ -1,12 +1,13 @@
 # ====== Code Summary ======
-# The authentication gate — a FastAPI dependency resolving each request to an AuthPrincipal. With
+# The authentication gate — the Authenticator resolves each request to an AuthPrincipal. With
 # auth DISABLED it short-circuits to a synthetic full-access root (dev default, no credential). With
 # auth ENABLED it reads the `Authorization: Bearer <token>` header, looks the key up by its
 # deterministic hash, and rejects a missing/revoked/expired key or an inactive owning account with
 # 401. All 401s carry `WWW-Authenticate: Bearer`. On a successful authentication it also records the
 # key's last-used instant (throttled + best-effort — a metrics write never fails a valid request).
 # Per-scope authorization (which collections/capabilities a key may touch) is Lot 2 — here a valid,
-# active, unexpired key grants access.
+# active, unexpired key grants access. The composition root builds ONE Authenticator (its settings and
+# its process-level key cache injected) and shares it with the auth middleware and the routes.
 
 # ====== Standard Library Imports ======
 from datetime import UTC, datetime, timedelta
@@ -15,15 +16,13 @@ from typing import Any
 # ====== Third-Party Library Imports ======
 from fastapi import HTTPException, Request
 
-# ====== Internal Project Imports ======
-from config import RUNTIME_CONFIG
-
 # ====== Local Project Imports ======
 from ...context import CONTEXT
 from .key_cache import AuthKeyCache
 from .keys import AuthKeys
 from .principal import AuthPrincipal
 from .scope_aliases import KeyScopeAliases
+from .settings import AuthSettings
 
 # The bearer scheme prefix expected on the Authorization header.
 _BEARER_PREFIX = "Bearer "
@@ -31,12 +30,6 @@ _BEARER_PREFIX = "Bearer "
 _INVALID_CREDENTIAL = "Invalid or revoked API key."
 # Minimum interval between two last_used_at writes for the same key — avoids a write per request.
 _LAST_USED_THROTTLE_SECONDS = 60
-
-# Process-level cache of the by-hash key lookup (the authN gate is a module function, not a class, so
-# its cache lives at module scope alongside it). Short TTL (RUNTIME_CONFIG.AUTH_KEY_CACHE_TTL_SECONDS)
-# keeps an authenticated request off Postgres; a revoked/deactivated key stays valid for at most that
-# TTL — accepted, 0 disables. See key_cache.py.
-_KEY_CACHE = AuthKeyCache()
 
 
 def _unauthorized(detail: str) -> HTTPException:
@@ -147,87 +140,113 @@ async def _touch_last_used(key: Any, now: datetime) -> None:
     key.last_used_at = now
 
 
-async def _resolve_key(key_hash: str) -> tuple[Any, Any] | None:
+class Authenticator:
     """
-    Resolve a key + owning user by hash, via the short-TTL cache with a DB fallback on a miss.
+    The authN gate: resolves a request to an AuthPrincipal through a short-TTL key cache.
 
-    Args:
-        key_hash (str): The SHA-256 hash of the presented bearer token.
-
-    Returns:
-        tuple[Any, Any] | None: The ``(key, user)`` pair, or ``None`` when no active key+owner
-        matches the hash (the inner join collapses a missing key OR owner to ``None``).
+    One instance per process, built by the composition root and shared by the auth middleware and
+    the routes, so they all read the same settings and evict from the same cache.
     """
-    # 1. Serve a fresh cached result (positive OR negative) without touching Postgres.
-    hit, cached = _KEY_CACHE.get(key_hash)
-    if hit:
-        return cached
 
-    # 2. Miss → one joined DB read; cache the outcome (including None) for the TTL window so a
-    #    repeat request — or a credential-flood retry of the same bad key — stays off the store.
-    resolved = await CONTEXT.database.auth.get_key_with_user(key_hash)
-    _KEY_CACHE.put(key_hash, resolved)
-    return resolved
+    def __init__(self, settings: AuthSettings, key_cache: AuthKeyCache) -> None:
+        """
+        Args:
+            settings (AuthSettings): The shared authentication settings (on/off, read per request).
+            key_cache (AuthKeyCache): The process-level cache of the by-hash key lookup. Its short TTL
+                keeps an authenticated request off Postgres; a revoked/deactivated key stays valid for
+                at most that TTL — accepted, 0 disables. See key_cache.py.
+        """
+        self._settings = settings
+        self._key_cache = key_cache
+
+    @property
+    def key_cache(self) -> AuthKeyCache:
+        """The process-level key-lookup cache this gate reads through."""
+        return self._key_cache
+
+    async def __resolve_key(self, key_hash: str) -> tuple[Any, Any] | None:
+        """
+        Resolve a key + owning user by hash, via the short-TTL cache with a DB fallback on a miss.
+
+        Args:
+            key_hash (str): The SHA-256 hash of the presented bearer token.
+
+        Returns:
+            tuple[Any, Any] | None: The ``(key, user)`` pair, or ``None`` when no active key+owner
+            matches the hash (the inner join collapses a missing key OR owner to ``None``).
+        """
+        # 1. Serve a fresh cached result (positive OR negative) without touching Postgres.
+        hit, cached = self._key_cache.get(key_hash)
+        if hit:
+            return cached
+
+        # 2. Miss → one joined DB read; cache the outcome (including None) for the TTL window so a
+        #    repeat request — or a credential-flood retry of the same bad key — stays off the
+        #    store.
+        resolved = await CONTEXT.database.auth.get_key_with_user(key_hash)
+        self._key_cache.put(key_hash, resolved)
+        return resolved
+
+    def evict(self, key_hash: str) -> None:
+        """
+        Drop a key's cached lookup so a same-process mutation of it takes effect immediately.
+
+        Best-effort: other processes (the worker, another replica) still wait out the TTL. Called by
+        the keys router when it holds the affected hash (e.g. revoking the old key during a rotation).
+
+        Args:
+            key_hash (str): The hash whose cached entry should be evicted.
+        """
+        # 1. Forward to the process-level cache (a no-op when the entry is absent or the cache
+        #    disabled).
+        self._key_cache.evict(key_hash)
+
+    async def authenticate(self, request: Request) -> AuthPrincipal:
+        """
+        Resolve the request to an authenticated principal (the global authN gate).
+
+        Args:
+            request (Request): The incoming request.
+
+        Returns:
+            AuthPrincipal: The synthetic root when auth is off, otherwise the verified key + user.
+
+        Raises:
+            HTTPException: 401 when a required credential is missing, revoked, expired, or its owner
+                inactive.
+        """
+        # 1. Auth off (dev default) → uniform synthetic full-access principal, no credential needed.
+        if not self._settings.enabled:
+            return AuthPrincipal.synthetic_root()
+
+        # 2. Read the bearer token (401 if absent/malformed).
+        token = _extract_bearer(request)
+
+        # 3. Resolve the key AND its owner in ONE joined round-trip, served from the short-TTL cache
+        #    when fresh (skips Postgres on the hot path). A missing key OR a missing owner row both
+        #    come back as None here (the inner join collapses them) — one opaque 401.
+        resolved = await self.__resolve_key(AuthKeys.hash_key(token))
+        if resolved is None:
+            raise _unauthorized(_INVALID_CREDENTIAL)
+        key, user = resolved
+
+        # 4. A revoked, expired, or orphaned/inactive key denies with the SAME opaque failure (never
+        #    reveal WHICH check failed). These checks run on EVERY request (cached or not), against a
+        #    fresh `now` — so an expiry that passes mid-TTL is still honoured; a revocation or
+        #    deactivation that lands mid-TTL is tolerated for at most the TTL (accepted staleness, see
+        #    key_cache.py).
+        now = datetime.now(UTC)
+        if key.revoked_at is not None or _is_expired(key.expires_at, now) or not user.is_active:
+            raise _unauthorized(_INVALID_CREDENTIAL)
+
+        # 5. Record the successful use (throttled, best-effort — never blocks/fails the request).
+        await _touch_last_used(key, now)
+
+        # 6. Authenticated — carry the key + user; full-access derives from NULL permissions. The
+        #    key's `alias:<name>` scope entries are resolved HERE, per request and never cached: the
+        #    key cache above holds only the alias names, so re-pointing an alias takes effect on the
+        #    next request.
+        return AuthPrincipal.from_key(key, user, await KeyScopeAliases.targets_for(key.permissions))
 
 
-def evict_cached_key(key_hash: str) -> None:
-    """
-    Drop a key's cached lookup so a same-process mutation of it takes effect immediately.
-
-    Best-effort: other processes (the worker, another replica) still wait out the TTL. Called by the
-    keys router when it holds the affected hash (e.g. revoking the old key during a rotation).
-
-    Args:
-        key_hash (str): The hash whose cached entry should be evicted.
-    """
-    # 1. Forward to the process-level cache (a no-op when the entry is absent or the cache disabled).
-    _KEY_CACHE.evict(key_hash)
-
-
-async def authenticate(request: Request) -> AuthPrincipal:
-    """
-    Resolve the request to an authenticated principal (the global authN gate).
-
-    Args:
-        request (Request): The incoming request.
-
-    Returns:
-        AuthPrincipal: The synthetic root when auth is off, otherwise the verified key + user.
-
-    Raises:
-        HTTPException: 401 when a required credential is missing, revoked, expired, or its owner
-            inactive.
-    """
-    # 1. Auth off (dev default) → uniform synthetic full-access principal, no credential needed.
-    if not RUNTIME_CONFIG.AUTH_ENABLED:
-        return AuthPrincipal.synthetic_root()
-
-    # 2. Read the bearer token (401 if absent/malformed).
-    token = _extract_bearer(request)
-
-    # 3. Resolve the key AND its owner in ONE joined round-trip, served from the short-TTL cache when
-    #    fresh (skips Postgres on the hot path). A missing key OR a missing owner row both come back
-    #    as None here (the inner join collapses them) — one opaque 401.
-    resolved = await _resolve_key(AuthKeys.hash_key(token))
-    if resolved is None:
-        raise _unauthorized(_INVALID_CREDENTIAL)
-    key, user = resolved
-
-    # 4. A revoked, expired, or orphaned/inactive key denies with the SAME opaque failure (never
-    #    reveal WHICH check failed). These checks run on EVERY request (cached or not), against a
-    #    fresh `now` — so an expiry that passes mid-TTL is still honoured; a revocation/deactivation
-    #    that lands mid-TTL is tolerated for at most the TTL (accepted staleness, see key_cache.py).
-    now = datetime.now(UTC)
-    if key.revoked_at is not None or _is_expired(key.expires_at, now) or not user.is_active:
-        raise _unauthorized(_INVALID_CREDENTIAL)
-
-    # 5. Record the successful use (throttled, best-effort — never blocks/fails the request).
-    await _touch_last_used(key, now)
-
-    # 6. Authenticated — carry the key + user; full-access derives from NULL permissions. The key's
-    #    `alias:<name>` scope entries are resolved HERE, per request and never cached: the key cache
-    #    above holds only the alias names, so re-pointing an alias takes effect on the next request.
-    return AuthPrincipal.from_key(key, user, await KeyScopeAliases.targets_for(key.permissions))
-
-
-__all__ = ["authenticate", "evict_cached_key"]
+__all__ = ["Authenticator"]

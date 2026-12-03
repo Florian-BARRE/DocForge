@@ -14,7 +14,7 @@ from loggerplusplus import loggerplusplus
 # ====== Internal Project Imports ======
 from backend.libs.search import QueryEmbedderProbe
 from shared_libs.pipelines.nodes.embed.blob import EmbedBlobResolver, EmbedLayoutError
-from shared_libs.pipelines.reachability import ProbeStatus
+from shared_libs.pipelines.reachability import ProbeStatus, ProviderEgressPolicy
 from shared_libs.public_models import VectorLayout
 from shared_libs.services.db.facades.meta_vector_sync_helpers import MetaVectorSyncHelpers
 
@@ -76,7 +76,9 @@ def test_meta_vector_embedder_rebuild_error_carries_no_secret() -> None:
 
 
 async def test_query_embedder_probe_logs_no_secret(fastapi_app, logs: list[str]) -> None:
-    status = await QueryEmbedderProbe().classify(_broken_pipeline())
+    status = await QueryEmbedderProbe(ProviderEgressPolicy.from_spec("")).classify(
+        _broken_pipeline()
+    )
 
     assert status is ProbeStatus.UNREACHABLE
     assert any("Query embedder rebuild failed" in line for line in logs)

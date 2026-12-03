@@ -24,7 +24,6 @@ from ...libs.auth import (
     Capability,
     KeyGrantGuard,
     KeyScopeAliases,
-    evict_cached_key,
     require,
 )
 from ...libs.logsafe import LogSafeHelpers
@@ -211,7 +210,7 @@ async def revoke_key(
     #    cached lookup so the key stops authenticating here at once rather than at the cache TTL.
     await CONTEXT.database.auth.revoke_key(key_id, datetime.now(UTC))
     if target is not None:
-        evict_cached_key(target.key_hash)
+        CONTEXT.authenticator.evict(target.key_hash)
     CONTEXT.logger.info(f"API key {key_id} revoked")
 
 
@@ -279,7 +278,7 @@ async def rotate_key(
     #    hold its hash; other replicas/the worker wait out the short TTL). The standalone DELETE
     #    /auth/keys/{id} path holds only the key id, so it relies on the TTL instead.
     await CONTEXT.database.auth.revoke_key(old.id, datetime.now(UTC))
-    evict_cached_key(old.key_hash)
+    CONTEXT.authenticator.evict(old.key_hash)
     CONTEXT.logger.info(f"API key {key_id} rotated → {created.id} (prefix={prefix})")
 
     # 5. Return the plaintext ONCE — same one-time contract as creation.

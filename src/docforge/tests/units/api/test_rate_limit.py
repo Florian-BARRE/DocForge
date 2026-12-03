@@ -14,10 +14,16 @@ import uuid
 # ====== Third-Party Library Imports ======
 from limits.aio.strategies import MovingWindowRateLimiter
 
+from backend.context import CONTEXT
+
 # ====== Internal Project Imports ======
 from backend.libs.auth import AuthPrincipal
-from backend.libs.ratelimit import RateLimitEngine, RateLimitExemptions, RateLimitKeyResolver
-from config import RUNTIME_CONFIG
+from backend.libs.ratelimit import (
+    RateLimitEngine,
+    RateLimitExemptions,
+    RateLimitKeyResolver,
+    RateLimitSettings,
+)
 
 
 # ─────────────────────────── Pure: exemption policy ───────────────────────────
@@ -85,10 +91,11 @@ def test_keying_ignores_forwarded_for_when_untrusted() -> None:
 
 # ─────────────────────────── Pure: the reusable engine ───────────────────────────
 async def test_engine_allows_up_to_budget_then_denies(fastapi_app, monkeypatch) -> None:
-    """The engine allows exactly RATE_LIMIT_PER_MINUTE hits per key, then denies the next."""
+    """The engine allows exactly the settings' per-minute budget per key, then denies the next."""
 
-    monkeypatch.setattr(RUNTIME_CONFIG, "RATE_LIMIT_PER_MINUTE", 2)
-    engine = RateLimitEngine()
+    engine = RateLimitEngine(
+        RateLimitSettings(enabled=True, per_minute=2, trust_forwarded_for=False)
+    )
 
     # 1. Two hits are within budget; the third is over.
     assert await engine.allow("k:probe") is True
@@ -99,13 +106,13 @@ async def test_engine_allows_up_to_budget_then_denies(fastapi_app, monkeypatch) 
 async def test_engine_fails_open_on_storage_error(fastapi_app, monkeypatch) -> None:
     """A limiter storage error makes the engine FAIL OPEN (allow), never raise (no self-DoS)."""
 
-    monkeypatch.setattr(RUNTIME_CONFIG, "RATE_LIMIT_PER_MINUTE", 1)
-
     async def _boom(*args, **kwargs):
         raise RuntimeError("rate-limit storage down")
 
     monkeypatch.setattr(MovingWindowRateLimiter, "hit", _boom)
-    engine = RateLimitEngine()
+    engine = RateLimitEngine(
+        RateLimitSettings(enabled=True, per_minute=1, trust_forwarded_for=False)
+    )
 
     # Even past the budget, a broken store allows the request through rather than raising.
     assert await engine.allow("k:probe") is True
@@ -116,7 +123,7 @@ async def test_engine_fails_open_on_storage_error(fastapi_app, monkeypatch) -> N
 def test_disabled_never_limits(client, monkeypatch) -> None:
     """With RATE_LIMIT_ENABLED false (default), a limited route is never 429'd."""
 
-    monkeypatch.setattr(RUNTIME_CONFIG, "RATE_LIMIT_ENABLED", False)
+    monkeypatch.setattr(CONTEXT.rate_limit_settings, "enabled", False)
     headers = {"X-Forwarded-For": "203.0.113.20"}
     for _ in range(5):
         response = client.get("/api/v1/pipelines", headers=headers)
@@ -126,8 +133,8 @@ def test_disabled_never_limits(client, monkeypatch) -> None:
 def test_enabled_returns_429_after_budget(client, monkeypatch) -> None:
     """With the limiter on and a budget of N, request N+1 from one caller gets 429 + Retry-After."""
 
-    monkeypatch.setattr(RUNTIME_CONFIG, "RATE_LIMIT_ENABLED", True)
-    monkeypatch.setattr(RUNTIME_CONFIG, "RATE_LIMIT_PER_MINUTE", 2)
+    monkeypatch.setattr(CONTEXT.rate_limit_settings, "enabled", True)
+    monkeypatch.setattr(CONTEXT.rate_limit_settings, "per_minute", 2)
     # A unique client IP isolates this test's window from the shared in-process store.
     headers = {"X-Forwarded-For": "203.0.113.31"}
 
@@ -145,8 +152,8 @@ def test_enabled_returns_429_after_budget(client, monkeypatch) -> None:
 def test_exempt_job_subtree_never_limited(client, monkeypatch) -> None:
     """Even over budget, the job-poll subtree is exempt so the UI is never throttled."""
 
-    monkeypatch.setattr(RUNTIME_CONFIG, "RATE_LIMIT_ENABLED", True)
-    monkeypatch.setattr(RUNTIME_CONFIG, "RATE_LIMIT_PER_MINUTE", 1)
+    monkeypatch.setattr(CONTEXT.rate_limit_settings, "enabled", True)
+    monkeypatch.setattr(CONTEXT.rate_limit_settings, "per_minute", 1)
     headers = {"X-Forwarded-For": "203.0.113.42"}
     # Hit the job detail route well past the budget — the limiter must not fire (DB errors are fine,
     # only 429 is asserted against).
@@ -158,8 +165,8 @@ def test_exempt_job_subtree_never_limited(client, monkeypatch) -> None:
 def test_limiter_fails_open_on_storage_error(client, monkeypatch) -> None:
     """A limiter storage error must FAIL OPEN (allow + log), never surface as a 500 self-DoS."""
 
-    monkeypatch.setattr(RUNTIME_CONFIG, "RATE_LIMIT_ENABLED", True)
-    monkeypatch.setattr(RUNTIME_CONFIG, "RATE_LIMIT_PER_MINUTE", 1)
+    monkeypatch.setattr(CONTEXT.rate_limit_settings, "enabled", True)
+    monkeypatch.setattr(CONTEXT.rate_limit_settings, "per_minute", 1)
 
     async def _boom(*args, **kwargs):
         raise RuntimeError("rate-limit storage down")
@@ -176,8 +183,8 @@ def test_limiter_fails_open_on_storage_error(client, monkeypatch) -> None:
 def test_distinct_ips_have_independent_budgets(client, monkeypatch) -> None:
     """Two different client IPs get separate windows — one caller's flood never limits another."""
 
-    monkeypatch.setattr(RUNTIME_CONFIG, "RATE_LIMIT_ENABLED", True)
-    monkeypatch.setattr(RUNTIME_CONFIG, "RATE_LIMIT_PER_MINUTE", 1)
+    monkeypatch.setattr(CONTEXT.rate_limit_settings, "enabled", True)
+    monkeypatch.setattr(CONTEXT.rate_limit_settings, "per_minute", 1)
 
     # Exhaust caller A's budget.
     a = {"X-Forwarded-For": "203.0.113.51"}
@@ -194,10 +201,10 @@ def test_failed_auth_flood_throttled_by_ip_when_enabled(client, monkeypatch) -> 
     """With auth ON + limiter ON, a bad-credential flood is throttled by IP (401s become 429s)."""
 
     # Auth ON so a missing bearer yields 401; limiter ON with a tiny budget; XFF trusted for IP keying.
-    monkeypatch.setattr(RUNTIME_CONFIG, "AUTH_ENABLED", True)
-    monkeypatch.setattr(RUNTIME_CONFIG, "RATE_LIMIT_ENABLED", True)
-    monkeypatch.setattr(RUNTIME_CONFIG, "RATE_LIMIT_PER_MINUTE", 2)
-    monkeypatch.setattr(RUNTIME_CONFIG, "RATE_LIMIT_TRUST_FORWARDED_FOR", True)
+    monkeypatch.setattr(CONTEXT.auth_settings, "enabled", True)
+    monkeypatch.setattr(CONTEXT.rate_limit_settings, "enabled", True)
+    monkeypatch.setattr(CONTEXT.rate_limit_settings, "per_minute", 2)
+    monkeypatch.setattr(CONTEXT.rate_limit_settings, "trust_forwarded_for", True)
     # A unique client IP isolates this test's failure window from the shared in-process store. No
     # Authorization header → authN fails BEFORE any DB call (missing-bearer path), so no store needed.
     headers = {"X-Forwarded-For": "203.0.113.61"}
@@ -216,9 +223,9 @@ def test_failed_auth_flood_throttled_by_ip_when_enabled(client, monkeypatch) -> 
 def test_failed_auth_not_throttled_when_limiter_off(client, monkeypatch) -> None:
     """Limiter OFF (default) → failed-auth requests stay plain 401s, never 429 (passthrough preserved)."""
 
-    monkeypatch.setattr(RUNTIME_CONFIG, "AUTH_ENABLED", True)
-    monkeypatch.setattr(RUNTIME_CONFIG, "RATE_LIMIT_ENABLED", False)
-    monkeypatch.setattr(RUNTIME_CONFIG, "RATE_LIMIT_TRUST_FORWARDED_FOR", True)
+    monkeypatch.setattr(CONTEXT.auth_settings, "enabled", True)
+    monkeypatch.setattr(CONTEXT.rate_limit_settings, "enabled", False)
+    monkeypatch.setattr(CONTEXT.rate_limit_settings, "trust_forwarded_for", True)
     headers = {"X-Forwarded-For": "203.0.113.62"}
 
     # Well past any budget, every unauthenticated request is a plain 401 — the limiter is transparent.
@@ -230,10 +237,10 @@ def test_failed_auth_not_throttled_when_limiter_off(client, monkeypatch) -> None
 def test_failed_auth_flood_distinct_ips_independent(client, monkeypatch) -> None:
     """One IP's credential flood being throttled must not throttle another IP's first bad attempt."""
 
-    monkeypatch.setattr(RUNTIME_CONFIG, "AUTH_ENABLED", True)
-    monkeypatch.setattr(RUNTIME_CONFIG, "RATE_LIMIT_ENABLED", True)
-    monkeypatch.setattr(RUNTIME_CONFIG, "RATE_LIMIT_PER_MINUTE", 1)
-    monkeypatch.setattr(RUNTIME_CONFIG, "RATE_LIMIT_TRUST_FORWARDED_FOR", True)
+    monkeypatch.setattr(CONTEXT.auth_settings, "enabled", True)
+    monkeypatch.setattr(CONTEXT.rate_limit_settings, "enabled", True)
+    monkeypatch.setattr(CONTEXT.rate_limit_settings, "per_minute", 1)
+    monkeypatch.setattr(CONTEXT.rate_limit_settings, "trust_forwarded_for", True)
 
     # Exhaust attacker A's failure budget (one allowed, then throttled).
     a = {"X-Forwarded-For": "203.0.113.71"}

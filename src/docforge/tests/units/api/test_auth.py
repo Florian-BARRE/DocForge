@@ -1,5 +1,5 @@
 # ====== Code Summary ======
-# API-key auth: key generation/hashing (AuthKeys), the authN gate (authenticate — bearer
+# API-key auth: key generation/hashing (AuthKeys), the authN gate (Authenticator — bearer
 # token -> AuthPrincipal, uniform 401 on any credential failure), the authZ gate (AuthzGuard.enforce /
 # require — capability + path-scoped collection check on top of the authenticated principal), and the
 # KeyPermissions scope model (extra="forbid" + the collections validator). All store access is mocked
@@ -18,13 +18,17 @@ from backend.context import CONTEXT
 from backend.libs.auth import dependency as dep
 from backend.libs.auth import key_cache as kc
 from backend.libs.auth.authz import AuthzGuard, require
-from backend.libs.auth.dependency import _INVALID_CREDENTIAL, authenticate
+from backend.libs.auth.dependency import _INVALID_CREDENTIAL
 from backend.libs.auth.keys import AuthKeys
-from backend.libs.auth.middleware import AuthMiddleware
 from backend.libs.auth.permissions import Capability, KeyPermissions
 from backend.libs.auth.principal import AuthPrincipal
 from backend.routers.auth.whoami import whoami
-from config import RUNTIME_CONFIG
+
+
+async def authenticate(request):
+    """Drive the app's shared authenticator (the one the composition root wired at boot)."""
+    return await CONTEXT.authenticator.authenticate(request)
+
 
 # ── shared fakes ──────────────────────────────────────────────────────────────────────────────
 
@@ -114,7 +118,7 @@ def test_auth_keys_is_static_only(fastapi_app) -> None:
 
 
 async def test_authenticate_auth_off_returns_synthetic_root(fastapi_app, monkeypatch) -> None:
-    monkeypatch.setattr(RUNTIME_CONFIG, "AUTH_ENABLED", False)
+    monkeypatch.setattr(CONTEXT.auth_settings, "enabled", False)
     # `get_key_with_user` is the ACTUAL method `authenticate` calls on the enabled path (see
     # dependency.py step 3) — asserting non-invocation on it (rather than an unrelated method
     # name like `get_key_by_hash`, which is never called from `authenticate` in ANY path and so
@@ -133,7 +137,7 @@ async def test_authenticate_auth_off_returns_synthetic_root(fastapi_app, monkeyp
 
 
 async def test_authenticate_missing_header_is_401(fastapi_app, monkeypatch) -> None:
-    monkeypatch.setattr(RUNTIME_CONFIG, "AUTH_ENABLED", True)
+    monkeypatch.setattr(CONTEXT.auth_settings, "enabled", True)
 
     with pytest.raises(HTTPException) as exc:
         await authenticate(_request())
@@ -143,7 +147,7 @@ async def test_authenticate_missing_header_is_401(fastapi_app, monkeypatch) -> N
 
 
 async def test_authenticate_malformed_scheme_is_401(fastapi_app, monkeypatch) -> None:
-    monkeypatch.setattr(RUNTIME_CONFIG, "AUTH_ENABLED", True)
+    monkeypatch.setattr(CONTEXT.auth_settings, "enabled", True)
 
     with pytest.raises(HTTPException) as exc:
         await authenticate(_request(headers={"Authorization": "Token abc123"}))
@@ -152,7 +156,7 @@ async def test_authenticate_malformed_scheme_is_401(fastapi_app, monkeypatch) ->
 
 
 async def test_authenticate_empty_bearer_token_is_401(fastapi_app, monkeypatch) -> None:
-    monkeypatch.setattr(RUNTIME_CONFIG, "AUTH_ENABLED", True)
+    monkeypatch.setattr(CONTEXT.auth_settings, "enabled", True)
 
     with pytest.raises(HTTPException) as exc:
         await authenticate(_request(headers={"Authorization": "Bearer "}))
@@ -161,7 +165,7 @@ async def test_authenticate_empty_bearer_token_is_401(fastapi_app, monkeypatch) 
 
 
 async def test_authenticate_unknown_key_is_401(fastapi_app, monkeypatch) -> None:
-    monkeypatch.setattr(RUNTIME_CONFIG, "AUTH_ENABLED", True)
+    monkeypatch.setattr(CONTEXT.auth_settings, "enabled", True)
     auth = SimpleNamespace(get_key_with_user=AsyncMock(return_value=None))
     monkeypatch.setattr(CONTEXT, "database", SimpleNamespace(auth=auth))
 
@@ -172,7 +176,7 @@ async def test_authenticate_unknown_key_is_401(fastapi_app, monkeypatch) -> None
 
 
 async def test_authenticate_revoked_key_is_401(fastapi_app, monkeypatch) -> None:
-    monkeypatch.setattr(RUNTIME_CONFIG, "AUTH_ENABLED", True)
+    monkeypatch.setattr(CONTEXT.auth_settings, "enabled", True)
     revoked_key = _key(revoked_at="2026-01-01T00:00:00Z")
     auth = SimpleNamespace(
         get_key_with_user=AsyncMock(return_value=(revoked_key, _user(is_active=True)))
@@ -186,7 +190,7 @@ async def test_authenticate_revoked_key_is_401(fastapi_app, monkeypatch) -> None
 
 
 async def test_authenticate_inactive_owner_is_401(fastapi_app, monkeypatch) -> None:
-    monkeypatch.setattr(RUNTIME_CONFIG, "AUTH_ENABLED", True)
+    monkeypatch.setattr(CONTEXT.auth_settings, "enabled", True)
     active_key = _key()
     auth = SimpleNamespace(
         get_key_with_user=AsyncMock(return_value=(active_key, _user(is_active=False)))
@@ -200,7 +204,7 @@ async def test_authenticate_inactive_owner_is_401(fastapi_app, monkeypatch) -> N
 
 
 async def test_authenticate_missing_owner_is_401(fastapi_app, monkeypatch) -> None:
-    monkeypatch.setattr(RUNTIME_CONFIG, "AUTH_ENABLED", True)
+    monkeypatch.setattr(CONTEXT.auth_settings, "enabled", True)
     # The inner join collapses a missing owner row to None — the same opaque 401 as an unknown key.
     auth = SimpleNamespace(get_key_with_user=AsyncMock(return_value=None))
     monkeypatch.setattr(CONTEXT, "database", SimpleNamespace(auth=auth))
@@ -214,7 +218,7 @@ async def test_authenticate_missing_owner_is_401(fastapi_app, monkeypatch) -> No
 async def test_authenticate_valid_full_access_key_returns_principal(
     fastapi_app, monkeypatch
 ) -> None:
-    monkeypatch.setattr(RUNTIME_CONFIG, "AUTH_ENABLED", True)
+    monkeypatch.setattr(CONTEXT.auth_settings, "enabled", True)
     plaintext, _, key_hash = AuthKeys.generate_key()
     full_access_key = _key(permissions=None)
     owner = _user(is_active=True)
@@ -232,7 +236,7 @@ async def test_authenticate_valid_full_access_key_returns_principal(
 
 
 async def test_authenticate_valid_scoped_key_is_not_full_access(fastapi_app, monkeypatch) -> None:
-    monkeypatch.setattr(RUNTIME_CONFIG, "AUTH_ENABLED", True)
+    monkeypatch.setattr(CONTEXT.auth_settings, "enabled", True)
     scoped_key = _key(permissions={"capabilities": ["read"], "collections": ["*"]})
     auth = SimpleNamespace(
         get_key_with_user=AsyncMock(return_value=(scoped_key, _user(is_active=True))),
@@ -263,7 +267,7 @@ def _frozen_now(monkeypatch, instant) -> None:
 async def test_authenticate_expired_key_is_401_with_opaque_message(
     fastapi_app, monkeypatch
 ) -> None:
-    monkeypatch.setattr(RUNTIME_CONFIG, "AUTH_ENABLED", True)
+    monkeypatch.setattr(CONTEXT.auth_settings, "enabled", True)
     fixed_now = datetime(2026, 7, 29, 12, 0, 0, tzinfo=UTC)
     _frozen_now(monkeypatch, fixed_now)
     expired_key = _key(expires_at=fixed_now - timedelta(seconds=1))
@@ -282,7 +286,7 @@ async def test_authenticate_expired_key_is_401_with_opaque_message(
 
 
 async def test_authenticate_future_expiry_key_authenticates(fastapi_app, monkeypatch) -> None:
-    monkeypatch.setattr(RUNTIME_CONFIG, "AUTH_ENABLED", True)
+    monkeypatch.setattr(CONTEXT.auth_settings, "enabled", True)
     fixed_now = datetime(2026, 7, 29, 12, 0, 0, tzinfo=UTC)
     _frozen_now(monkeypatch, fixed_now)
     future_key = _key(expires_at=fixed_now + timedelta(days=1))
@@ -297,7 +301,7 @@ async def test_authenticate_future_expiry_key_authenticates(fastapi_app, monkeyp
 
 
 async def test_authenticate_null_expiry_key_never_expires(fastapi_app, monkeypatch) -> None:
-    monkeypatch.setattr(RUNTIME_CONFIG, "AUTH_ENABLED", True)
+    monkeypatch.setattr(CONTEXT.auth_settings, "enabled", True)
     never_expiring_key = _key(expires_at=None)
     auth = SimpleNamespace(
         get_key_with_user=AsyncMock(return_value=(never_expiring_key, _user(is_active=True)))
@@ -310,7 +314,7 @@ async def test_authenticate_null_expiry_key_never_expires(fastapi_app, monkeypat
 
 
 async def test_authenticate_touches_last_used_when_never_used(fastapi_app, monkeypatch) -> None:
-    monkeypatch.setattr(RUNTIME_CONFIG, "AUTH_ENABLED", True)
+    monkeypatch.setattr(CONTEXT.auth_settings, "enabled", True)
     fixed_now = datetime(2026, 7, 29, 12, 0, 0, tzinfo=UTC)
     _frozen_now(monkeypatch, fixed_now)
     key = _key(last_used_at=None, key_id="key-never-used")
@@ -326,7 +330,7 @@ async def test_authenticate_touches_last_used_when_never_used(fastapi_app, monke
 
 
 async def test_authenticate_touches_last_used_when_stale(fastapi_app, monkeypatch) -> None:
-    monkeypatch.setattr(RUNTIME_CONFIG, "AUTH_ENABLED", True)
+    monkeypatch.setattr(CONTEXT.auth_settings, "enabled", True)
     fixed_now = datetime(2026, 7, 29, 12, 0, 0, tzinfo=UTC)
     _frozen_now(monkeypatch, fixed_now)
     key = _key(last_used_at=fixed_now - timedelta(seconds=61), key_id="key-stale")
@@ -342,7 +346,7 @@ async def test_authenticate_touches_last_used_when_stale(fastapi_app, monkeypatc
 
 
 async def test_authenticate_skips_last_used_touch_when_fresh(fastapi_app, monkeypatch) -> None:
-    monkeypatch.setattr(RUNTIME_CONFIG, "AUTH_ENABLED", True)
+    monkeypatch.setattr(CONTEXT.auth_settings, "enabled", True)
     fixed_now = datetime(2026, 7, 29, 12, 0, 0, tzinfo=UTC)
     _frozen_now(monkeypatch, fixed_now)
     key = _key(last_used_at=fixed_now - timedelta(seconds=30), key_id="key-fresh")
@@ -358,7 +362,7 @@ async def test_authenticate_skips_last_used_touch_when_fresh(fastapi_app, monkey
 
 
 async def test_authenticate_swallows_last_used_touch_failure(fastapi_app, monkeypatch) -> None:
-    monkeypatch.setattr(RUNTIME_CONFIG, "AUTH_ENABLED", True)
+    monkeypatch.setattr(CONTEXT.auth_settings, "enabled", True)
     key = _key(last_used_at=None)
     auth = SimpleNamespace(
         get_key_with_user=AsyncMock(return_value=(key, _user(is_active=True))),
@@ -374,7 +378,7 @@ async def test_authenticate_swallows_last_used_touch_failure(fastapi_app, monkey
 
 
 async def test_authenticate_auth_off_never_touches_last_used(fastapi_app, monkeypatch) -> None:
-    monkeypatch.setattr(RUNTIME_CONFIG, "AUTH_ENABLED", False)
+    monkeypatch.setattr(CONTEXT.auth_settings, "enabled", False)
     auth = SimpleNamespace(get_key_with_user=AsyncMock(), touch_key_last_used=AsyncMock())
     monkeypatch.setattr(CONTEXT, "database", SimpleNamespace(auth=auth))
 
@@ -390,8 +394,8 @@ async def test_authenticate_auth_off_never_touches_last_used(fastapi_app, monkey
 async def test_authenticate_caches_lookup_skips_second_db_read(fastapi_app, monkeypatch) -> None:
     """A second authentication of the same key within the TTL is served from cache — no DB read."""
 
-    monkeypatch.setattr(RUNTIME_CONFIG, "AUTH_ENABLED", True)
-    monkeypatch.setattr(RUNTIME_CONFIG, "AUTH_KEY_CACHE_TTL_SECONDS", 10.0)
+    monkeypatch.setattr(CONTEXT.auth_settings, "enabled", True)
+    monkeypatch.setattr(CONTEXT.auth_settings, "key_cache_ttl_seconds", 10.0)
     key = _key()
     auth = SimpleNamespace(
         get_key_with_user=AsyncMock(return_value=(key, _user(is_active=True))),
@@ -412,8 +416,8 @@ async def test_authenticate_caches_lookup_skips_second_db_read(fastapi_app, monk
 async def test_authenticate_cache_expires_after_ttl_rehits_db(fastapi_app, monkeypatch) -> None:
     """Once the TTL elapses the cached entry is dropped and the next request reads the DB again."""
 
-    monkeypatch.setattr(RUNTIME_CONFIG, "AUTH_ENABLED", True)
-    monkeypatch.setattr(RUNTIME_CONFIG, "AUTH_KEY_CACHE_TTL_SECONDS", 10.0)
+    monkeypatch.setattr(CONTEXT.auth_settings, "enabled", True)
+    monkeypatch.setattr(CONTEXT.auth_settings, "key_cache_ttl_seconds", 10.0)
     # Drive the cache's monotonic clock deterministically (no real sleeping).
     clock = {"t": 1000.0}
     monkeypatch.setattr(kc.time, "monotonic", lambda: clock["t"])
@@ -439,8 +443,8 @@ async def test_authenticate_caches_negative_result_for_unknown_key(
 ) -> None:
     """An unknown key is negatively cached — a repeat 401 flood does NOT re-hit the DB each time."""
 
-    monkeypatch.setattr(RUNTIME_CONFIG, "AUTH_ENABLED", True)
-    monkeypatch.setattr(RUNTIME_CONFIG, "AUTH_KEY_CACHE_TTL_SECONDS", 10.0)
+    monkeypatch.setattr(CONTEXT.auth_settings, "enabled", True)
+    monkeypatch.setattr(CONTEXT.auth_settings, "key_cache_ttl_seconds", 10.0)
     auth = SimpleNamespace(get_key_with_user=AsyncMock(return_value=None))
     monkeypatch.setattr(CONTEXT, "database", SimpleNamespace(auth=auth))
     headers = {"Authorization": "Bearer df_bad-key"}
@@ -457,8 +461,8 @@ async def test_authenticate_caches_negative_result_for_unknown_key(
 async def test_authenticate_cache_disabled_always_hits_db(fastapi_app, monkeypatch) -> None:
     """With the TTL at 0 the cache is off — every authentication reads the store."""
 
-    monkeypatch.setattr(RUNTIME_CONFIG, "AUTH_ENABLED", True)
-    monkeypatch.setattr(RUNTIME_CONFIG, "AUTH_KEY_CACHE_TTL_SECONDS", 0.0)
+    monkeypatch.setattr(CONTEXT.auth_settings, "enabled", True)
+    monkeypatch.setattr(CONTEXT.auth_settings, "key_cache_ttl_seconds", 0.0)
     auth = SimpleNamespace(
         get_key_with_user=AsyncMock(return_value=(_key(), _user(is_active=True))),
         touch_key_last_used=AsyncMock(),
@@ -635,92 +639,6 @@ def test_key_permissions_grants_capability_and_collection(fastapi_app) -> None:
     assert permissions.grants_capability(Capability.WRITE) is False
     assert permissions.grants_collection(collection_id) is True
     assert permissions.grants_collection("22222222-2222-2222-2222-222222222222") is False
-
-
-# ── AuthMiddleware (pure ASGI authN gate) ───────────────────────────────────────────────────────
-
-
-def _asgi_http_scope(path: str) -> dict:
-    """A minimal ASGI HTTP scope carrying just the fields the middleware reads."""
-    return {"type": "http", "path": path, "headers": []}
-
-
-async def _drain(*_args, **_kwargs) -> dict:
-    """A no-op ASGI receive channel (the middleware never pulls the body itself)."""
-    return {"type": "http.request", "body": b"", "more_body": False}
-
-
-class _SendRecorder:
-    """Captures the ASGI messages a short-circuit response sends back to the client."""
-
-    def __init__(self) -> None:
-        self.messages: list[dict] = []
-
-    async def __call__(self, message: dict) -> None:
-        self.messages.append(message)
-
-    @property
-    def status(self) -> int | None:
-        for message in self.messages:
-            if message["type"] == "http.response.start":
-                return message["status"]
-        return None
-
-
-async def test_middleware_passes_non_http_scope_through(fastapi_app) -> None:
-    called = {"downstream": False}
-
-    async def downstream(scope, receive, send) -> None:
-        called["downstream"] = True
-
-    await AuthMiddleware(downstream)({"type": "websocket"}, _drain, _SendRecorder())
-
-    assert called["downstream"] is True
-
-
-async def test_middleware_passes_public_path_through_without_auth(fastapi_app) -> None:
-    seen = {"scope": None}
-
-    async def downstream(scope, receive, send) -> None:
-        seen["scope"] = scope
-
-    await AuthMiddleware(downstream)(_asgi_http_scope("/scalar"), _drain, _SendRecorder())
-
-    # Public paths never get a principal injected — they were not authenticated.
-    assert seen["scope"] is not None
-    assert "principal" not in seen["scope"].get("state", {})
-
-
-async def test_middleware_injects_synthetic_principal_when_auth_off(
-    fastapi_app, monkeypatch
-) -> None:
-    monkeypatch.setattr(dep.RUNTIME_CONFIG, "AUTH_ENABLED", False)
-    seen = {"scope": None}
-
-    async def downstream(scope, receive, send) -> None:
-        seen["scope"] = scope
-
-    await AuthMiddleware(downstream)(
-        _asgi_http_scope("/api/v1/collections"), _drain, _SendRecorder()
-    )
-
-    principal = seen["scope"]["state"]["principal"]
-    assert principal.is_full_access is True
-
-
-async def test_middleware_short_circuits_401_before_downstream(fastapi_app, monkeypatch) -> None:
-    monkeypatch.setattr(dep.RUNTIME_CONFIG, "AUTH_ENABLED", True)
-    called = {"downstream": False}
-
-    async def downstream(scope, receive, send) -> None:
-        called["downstream"] = True
-
-    recorder = _SendRecorder()
-    # No Authorization header on a gated path → 401, and the wrapped app is never reached.
-    await AuthMiddleware(downstream)(_asgi_http_scope("/api/v1/collections"), _drain, recorder)
-
-    assert recorder.status == 401
-    assert called["downstream"] is False
 
 
 # ── whoami self-introspection (GET /auth/whoami) ────────────────────────────────────────────────

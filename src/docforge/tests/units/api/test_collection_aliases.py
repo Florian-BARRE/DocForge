@@ -18,10 +18,8 @@ from starlette.requests import Request
 from backend.context import CONTEXT
 from backend.libs.audit.target_parser import AuditTargetParser
 from backend.libs.auth import KeyPermissions, KeyScopeAliases
-from backend.libs.auth.dependency import _KEY_CACHE
 from backend.libs.collection_ref import CollectionAliasName, CollectionRefResolver
 from backend.routers.collections.name_guard import CollectionNameGuard
-from config import RUNTIME_CONFIG
 from shared_libs.services.db.facades import (
     CollectionAliasedError,
     CollectionAliasNameClashError,
@@ -45,7 +43,7 @@ def _live_targets(monkeypatch, targets: dict[str, uuid.UUID]) -> AsyncMock:
 def _scoped_key(monkeypatch, collections: list[str]) -> None:
     """Auth ON with one scoped read key (cache bypassed so every request re-authenticates)."""
 
-    monkeypatch.setattr(RUNTIME_CONFIG, "AUTH_ENABLED", True)
+    monkeypatch.setattr(CONTEXT.auth_settings, "enabled", True)
     key = SimpleNamespace(
         id=uuid.uuid4(),
         permissions={"capabilities": ["read"], "collections": collections},
@@ -59,7 +57,7 @@ def _scoped_key(monkeypatch, collections: list[str]) -> None:
         auth, "get_key_with_user", AsyncMock(return_value=(key, SimpleNamespace(is_active=True)))
     )
     monkeypatch.setattr(auth, "touch_key_last_used", AsyncMock())
-    monkeypatch.setattr(_KEY_CACHE, "get", lambda _hash: (False, None))
+    monkeypatch.setattr(CONTEXT.authenticator.key_cache, "get", lambda _hash: (False, None))
 
 
 def _unknown_collections(monkeypatch) -> AsyncMock:

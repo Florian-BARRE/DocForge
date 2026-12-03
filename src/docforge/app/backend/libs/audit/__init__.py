@@ -1,3 +1,6 @@
+# ---------------------- Settings ---------------------- #
+from .settings import AuditSettings
+
 # ---------------------- Applicability + actor extraction ---------------------- #
 from .helpers import AuditActor, AuditHelpers
 
@@ -12,6 +15,7 @@ from .middleware import AuditMiddleware
 
 # ------------------- Public API ------------------- #
 __all__ = [
+    "AuditSettings",
     "AuditActor",
     "AuditHelpers",
     "AuditReadExclusion",
