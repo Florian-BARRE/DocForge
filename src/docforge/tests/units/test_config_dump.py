@@ -242,3 +242,43 @@ def test_masked_and_redact_text_stay_bounded_on_a_large_value(value) -> None:
     ConfigDumpHelpers.masked(_FakeConfig(f"BIG_TOKEN = '{value[:3]}… g (hidden)'\nBIG = {value!r}"))
     ConfigDumpHelpers.redact_text(value)
     assert time.perf_counter() - started < 2.0
+
+
+# ====== Review round 2: no cap on a credential's length, None kept only as the whole value ======
+_LONG_TOKEN = "t0K" * 136  # 408 characters, like a cloud IAM or JWT token used as a password
+
+
+@pytest.mark.parametrize(
+    ("dsn", "kept"),
+    [
+        (
+            f"postgresql+asyncpg://app:{_LONG_TOKEN}@db.example:5432/x",
+            "postgresql+asyncpg://***@db",
+        ),
+        (f"redis://:{_LONG_TOKEN}@redis:6379/0", "redis://***@redis:6379/0"),
+    ],
+)
+def test_a_password_longer_than_256_characters_is_masked(dsn, kept) -> None:
+    """A credential has no length cap: the dump and redact_text hide a 408-character password."""
+    for out in (
+        ConfigDumpHelpers.masked(_FakeConfig(f"POSTGRES_DSN = '{dsn}'")),
+        ConfigDumpHelpers.redact_text(f"cannot connect to {dsn} (timeout)"),
+    ):
+        assert _LONG_TOKEN not in out
+        assert "t0Kt0K" not in out
+        assert kept in out
+
+
+@pytest.mark.parametrize(
+    ("message", "expected"),
+    [
+        ("password=None.abc", "password=***"),
+        ("token: None-xyz rest", "token: *** rest"),
+        ("password=None", "password=None"),
+        ("X_KEY = None", "X_KEY = None"),
+        ("PASSWORD = 'None'", "PASSWORD = '***'"),
+    ],
+)
+def test_none_is_kept_only_when_it_is_the_whole_value(message, expected) -> None:
+    """A secret that merely starts with ``None`` is masked; a bare ``None`` (unset) stays visible."""
+    assert ConfigDumpHelpers.redact_text(message) == expected

@@ -20,25 +20,26 @@ from typing import Any
 # The authority userinfo of a URL/DSN: everything between ``://`` and the LAST ``@`` before the query,
 # the fragment or the end of the token. A password may hold an unencoded ``@`` or ``/`` and drivers
 # still parse it (redis-py: ``redis://:p@ss@redis``; SQLAlchemy: ``postgresql://u:p/ss@db``), so the
-# first ``@`` or ``/`` is not the end of the credentials. Each repetition stops at an ``@`` and spans
-# at most 256 characters: unbounded, a text of repeated ``://`` would be scanned to its end from each
-# one (quadratic). Accepted costs: a path holding an ``@`` (``https://h/@user``) hides the host too,
-# and a single credential segment longer than 256 characters is not recognised. The query, the
-# fragment and what follows the last ``@`` stay for diagnostics.
-_URL_USERINFO = re.compile(r"(://)(?:[^\s'\"@?#]{0,256}@)+")
+# first ``@`` or ``/`` is not the end of the credentials. Each repetition stops at an ``@`` and never
+# runs across the next ``://``: a text of repeated ``://`` is then scanned once (linear), with no cap
+# on a credential's length (a token used as a password is often over 256 characters). Accepted cost:
+# a path holding an ``@`` (``https://h/@user``) hides the host too. The query, the fragment and what
+# follows the last ``@`` stay for diagnostics.
+_URL_USERINFO = re.compile(r"(://)(?:(?:(?!://)[^\s'\"@?#])*@)+")
 
 # A credential echoed by name, in a query string (``?api_key=…``, ``&X-Amz-Signature=…``), a JSON or
 # ``key: value`` form (``"client_secret": "…"``) or a form body: any name ENDING in one of these words
 # (any prefix, any case), so ``refresh_token`` / ``X-Amz-Security-Token`` match and ``max_tokens``
 # does not. Only the value is redacted, the name stays for diagnostics. The separator may be
 # URL-encoded (``api_key%3D…`` in a logged, encoded URL), and an encoded ``&`` (``%26``) ends the
-# value like a plain one. A bare ``None`` (an unset optional secret in the config dump)
-# stays visible: "is the key configured?" is what a startup dump is read for.
+# value like a plain one. A value that is exactly a bare ``None`` (an unset optional secret in the
+# config dump) stays visible: "is the key configured?" is what a startup dump is read for. A value
+# that only starts with ``None`` (``None.abc``) is masked.
 _SECRET_NAME = r"[A-Za-z0-9_.-]*(?:key|token|secret|password|passwd|signature|credential|sig)"
 _NAMED_SECRET = re.compile(
     r"((?<![A-Za-z0-9_.-])[\"']?"
     + _SECRET_NAME
-    + r"[\"']?\s*(?:[:=]|%3[AD])\s*[\"']?)(?!(?<![\"'])None\b)(?:(?!%26)[^\"'\s&#,;})\]])+",
+    + r"[\"']?\s*(?:[:=]|%3[AD])\s*[\"']?)(?!(?<![\"'])None(?![^\"'\s&#,;})\]]))(?:(?!%26)[^\"'\s&#,;})\]])+",
     re.IGNORECASE,
 )
 # An HTTP authorization value echoed in a message (``Bearer …``, ``Bearer: …``, ``Basic …``).
