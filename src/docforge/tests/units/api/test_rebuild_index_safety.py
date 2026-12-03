@@ -1,6 +1,7 @@
 # ====== Code Summary ======
 # rebuild_index safety refusals: 409 ``rebuild_force_cancel_refused`` for a forced cancel of a running
-# rebuild on a live worker (allowed on a dead one), 409 ``rebuild_unsupported_chunk_lexical`` at
+# rebuild on a live worker (allowed on a dead one, and checked again when a live worker claimed the
+# rebuild between the cancel's read and its write), 409 ``rebuild_unsupported_chunk_lexical`` at
 # admission for a legacy chunk-scope lexical field, and 409 ``rebuild_index_active`` on a collection
 # DELETE while a rebuild runs (facade refuses before cancelling anything). Facades mocked.
 
@@ -61,6 +62,48 @@ def test_force_cancel_of_rebuild_on_dead_worker_is_allowed(client, monkeypatch) 
     assert response.status_code == 200, response.text
     assert response.json()["outcome"] == "cancelled"
     force.assert_awaited_once()
+
+
+def _wire_claimed_between_read_and_write(monkeypatch) -> AsyncMock:
+    """The route reads the rebuild PENDING; a live worker claims it before the route writes."""
+    from backend.context import CONTEXT
+
+    queued = SimpleNamespace(**{**vars(_rebuild_job()), "status": JobStatus.PENDING})
+    beat = SimpleNamespace(worker_id="w1", last_seen=datetime.now(UTC))
+    # The queued-only cancel finds the row RUNNING and flips nothing (None).
+    force = AsyncMock(return_value=None)
+    get = AsyncMock(side_effect=[queued, _rebuild_job()])
+    monkeypatch.setattr(CONTEXT.database.jobs, "get", get)
+    monkeypatch.setattr(CONTEXT.database.jobs, "list_heartbeats", AsyncMock(return_value=[beat]))
+    monkeypatch.setattr(CONTEXT.database.jobs, "force_terminate", force)
+    monkeypatch.setattr(CONTEXT.database.jobs, "request_cancel", AsyncMock())
+    return force
+
+
+def test_cancel_of_a_rebuild_claimed_after_a_pending_read_requests_a_stop(
+    client, monkeypatch
+) -> None:
+    force = _wire_claimed_between_read_and_write(monkeypatch)
+
+    response = client.post(f"/api/v1/jobs/{JOB_ID}/cancel")
+
+    # Decided again on the RUNNING row: a cooperative stop, never a CANCELLED written over it.
+    assert response.status_code == 200, response.text
+    assert response.json()["outcome"] == "cancellation_requested"
+    force.assert_awaited_once()
+    assert force.await_args.kwargs["queued_only"] is True
+
+
+def test_force_cancel_of_a_rebuild_claimed_after_a_pending_read_is_409(client, monkeypatch) -> None:
+    force = _wire_claimed_between_read_and_write(monkeypatch)
+
+    response = client.post(f"/api/v1/jobs/{JOB_ID}/cancel?force=true")
+
+    # The live-worker guard now runs on the claimed rebuild: refused, and no unconditional write.
+    assert response.status_code == 409, response.text
+    assert response.json()["detail"]["code"] == "rebuild_force_cancel_refused"
+    force.assert_awaited_once()
+    assert force.await_args.kwargs["queued_only"] is True
 
 
 def test_rebuild_with_chunk_lexical_field_is_409(client, monkeypatch) -> None:

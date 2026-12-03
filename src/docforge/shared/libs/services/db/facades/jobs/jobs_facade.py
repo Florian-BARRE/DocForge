@@ -345,9 +345,11 @@ class JobsFacade(LoggerClass):
         """Fail a just-admitted INGEST job whose enqueue then failed — frees the lock AND fails the doc."""
         await self._reaper.abandon_ingest(job_id, reason)
 
-    async def force_terminate(self, job_id: uuid.UUID, reason: str) -> Job | None:
-        """Immediately CANCEL a job and its document, regardless of worker state — the manual reaper."""
-        return await self._reaper.force_terminate(job_id, reason)
+    async def force_terminate(
+        self, job_id: uuid.UUID, reason: str, *, queued_only: bool = False
+    ) -> Job | None:
+        """Immediately CANCEL a job and its document (only while PENDING with ``queued_only``)."""
+        return await self._reaper.force_terminate(job_id, reason, queued_only=queued_only)
 
     async def reap_stale(
         self, older_than_seconds: float, heartbeat_stale_seconds: float

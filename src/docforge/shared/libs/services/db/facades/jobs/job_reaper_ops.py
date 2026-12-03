@@ -115,6 +115,7 @@ class JobReaperOps(LoggerClass):
         doc_status: DocumentStatus,
         reason: str,
         error_type: str | None = None,
+        from_statuses: tuple[JobStatus, ...] = (JobStatus.PENDING, JobStatus.RUNNING),
     ) -> Job | None:
         """
         Transition ONE job to a terminal status, mirroring onto its document ONLY for ingest jobs.
@@ -145,6 +146,7 @@ class JobReaperOps(LoggerClass):
             reason (str): The human-readable reason recorded on the job + its open stage row.
             error_type (str | None): The structured failure cause stamped on the job (the reaper's
                 ``worker_killed`` / ``job_timeout_exceeded``); None for a plain cancel (no attribution).
+            from_statuses (tuple[JobStatus, ...]): The live statuses the transition admits.
 
         Returns:
             Job | None: The terminated job, or None when the id is unknown.
@@ -156,6 +158,7 @@ class JobReaperOps(LoggerClass):
             reason=reason,
             finished_at=datetime.now(UTC),
             error_type=error_type,
+            from_statuses=from_statuses,
         )
         if job is not None and job.document_id is not None and job.kind == JobKind.INGEST:
             # Ownership edge-guard: only mirror the terminal status onto the DOCUMENT when THIS job is
@@ -171,7 +174,9 @@ class JobReaperOps(LoggerClass):
                 await DocumentApi.set_status(session, job.document_id, doc_status)
         return job
 
-    async def force_terminate(self, job_id: uuid.UUID, reason: str) -> Job | None:
+    async def force_terminate(
+        self, job_id: uuid.UUID, reason: str, *, queued_only: bool = False
+    ) -> Job | None:
         """
         Immediately CANCEL a job and its document, regardless of worker state — the manual reaper.
 
@@ -183,10 +188,14 @@ class JobReaperOps(LoggerClass):
         Args:
             job_id (uuid.UUID): The job to force-terminate.
             reason (str): The recorded human-readable reason.
+            queued_only (bool): Flip the job only while it is still PENDING (the cancel of a queued
+                job): a row a worker claimed meanwhile is left alone and None comes back.
 
         Returns:
-            Job | None: The terminated job, or None when the id is unknown.
+            Job | None: The terminated job, or None when the id is unknown or no longer live (or no
+                longer PENDING with ``queued_only``).
         """
+        live = (JobStatus.PENDING,) if queued_only else (JobStatus.PENDING, JobStatus.RUNNING)
         async with self._postgres.session() as session:
             job = await self.terminate(
                 session,
@@ -194,6 +203,7 @@ class JobReaperOps(LoggerClass):
                 job_status=JobStatus.CANCELLED,
                 doc_status=DocumentStatus.CANCELLED,
                 reason=reason,
+                from_statuses=live,
             )
         if job is not None:
             self.logger.info(f"Force-terminated job {job_id} (CANCELLED): {reason}")

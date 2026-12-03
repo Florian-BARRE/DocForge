@@ -4,8 +4,9 @@
 # Three surfaces, all serviceless (CONTEXT.database mocked, decisions computed before any mutation):
 #   * JobCancellationHelpers.decide — the pure state machine (queued→terminate, running→request/force,
 #     terminal→409) proven in isolation.
-#   * cancel_job — per-state orchestration: a queued job is force-terminated now, a running job is
-#     flagged cooperatively (force=false) or force-terminated (force=true), a finished job is 409, and
+#   * cancel_job — per-state orchestration: a queued job is force-terminated now (only while still
+#     queued: a row claimed or finished meanwhile is decided again), a running job is flagged
+#     cooperatively (force=false) or force-terminated (force=true), a finished job is 409, and
 #     the collection-scope gate fires (403) BEFORE any mutation while an unknown id is 404.
 
 import uuid
@@ -99,7 +100,9 @@ async def test_cancel_pending_terminates_now(fastapi_app, monkeypatch) -> None:
     result = await cancel_job(job_id=job.id, force=False, principal=_scoped(COLL_A))
 
     # A queued job is terminated immediately (the worker skips it at dequeue); no cooperative flag.
+    # The write admits only a still-PENDING row (a worker claim in between is decided again).
     force_terminate.assert_awaited_once()
+    assert force_terminate.await_args.kwargs["queued_only"] is True
     request_cancel.assert_not_awaited()
     assert result.status == "cancelled"
     assert result.outcome == "cancelled"
@@ -131,6 +134,21 @@ async def test_cancel_running_force_terminates_now(fastapi_app, monkeypatch) -> 
     request_cancel.assert_not_awaited()
     assert result.status == "cancelled"
     assert result.outcome == "cancelled"
+
+
+async def test_cancel_pending_that_finished_meanwhile_is_409(fastapi_app, monkeypatch) -> None:
+    job = _job(COLL_A, "pending")
+    request_cancel, force_terminate = _wire(monkeypatch, job=job)
+    # The queued-only cancel flips nothing: the row went terminal between the read and the write.
+    force_terminate.return_value = None
+    CONTEXT.database.jobs.get.side_effect = [job, _job(COLL_A, "done")]
+
+    with pytest.raises(HTTPException) as exc:
+        await cancel_job(job_id=job.id, force=False, principal=_scoped(COLL_A))
+
+    assert exc.value.status_code == 409
+    request_cancel.assert_not_awaited()
+    force_terminate.assert_awaited_once()
 
 
 async def test_cancel_already_terminal_is_409_before_any_mutation(fastapi_app, monkeypatch) -> None:

@@ -10,8 +10,11 @@
 # re-reads its own row while waiting and between copy batches: a cooperative cancel (or a reap that
 # turned the row terminal) aborts BEFORE the swap — the temp is dropped, the old store stays live —
 # and the row ends CANCELLED. Once the swap happened, the rebuild finishes (the new store is live).
+# A hard cancel (arq's job_timeout cap, a worker SIGTERM) still writes the row FAILED before the
+# cancellation propagates, so the collection's ingest lock never outlives the task.
 
 # ====== Standard Library Imports ======
+import asyncio
 import uuid
 from datetime import UTC, datetime
 from typing import Any
@@ -21,6 +24,9 @@ from backend.context import CONTEXT
 from shared_libs.pipelines.build.validation_message import ValidationMessage
 from shared_libs.services.db.facades import AbortProbe, RebuildCancelledError
 from shared_libs.services.db.postgresql.tables import JobStatus
+
+# ====== Local Project Imports ======
+from .shielded_write import ShieldedTerminalWrite
 
 
 def _abort_probe(job_uuid: uuid.UUID) -> AbortProbe:
@@ -84,6 +90,21 @@ async def _cancelled(job_uuid: uuid.UUID, job_id: str, reason: str) -> dict[str,
     return {"cancelled": True}
 
 
+async def _hard_cancelled(job_uuid: uuid.UUID, job_id: str) -> None:
+    """Close the row FAILED on a hard cancel (a no-op when a cancel or the reaper closed it first)."""
+    CONTEXT.logger.warning(f"Rebuild job {job_id} hard-cancelled (job timeout or worker shutdown)")
+
+    async def _write() -> None:
+        await CONTEXT.database.jobs.mark_failed(
+            job_uuid,
+            error="cancelled or timed out (worker shutdown / job timeout) — run rebuild_index again",
+            finished_at=datetime.now(UTC),
+            error_type="CancelledError",
+        )
+
+    await ShieldedTerminalWrite.drive(_write, CONTEXT.logger, f"rebuild job {job_id}")
+
+
 async def rebuild_collection_index(
     ctx: dict[str, Any], collection_id: str, job_id: str
 ) -> dict[str, Any]:
@@ -127,8 +148,13 @@ async def rebuild_collection_index(
     except RebuildCancelledError as exc:
         # 3a. Own-row stop before the swap: the temp is already dropped, the old store untouched.
         return await _cancelled(job_uuid, job_id, str(exc))
+    except asyncio.CancelledError:
+        # 3b. Hard cancel (a BaseException, missed by ``except Exception``): close the row so the
+        #     ingest lock is released, then let the cancellation finish.
+        await _hard_cancelled(job_uuid, job_id)
+        raise
     except Exception as exc:
-        # 3b. Fail the job with the cause; a pre-swap failure left the old store live and untouched.
+        # 3c. Fail the job with the cause; a pre-swap failure left the old store live and untouched.
         await database.jobs.mark_failed(
             job_uuid,
             error=ValidationMessage.describe(exc),
