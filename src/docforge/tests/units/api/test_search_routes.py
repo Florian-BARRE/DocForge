@@ -115,7 +115,7 @@ def test_search_health_route_is_registered(fastapi_app) -> None:
 def test_search_health_returns_the_reader_summary(client, monkeypatch) -> None:
     """The route delegates to SearchHealthReader and serialises the full tile shape verbatim."""
     from backend.libs.metrics.search_health import SearchHealthReader
-    from backend.routers.search.models import SearchHealthSummary
+    from backend.routers.search.models_health import SearchHealthSummary
 
     summary = SearchHealthSummary(
         total_runs=10,
@@ -140,7 +140,7 @@ def test_search_health_returns_the_reader_summary(client, monkeypatch) -> None:
 def test_search_health_serialises_null_when_no_searches(client, monkeypatch) -> None:
     """A cold process (no searches yet) serialises zero rates and null latency/mean, never a made-up 0."""
     from backend.libs.metrics.search_health import SearchHealthReader
-    from backend.routers.search.models import SearchHealthSummary
+    from backend.routers.search.models_health import SearchHealthSummary
 
     empty = SearchHealthSummary(
         total_runs=0,

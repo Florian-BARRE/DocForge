@@ -10,7 +10,7 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field
 
 # ====== Internal Project Imports ======
-from ..search.models import SearchHint, SearchHitModel
+from ..search.models_response import SearchHint, SearchHitModel
 
 
 class ChunkBrowseRequest(BaseModel):

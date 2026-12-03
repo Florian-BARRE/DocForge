@@ -18,7 +18,7 @@ from loggerplusplus import loggerplusplus
 from prometheus_client.metrics import MetricWrapperBase
 
 # ====== Local Project Imports ======
-from ...routers.search.models import SearchHealthSummary
+from ...routers.search.models_health import SearchHealthSummary
 from .search_collectors import SearchMetrics
 
 # The run outcomes that count as an error for the health tile (the runner emits exactly these plus

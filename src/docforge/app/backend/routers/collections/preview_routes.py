@@ -19,7 +19,7 @@ from ...libs.auth import AuthPrincipal, AuthzGuard, Capability, require
 from ...libs.collection_ref import CollectionRef
 from ...libs.error_redaction import TechnicalTextRedactor
 from ...utils.error_handling import auto_handle_errors
-from .models import PreviewJobAccepted, PreviewJobResult
+from .models_preview import PreviewJobAccepted, PreviewJobResult
 from .preview_helpers import CollectionPreviewHelpers
 
 router = APIRouter(prefix="/collections", tags=["collections"])

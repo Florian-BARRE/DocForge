@@ -25,7 +25,7 @@ from ...libs.index_rebuild import IndexRebuildGuards
 from ...libs.reingest import ReplayGuard
 from ...utils.error_handling import auto_handle_errors
 from ...utils.ingest_enqueuer import IngestEnqueuer
-from ..collections.models import TracePurgeResult
+from ..collections.models_maintenance import TracePurgeResult
 from .models import (
     DocumentEnabledResponse,
     EnabledPatch,

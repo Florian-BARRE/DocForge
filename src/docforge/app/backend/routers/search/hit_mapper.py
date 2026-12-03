@@ -14,7 +14,7 @@ from shared_libs.public_models.search import Hit
 # ====== Local Project Imports ======
 from ...libs.search import HitProjection
 from .model_mapper import SearchModelMapper
-from .models import SearchHitModel
+from .models_response import SearchHitModel
 
 # The debug-only hit fields — never projectable through return_fields, only set by debug=true.
 DEBUG_SCORE_FIELDS: frozenset[str] = frozenset({"fusion_score", "rerank_score"})
