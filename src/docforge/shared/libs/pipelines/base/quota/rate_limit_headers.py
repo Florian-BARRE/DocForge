@@ -5,8 +5,8 @@
 # per-minute and a per-day limit, the headers describe the one with the least left, so ``requests``
 # can describe the minute while ``tokens`` describes the day. A dimension whose headers are absent
 # has no limit (``None``); a malformed or incoherent value (``remaining`` above ``limit``) makes its
-# dimension unknown (``None``) rather than a guess. ``Retry-After`` (seconds or an HTTP date) is read alongside. Pure: no clock is read unless
-# the caller omits ``now``.
+# dimension unknown (``None``) rather than a guess. ``Retry-After`` (seconds or an HTTP date) is read
+# alongside. Pure: no clock is read unless the caller omits ``now``.
 
 # ====== Standard Library Imports ======
 from collections.abc import Mapping

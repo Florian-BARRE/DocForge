@@ -2,8 +2,9 @@
 # ProviderRefusalClassifier: every row of the refusal table. A 429 waits for the binding budget's reset
 # (in place up to the inline budget, suspending beyond), a request larger than the per-minute token
 # limit fails at once, a zero limit is permanent, a 503 with Retry-After is "provider busy", timeouts
-# and 5xx are transient, any other 4xx is permanent, a success is not a refusal, no wait is shorter
-# than MIN_WAIT_SECONDS, and an aberrant delay never reaches a verdict.
+# and 5xx are transient, any other 4xx is permanent, a billing code of the error body fails at once
+# (BILLING, even on a 429), a success is not a refusal, no wait is shorter than MIN_WAIT_SECONDS, and
+# an aberrant delay never reaches a verdict.
 
 # ====== Standard Library Imports ======
 from datetime import UTC, datetime
@@ -13,6 +14,7 @@ import pytest
 
 # ====== Internal Project Imports ======
 from shared_libs.pipelines.base.quota import (
+    BILLING_ERROR_CODES,
     DEFAULT_MAX_INLINE_WAIT_SECONDS,
     MIN_WAIT_SECONDS,
     ProviderRefusalClassifier,
@@ -290,3 +292,52 @@ def test_an_aberrant_retry_after_never_reaches_the_verdict() -> None:
     assert ProviderRefusalClassifier().classify(429, headers).wait_seconds == 49.0
     busy = ProviderRefusalClassifier().classify(503, _headers(retry_after="99999999999999"))
     assert busy == RefusalVerdict(RefusalClass.TRANSIENT)
+
+
+# ---------------------- Billing codes of the error body ---------------------- #
+
+
+@pytest.mark.parametrize("code", sorted(BILLING_ERROR_CODES))
+def test_a_billing_code_on_a_429_fails_at_once_despite_a_quota_wait(code: str) -> None:
+    # An account without credit answers 429 with rate-limit headers that look like a day wait:
+    # without the body code it would park the job until the reset, for nothing.
+    verdict = ProviderRefusalClassifier().classify(429, _day_tokens_exhausted(), error_code=code)
+    assert verdict == RefusalVerdict(RefusalClass.BILLING)
+    assert verdict.wait_seconds is None
+    assert not verdict.suspends
+
+
+def test_billing_codes_are_the_documented_ones() -> None:
+    assert BILLING_ERROR_CODES == {"insufficient_quota", "billing_hard_limit_reached"}
+
+
+@pytest.mark.parametrize("status", [400, 402, 403, 429])
+def test_a_billing_code_wins_on_any_4xx(status: int) -> None:
+    verdict = ProviderRefusalClassifier().classify(
+        status, NO_HEADERS, error_code="insufficient_quota"
+    )
+    assert verdict.refusal_class is RefusalClass.BILLING
+
+
+def test_a_billing_code_is_read_case_and_space_insensitively() -> None:
+    verdict = ProviderRefusalClassifier().classify(
+        429, _minute_requests_exhausted(), error_code="  Insufficient_Quota "
+    )
+    assert verdict.refusal_class is RefusalClass.BILLING
+
+
+@pytest.mark.parametrize("code", [None, "", "rate_limit_exceeded", "insufficient_quota_x"])
+def test_another_code_keeps_the_quota_wait(code: str | None) -> None:
+    verdict = ProviderRefusalClassifier().classify(
+        429, _minute_requests_exhausted(), error_code=code
+    )
+    assert verdict.refusal_class is RefusalClass.QUOTA_SHORT
+    assert verdict.wait_seconds == 49.0
+
+
+@pytest.mark.parametrize("status", [None, 500, 503])
+def test_a_billing_code_does_not_change_a_transient_failure(status: int | None) -> None:
+    verdict = ProviderRefusalClassifier().classify(
+        status, NO_HEADERS, error_code="insufficient_quota"
+    )
+    assert verdict.refusal_class is RefusalClass.TRANSIENT
