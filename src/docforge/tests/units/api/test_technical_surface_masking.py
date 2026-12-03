@@ -28,7 +28,8 @@ from backend.libs.search import BrowsePage, FilterResolution, SearchFilterResolv
 from backend.routers.auth.models import CreateKeyRequest, RotateKeyRequest
 from backend.routers.collections.models import CollectionModel, UpdateCollectionResponse
 from backend.routers.collections.technical_view import CollectionTechnicalView
-from backend.routers.jobs.router import get_job, list_jobs
+from backend.routers.jobs.job_routes import get_job
+from backend.routers.jobs.router import list_jobs
 from shared_libs.public_models import FieldType
 from shared_libs.public_models.search import Hit, SearchResult
 from shared_libs.services.db.postgresql.tables import DocumentStatus, JobKind, JobStatus

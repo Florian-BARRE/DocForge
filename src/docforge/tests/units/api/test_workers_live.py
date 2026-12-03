@@ -23,7 +23,7 @@ from fastapi import HTTPException
 from backend.context import CONTEXT
 from backend.libs.auth.principal import AuthPrincipal
 from backend.routers.jobs.helpers import WorkersLiveHelpers
-from backend.routers.jobs.router import live_workers
+from backend.routers.jobs.monitoring_routes import live_workers
 
 # Two stable collection ids — the "owned" (A) and the "foreign" (B) tenant.
 COLL_A = "11111111-1111-1111-1111-111111111111"

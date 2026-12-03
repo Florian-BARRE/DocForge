@@ -25,11 +25,11 @@ from shared_libs.services.db.postgresql.tables import JobStatus as JobStatusEnum
 
 # ====== Local Project Imports ======
 from ...libs.auth import AuthPrincipal, AuthzGuard
-from .models import (
+from .models import JobStatus
+from .models_monitoring import (
     CollectionFailureBucket,
     FailureBreakdown,
     FailureBucket,
-    JobStatus,
     JobTimeseries,
     TimeseriesBucket,
     WorkerActivity,

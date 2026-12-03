@@ -5,8 +5,8 @@
 # past STALLED_AFTER_SECONDS is an EARLY wedge warning the UI shows before the worker reaper hard-fails
 # it. done/failed/pending are never stalled, however old their ``updated_at`` is.
 #
-# The router model module is loaded by FILE PATH (it depends only on pydantic + the shared_libs ORM
-# enum, never on the app runtime), so the test needs neither an app boot nor the services ``.env``.
+# The router model modules (models.py, models_trace.py) are loaded by FILE PATH (they depend only on
+# pydantic + the shared_libs ORM enum, never on the app runtime), so the test needs neither an app boot nor the services ``.env``.
 
 import importlib.util
 import pathlib
@@ -20,23 +20,27 @@ import pytest
 from shared_libs.services.db.postgresql.tables import JobKind
 from shared_libs.services.db.postgresql.tables import JobStatus as JobStatusEnum
 
-_MODELS_PATH = (
-    pathlib.Path(__file__).resolve().parents[2]
-    / "app"
-    / "backend"
-    / "routers"
-    / "jobs"
-    / "models.py"
-)
+_MODELS_DIR = pathlib.Path(__file__).resolve().parents[2] / "app" / "backend" / "routers" / "jobs"
+
+
+def _load_by_path(module_name: str, filename: str):
+    """Load one router model module by file path (pydantic + the ORM enum only)."""
+    spec = importlib.util.spec_from_file_location(module_name, _MODELS_DIR / filename)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
 @pytest.fixture(scope="module")
 def jobs_models():
-    """The loaded router model module (by file path — pydantic + the ORM enum only)."""
-    spec = importlib.util.spec_from_file_location("_jobs_models_under_test", _MODELS_PATH)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+    """The loaded job status model module."""
+    return _load_by_path("_jobs_models_under_test", "models.py")
+
+
+@pytest.fixture(scope="module")
+def trace_models():
+    """The loaded job trace model module (JobEvent)."""
+    return _load_by_path("_jobs_trace_models_under_test", "models_trace.py")
 
 
 @pytest.fixture(scope="module")
@@ -146,9 +150,9 @@ def test_job_status_maps_failure_breadcrumb(job_model) -> None:
     assert model.error_type == "TimeoutError"
 
 
-def test_job_event_maps_tokens_and_cost(jobs_models) -> None:
+def test_job_event_maps_tokens_and_cost(trace_models) -> None:
     """JobEvent.from_row lifts the per-stage token/cost columns; a NULL cost stays None."""
-    JobEvent = jobs_models.JobEvent
+    JobEvent = trace_models.JobEvent
     event_id = uuid.uuid4()
     row = SimpleNamespace(
         id=event_id,
@@ -187,9 +191,9 @@ def test_job_event_maps_tokens_and_cost(jobs_models) -> None:
     assert event.has_full_output is False
 
 
-def test_job_event_null_meter_stays_none(jobs_models) -> None:
+def test_job_event_null_meter_stays_none(trace_models) -> None:
     """A stage that made no paid call surfaces None tokens + None cost (not a fabricated 0)."""
-    JobEvent = jobs_models.JobEvent
+    JobEvent = trace_models.JobEvent
     row = SimpleNamespace(
         id=uuid.uuid4(),
         stage="chunk",

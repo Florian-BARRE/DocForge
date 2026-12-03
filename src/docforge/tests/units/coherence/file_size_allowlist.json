@@ -4,8 +4,6 @@
     "src/bge_server/tests/unit/test_batching.py": 675,
     "src/docforge/app/backend/libs/idempotency/middleware.py": 464,
     "src/docforge/app/backend/routers/collections/models.py": 535,
-    "src/docforge/app/backend/routers/jobs/models.py": 639,
-    "src/docforge/app/backend/routers/jobs/router.py": 646,
     "src/docforge/app/backend/routers/search/models.py": 464,
     "src/docforge/app/config/runtime_config.py": 443,
     "src/docforge/tests/db/test_document_query_execution.py": 528,

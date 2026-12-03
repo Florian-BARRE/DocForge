@@ -3,7 +3,7 @@
 // (JobTrendsPanel) plus the live fleet-wide queue depth. Per-stage average duration (`StageDurations`)
 // is deliberately NOT here — the backend endpoint (`GET /jobs/stage-durations`) requires a
 // `collection_id`, there is no fleet-wide variant; that surface lives on the collection-scoped
-// Activity mirror instead (see docforge/app/backend/routers/jobs/router.py).
+// Activity mirror instead (see docforge/app/backend/routers/jobs/monitoring_routes.py).
 
 import { useState } from "react";
 import { QueueDepthTile } from "./QueueDepthTile";

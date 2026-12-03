@@ -22,7 +22,8 @@ from fastapi import HTTPException
 from backend.context import CONTEXT
 from backend.libs.auth.principal import AuthPrincipal
 from backend.routers.jobs.models import JobStatus
-from backend.routers.jobs.router import failure_breakdown, job_timeseries, list_jobs, new_failures
+from backend.routers.jobs.monitoring_routes import failure_breakdown, job_timeseries, new_failures
+from backend.routers.jobs.router import list_jobs
 from shared_libs.services.db.postgresql.apis.job_api import FailureAggregates, TimeseriesAggregates
 from shared_libs.services.db.postgresql.tables import JobKind
 from shared_libs.services.db.postgresql.tables import JobStatus as JobStatusEnum

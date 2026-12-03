@@ -14,7 +14,8 @@ from sqlalchemy.dialects import postgresql
 
 from backend.context import CONTEXT
 from backend.libs.auth.principal import AuthPrincipal
-from backend.routers.jobs.router import get_job, list_jobs
+from backend.routers.jobs.job_routes import get_job
+from backend.routers.jobs.router import list_jobs
 from shared_libs.services.db.postgresql.apis.job_api import JobApi
 from shared_libs.services.db.postgresql.tables import JobKind, JobStatus
 
