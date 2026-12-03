@@ -15,7 +15,7 @@ from config import RUNTIME_CONFIG
 # ====== Local Project Imports ======
 from ...context import CONTEXT
 from ...libs.auth import AuthPrincipal, AuthzGuard, Capability, require
-from ...libs.error_redaction import JobErrorRedactor
+from ...libs.error_redaction import JobErrorDisclosure
 from ...libs.index_rebuild import IndexRebuildGuards
 from ...utils.error_handling import auto_handle_errors
 from .helpers import CancelAction, JobCancellationHelpers
@@ -44,8 +44,8 @@ async def get_job(
     # 2. No collection in the path — scope the read by the job's own collection.
     AuthzGuard.assert_collection_scope(principal, str(entry.job.collection_id))
 
-    # 3. Serve it as the UI's polling model, carrying the joined names (the error's network
-    #    locators masked for a caller without read_technical).
+    # 3. Serve it as the UI's polling model, carrying the joined names (the error served as its
+    #    public category to a caller without read_technical).
     status = JobStatus.from_row(
         entry.job,
         entry.document_filename,
@@ -53,7 +53,7 @@ async def get_job(
         document_title=entry.document_title,
         display_title=entry.document_display_title,
     )
-    return JobErrorRedactor.shape(status, principal)
+    return JobErrorDisclosure.shape(status, principal)
 
 
 @router.post("/{job_id}/cancel", response_model=CancelResult)

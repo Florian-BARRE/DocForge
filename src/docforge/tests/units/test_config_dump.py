@@ -4,6 +4,8 @@
 # userinfo of URL/DSN values (POSTGRES_DSN / REDIS_URL carry the password in the value under a name the
 # name-heuristic misses). No app bootstrap — the helper is pure string work.
 
+import pytest
+
 from shared_libs.observability import ConfigDumpHelpers
 
 
@@ -65,4 +67,32 @@ def test_redact_text_scrubs_userinfo_in_a_free_text_message() -> None:
 def test_redact_text_preserves_a_credential_free_message() -> None:
     """A message with no embedded userinfo is returned verbatim (full diagnostic value)."""
     message = "ConnectionError: cannot reach http://bge_server:8000/health"
+    assert ConfigDumpHelpers.redact_text(message) == message
+
+
+@pytest.mark.parametrize(
+    ("message", "secret", "kept"),
+    [
+        ("401 for url 'https://h/v1?model=m&api_key=S1&x=1'", "S1", "?model=m&api_key=***&x=1"),
+        ("sent Authorization: Bearer sk.live-S2_9", "sk.live-S2_9", "Bearer ***"),
+        ("sent Authorization: Basic dXNlcjpwdw==", "dXNlcjpwdw==", "Basic ***"),
+        ("GET /b?X-Amz-Signature=S3&X-Amz-Date=1", "S3", "X-Amz-Signature=***&X-Amz-Date=1"),
+        ("GET /b?X-Amz-Credential=AK/s3/aws4", "AK/s3", "X-Amz-Credential=***"),
+        ("GET /b?X-Amz-Security-Token=S8", "S8", "X-Amz-Security-Token=***"),
+        ("form client_secret=S4&grant=x", "S4", "client_secret=***&grant=x"),
+        ('body {"refresh_token": "S5"}', "S5", '{"refresh_token": "***"}'),
+        ('body {"api_key": "S6", "model": "m"}', "S6", '{"api_key": "***", "model": "m"}'),
+        ("config api_key: S9, next", "S9", "api_key: ***, next"),
+    ],
+)
+def test_redact_text_scrubs_named_secrets_and_auth_credentials(message, secret, kept) -> None:
+    """A credential echoed by name or as an authorization value loses its value, not its name."""
+    out = ConfigDumpHelpers.redact_text(message)  # gitleaks:allow — deliberate fake secrets
+    assert secret not in out
+    assert kept in out
+
+
+def test_redact_text_keeps_non_secret_names() -> None:
+    """A name that only CONTAINS a secret word (max_tokens) and topology fields stay readable."""
+    message = "max_tokens: 4096 exceeded at host='paddle', port=8080"
     assert ConfigDumpHelpers.redact_text(message) == message

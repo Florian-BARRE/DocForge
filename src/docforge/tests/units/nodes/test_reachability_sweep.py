@@ -97,6 +97,18 @@ async def test_transport_error_is_unreachable(monkeypatch) -> None:
     assert result.side == "search"
 
 
+async def test_unreachable_detail_never_carries_a_credential(monkeypatch) -> None:
+    """The health route serves the probe detail to read_technical: an echoed credential is redacted."""
+    echoed = httpx.ConnectError(
+        "refused: https://u:pw@bge:80/health?api_key=fake-key-123"  # gitleaks:allow — fake
+    )
+    monkeypatch.setattr(httpx, "AsyncClient", _fake_client(raises=echoed))
+    [result] = await ReachabilitySweep().probe_nodes([_provider()], "ingest")
+    assert result.status is ProbeStatus.UNREACHABLE
+    assert "fake-key-123" not in result.detail and "pw@" not in result.detail
+    assert "api_key=***" in result.detail and "bge:80" in result.detail
+
+
 async def test_local_leaf_is_skipped() -> None:
     [result] = await ReachabilitySweep().probe_nodes([_local()], "ingest")
     assert result.status is ProbeStatus.SKIPPED

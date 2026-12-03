@@ -15,7 +15,7 @@ from shared_libs.services.db.postgresql.tables import Document, DocumentStatus
 # ====== Local Project Imports ======
 from ...context import CONTEXT
 from ...libs.auth import AuthPrincipal, Capability, require
-from ...libs.error_redaction import JobErrorRedactor
+from ...libs.error_redaction import JobErrorDisclosure
 from ...utils.error_handling import auto_handle_errors
 from ..jobs.models_trace import JobEvent
 from .guards import ExplorerGuards
@@ -37,10 +37,18 @@ async def _failure_reason(document: Document, principal: AuthPrincipal) -> str |
     if document.status not in (DocumentStatus.FAILED, DocumentStatus.CANCELLED):
         return None
 
-    # 2. The reason is the latest job's error message (may be absent for a bare cancel), its
-    #    network locators masked for a caller without read_technical (same rule as GET /jobs/{id}).
+    # 2. The reason is the latest job's error message (may be absent for a bare cancel), served as
+    #    its public category to a caller without read_technical (same rule as GET /jobs/{id}).
     job = await CONTEXT.database.jobs.get_latest_for_document(document.id)
-    return JobErrorRedactor.for_principal(job.error, principal) if job is not None else None
+    if job is None:
+        return None
+    return JobErrorDisclosure.for_principal(
+        job.error,
+        error_type=job.error_type,
+        job_id=str(job.id),
+        status=str(getattr(job.status, "value", job.status)),
+        principal=principal,
+    )
 
 
 @router.get("/documents/{document_id}", response_model=DocumentDetail)

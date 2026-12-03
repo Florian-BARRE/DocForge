@@ -11,6 +11,7 @@ from typing import Any
 from pydantic import BaseModel, Field
 
 # ====== Internal Project Imports ======
+from shared_libs.observability import ConfigDumpHelpers
 from shared_libs.services.db.postgresql.tables import JobStatus as JobStatusEnum
 
 # A RUNNING job idle longer than this shows as ``stalled`` — an EARLY warning the UI can surface
@@ -33,7 +34,7 @@ class JobStatus(BaseModel):
         progress (int): 0–100 (completed pipeline nodes over total).
         current_stage (str | None): The node currently (or last) executed.
         error (str | None): The failure — only set when status is failed; verbatim for a
-            read_technical caller, its network locators (URLs, host:port, paths) masked otherwise.
+            read_technical caller, its public category sentence and the job reference otherwise.
         attempt (int): arq retry attempt (1 = first run).
         started_at (datetime | None): When the worker picked it up.
         finished_at (datetime | None): When it ended (done or failed).
@@ -98,9 +99,9 @@ class JobStatus(BaseModel):
     current_stage: str | None = Field(default=None, description="Node currently/last executed.")
     error: str | None = Field(
         default=None,
-        description="Failure detail when status=failed. Its URLs, host:port pairs and request paths "
-        "are masked ('<redacted>') for a caller without read_technical; error_type and the failed "
-        "node/stage are never masked.",
+        description="Failure detail when status=failed: the raw message for a caller with "
+        "read_technical, else the failure's public category sentence and the job reference; "
+        "error_type and the failed node/stage are served to every caller.",
     )
     attempt: int = Field(description="arq retry attempt (1 = first run).")
     started_at: datetime | None = Field(default=None, description="Picked up by the worker at.")
@@ -200,7 +201,8 @@ class JobStatus(BaseModel):
             cancel_requested=bool(getattr(job, "cancel_requested", False)),
             progress=job.progress,
             current_stage=job.current_stage,
-            error=job.error,
+            # Never a credential, whoever reads it (old rows included).
+            error=ConfigDumpHelpers.redact_text(job.error) if job.error is not None else None,
             attempt=job.attempt,
             started_at=job.started_at,
             finished_at=job.finished_at,

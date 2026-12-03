@@ -121,7 +121,7 @@ be mixed with explicit ids, and every explicit entry must be a valid UUID or `al
 
 | Capability | Grants |
 |---|---|
-| `read_text` | The business read surface: list/get collections (the **lean** contract — `pipeline`/`search` blobs are `null` without `read_technical`; each list row's `health` carries the coarse `probe` outcome `reachable`/`degraded`/`down` and its date, never a provider, an endpoint or an error text, which stay on `read_technical`'s collection health), `describe`, document list/detail/query, markdown + html views, outline, chunks (always the lean shape — no `block_ids`/0-based `page` — without `read_technical`), chunk context, chunk browse, job list + job status. Without `read_technical`, the **search and chunk-browse hits never carry the drawing geometry** (`block_ids`, 0-based `page`, `bbox`, `block_locations`) — silently withheld even when `return_fields` names them; `page_number` (the citation) stays — and a job's `error` (job list/status) and a document's `failure_reason` have their URLs, `host:port` pairs and request paths replaced by `<redacted>` (`error_type`, `failed_node_id`/`failed_node_kind` and `current_stage` are never masked) |
+| `read_text` | The business read surface: list/get collections (the **lean** contract — `pipeline`/`search` blobs are `null` without `read_technical`; each list row's `health` carries the coarse `probe` outcome `reachable`/`degraded`/`down` and its date, never a provider, an endpoint or an error text, which stay on `read_technical`'s collection health), `describe`, document list/detail/query, markdown + html views, outline, chunks (always the lean shape — no `block_ids`/0-based `page` — without `read_technical`), chunk context, chunk browse, job list + job status. Without `read_technical`, the **search and chunk-browse hits never carry the drawing geometry** (`block_ids`, 0-based `page`, `bbox`, `block_locations`) — silently withheld even when `return_fields` names them; `page_number` (the citation) stays — and a job's `error` (job list/status) and a document's `failure_reason` are the failure's public category sentence and the job reference (e.g. `A provider the pipeline calls could not be reached. [provider_unreachable] (reference: job <id>)`), never the raw message (`error_type`, `failed_node_id`/`failed_node_kind` and `current_stage` are served unchanged) |
 | `read_technical` | The internals: IR, pages, provenance, the collection pipeline/search blobs, job events/payloads/stream, ops aggregates (stage durations, cost, queue, workers, failures, timeseries), collection health/storage/estimate, `/search/health`, the contract schema, the pipeline design routes (`/pipelines/*`), raw blobs, snippet export, collection export/transfers, config history (versions, diff), audit |
 | `write` | Patch/delete collections, upload documents, toggle enabled, delete documents/chunks. A collection returned by `POST /collections` (`create`) or `PATCH /collections/{id}` (incl. `dry_run`) is the **lean** contract (`pipeline`/`search` `null`) unless the key also holds `read_technical`. The routes whose response is technical by nature — the collection-scoped stage apply (`…/pipeline/stages/apply`, a pipeline stage view) and the pipeline preview (`…/pipeline/preview`, `…/preview/jobs`, `…/preview/jobs/{id}`: IR summary + trace) — demand `write` **and** `read_technical` (`403` otherwise). Config-history restore needs only `write` (its response carries no blob) |
 | `search` | Run collection search |
@@ -907,15 +907,16 @@ curl -s http://localhost:10040/api/v1/documents/d4c3...
 A `DocumentListItem` carries `id, filename, format, status` (`pending`/`processing`/`done`/
 `failed`), `page_count`, `file_size`, `created_at`, `title`, `language`, `enabled`, `chunk_count`
 (chunks persisted at ingestion — `0` = empty, `null` = unknown/legacy), and `warning_reason` (a
-non-fatal warning on a `done` document — e.g. a run that completed but produced `0` chunks; `null`
-when none). A `0`-chunk run resolves to `done`-with-`warning_reason`, never `failed`.
+non-fatal warning on a `done` document — e.g. a run that completed but produced `0` chunks, or a
+failed replay, named by its stage only: the cause stays on the replay job; `null` when none). A
+`0`-chunk run resolves to `done`-with-`warning_reason`, never `failed`.
 
 `DocumentDetail` adds `collection_id`, `mime_type`, `source_kind`, `source_hash`,
 `pdf_blob_hash`, `simhash`, `pipeline_version`, and a `metadata` array of resolved
 `{field_name, value, origin}` values (it also carries the same `chunk_count` and
 `warning_reason`). It further carries `failure_reason` (the failing job's error message on a
-`failed`/`cancelled` document — why it did not ingest; `null` when it did not fail; its URLs,
-`host:port` pairs and request paths are masked as `<redacted>` for a key without `read_technical`) and
+`failed`/`cancelled` document — why it did not ingest; `null` when it did not fail; a key without
+`read_technical` gets the failure's public category sentence and the job reference instead) and
 `searchable` (a computed boolean — `true` only when the document is `enabled` AND fully ingested
 AND not known-empty; a `failed` or `0`-chunk document is never `searchable`, regardless of the
 `enabled` toggle, which reflects only the user's intent).
@@ -1176,7 +1177,11 @@ same `rebuild_index` hint, as is a stored search graph that forces an axis the c
 rejected the query and the route answered with the misleading "stored search graph is invalid". `404` when the collection is
 unknown; `409` when it has no embed node wired.
 
-Runtime failures are surfaced as typed errors (each carries a machine-readable `{code, detail}`):
+Runtime failures are surfaced as typed errors (each carries a machine-readable `{code, detail}`). The
+`detail` is a fixed sentence; a key holding `read_technical` also gets the run's failure message after
+it (credentials redacted), any other key gets the request's correlation id instead
+(`(reference: <X-Request-ID>)`), which finds the message in the server logs. The `422` of an invalid
+stored search graph follows the same rule on its plain-string `detail`.
 
 | Status | `code` | Meaning |
 |---|---|---|
@@ -1375,7 +1380,7 @@ A `JobStatus` carries `job_id, document_id, collection_id, status` (`queued`/`ru
 `failed`/`cancelled`), `kind` (`ingest` — a full pipeline run — or `metadata_sync` — a lightweight
 per-document metadata re-embed following an in-place value edit), `replay_from` (the stage an ingest
 job replays from on the persisted IR; `null` for a full run), `progress` (0–100), `current_stage`,
-`error` (only when failed — verbatim for a `read_technical` key, its URLs/`host:port`/paths masked as `<redacted>` otherwise),
+`error` (only when failed — the raw message, credentials redacted, for a `read_technical` key; otherwise the failure's public category sentence and the job reference),
 `attempt`, `started_at`, `finished_at`, and `updated_at` (last progress write — freezes on a wedge).
 It also joins display labels (`document_filename`, `document_title`, `collection_name`, each `null`
 if the row is gone) plus `display_title` — the document's display title resolved exactly like the
@@ -1952,7 +1957,7 @@ auto-granted ownership of the collection its import produces.
 | `transfer_id` / `kind` / `status` | The handle, the direction, and `pending`/`running`/`done`/`failed` |
 | `progress` / `stage` | Coarse 0–100 percentage and the current engine stage label |
 | `counts` | Per-table snapshot (`{"documents": n, "chunks": m, …}`) |
-| `error` | The failure message, verbatim, when `failed` |
+| `error` | The failure message, verbatim with its credentials redacted, when `failed` |
 | `collection_id` / `collection_name` | Export → the source collection; import → the **new** collection once done |
 | `size_bytes` / `format_version` / `dense_dim` | The produced bundle's facts (done export only) |
 | `expires_at` | When a produced bundle may be garbage-collected |

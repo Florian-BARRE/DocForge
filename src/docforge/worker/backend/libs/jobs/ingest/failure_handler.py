@@ -18,6 +18,7 @@ from datetime import UTC, datetime
 
 # ====== Internal Project Imports ======
 from shared_libs.observability import ConfigDumpHelpers
+from shared_libs.services.db.facades import ReplayFailureWarning
 
 # ====== Local Project Imports ======
 from .ingest_services import IngestServices
@@ -33,26 +34,22 @@ class FailureHandler:
         """
         self._services = services
 
-    async def mark_document_failed(
-        self, doc_uuid: uuid.UUID, replay_from: str | None, error: str
-    ) -> None:
+    async def mark_document_failed(self, doc_uuid: uuid.UUID, replay_from: str | None) -> None:
         """Flag the document after a failed run: FAILED for a full run; for a REPLAY, keep its status.
 
         A replay commits nothing before its single downstream save, so on failure the document's
         previous chunks/points are untouched and still served — demoting a DONE document to FAILED
-        would lie. The job carries the FAILED verdict; the document only gets a warning naming the
-        failed replay.
+        would lie. The job carries the FAILED verdict and the cause; the document only gets a fixed
+        warning naming the failed replay.
         """
         database = self._services.database
         if replay_from is None:
             await database.ingestion.mark_failed(doc_uuid)
             return
+        # The document's warning is read by every read_text reader: a fixed sentence, never the
+        # cause (it stays on the job, served by the job-error rule).
         await database.ingestion.mark_replay_failed(
-            doc_uuid,
-            ConfigDumpHelpers.redact_text(
-                f"Replay from '{replay_from}' failed ({error}) — the previous chunks and vectors are "
-                f"still served; re-run the replay or a full reingest."
-            ),
+            doc_uuid, ReplayFailureWarning.build(replay_from)
         )
 
     async def on_cooperative_cancel(
@@ -117,10 +114,10 @@ class FailureHandler:
                     f"Persisting the partial execution tree failed for document {document_id} "
                     f"(the job is still marked failed): {persist_exc}"
                 )
-        await self.mark_document_failed(doc_uuid, replay_from, f"{type(exc).__name__}: {exc}")
-        # Redact any URL userinfo (credentials before the host) a provider exception may echo (a
-        # credential-bearing base_url surfaced in a transport/auth error) before it is persisted on
-        # the job row — the message is otherwise preserved verbatim for diagnostics.
+        await self.mark_document_failed(doc_uuid, replay_from)
+        # Redact the credentials a provider exception may echo (URL userinfo, a secret parameter, an
+        # authorization value) before it is persisted on the job row — the message is otherwise
+        # preserved verbatim for diagnostics.
         await database.jobs.mark_failed(
             job_uuid,
             error=ConfigDumpHelpers.redact_text(f"{type(exc).__name__}: {exc}"),
@@ -163,7 +160,7 @@ class FailureHandler:
         async def _writes() -> None:
             # 1. Both truths in one shielded unit so a second cancel cannot land BETWEEN them (which
             #    is exactly how the old two-await form left the JOB row non-terminal).
-            await self.mark_document_failed(doc_uuid, replay_from, "cancelled or timed out")
+            await self.mark_document_failed(doc_uuid, replay_from)
             await database.jobs.mark_failed(
                 job_uuid,
                 error="cancelled or timed out (worker shutdown / job timeout) — re-ingest to retry",

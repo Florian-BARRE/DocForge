@@ -101,7 +101,8 @@ class DocumentDetail(BaseModel):
         default=None,
         description="Why ingestion did not succeed (the failing job's error message), surfaced on a "
         "failed/cancelled document so the detail page can explain it; None when it did not fail. "
-        "Its URLs/host:port/request paths are masked for a caller without read_technical.",
+        "A caller without read_technical gets the failure's public category and the job reference "
+        "instead of the raw message.",
     )
     searchable: bool = Field(
         description="Whether the document is actually retrievable RIGHT NOW — enabled AND fully "
@@ -218,7 +219,10 @@ class ChunkEnabledResult(BaseModel):
         description="Postgres committed but the Qdrant sync failed — stale until reconciled.",
     )
     search_sync_error: str | None = Field(
-        default=None, description="The Qdrant failure message when search_sync_pending is set."
+        default=None,
+        description="Why the search-store sync failed when search_sync_pending is set: the raw "
+        "message for a caller with read_technical, else a fixed sentence and the request's "
+        "correlation id.",
     )
 
 
@@ -246,7 +250,10 @@ class BulkChunkEnabledResponse(BaseModel):
         description="Postgres committed but the Qdrant sync failed — stale until reconciled.",
     )
     search_sync_error: str | None = Field(
-        default=None, description="The Qdrant failure message when search_sync_pending is set."
+        default=None,
+        description="Why the search-store sync failed when search_sync_pending is set: the raw "
+        "message for a caller with read_technical, else a fixed sentence and the request's "
+        "correlation id.",
     )
 
 

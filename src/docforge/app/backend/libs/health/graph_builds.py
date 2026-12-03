@@ -13,8 +13,9 @@ from dataclasses import dataclass
 from loggerplusplus import loggerplusplus
 
 # ====== Internal Project Imports ======
+from shared_libs.observability import ConfigDumpHelpers
 from shared_libs.pipelines.base import Group
-from shared_libs.pipelines.build import PipelineBuilder
+from shared_libs.pipelines.build import PipelineBuilder, ValidationMessage
 from shared_libs.pipelines.ingest import BlobNormalizer
 from shared_libs.pipelines.search import SearchPipeline
 from shared_libs.pipelines.validation import GraphValidator, ValidationIssue
@@ -46,6 +47,13 @@ class CollectionGraphBuilder:
         """Join structural validation issues into one human-readable line."""
         return "; ".join(f"[{issue.code}] {issue.location}: {issue.message}" for issue in issues)
 
+    @staticmethod
+    def __describe(exc: Exception) -> str:
+        """Render a build failure for the read_technical health: input-free, never a credential."""
+        return ConfigDumpHelpers.redact_text(
+            f"{type(exc).__name__}: {ValidationMessage.describe(exc)}"
+        )
+
     @classmethod
     def build_ingest(
         cls, builder: PipelineBuilder, validator: GraphValidator, stored_blob: dict
@@ -68,7 +76,7 @@ class CollectionGraphBuilder:
             group = builder.build(normalized)
             issues = validator.validate(group)
         except Exception as exc:  # noqa: BLE001 — every build failure is a reportable "not buildable".
-            return GraphBuildOutcome(group=None, error=f"{type(exc).__name__}: {exc}")
+            return GraphBuildOutcome(group=None, error=cls.__describe(exc))
         if issues:
             return GraphBuildOutcome(group=None, error=cls.__format_issues(issues))
         return GraphBuildOutcome(group=group, error=None)
@@ -98,7 +106,7 @@ class CollectionGraphBuilder:
             group = builder.build(resolved)
             issues = validator.validate(group)
         except Exception as exc:  # noqa: BLE001 — every build failure is a reportable "not buildable".
-            return GraphBuildOutcome(group=None, error=f"{type(exc).__name__}: {exc}")
+            return GraphBuildOutcome(group=None, error=cls.__describe(exc))
         if issues:
             return GraphBuildOutcome(group=None, error=cls.__format_issues(issues))
         return GraphBuildOutcome(group=group, error=None)

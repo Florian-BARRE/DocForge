@@ -17,6 +17,7 @@ from shared_libs.pipelines.preview import PreviewGraphError, PreviewInputError, 
 from ...context import CONTEXT
 from ...libs.auth import AuthPrincipal, AuthzGuard, Capability, require
 from ...libs.collection_ref import CollectionRef
+from ...libs.error_redaction import TechnicalTextRedactor
 from ...utils.error_handling import auto_handle_errors
 from .models import PreviewJobAccepted, PreviewJobResult
 from .preview_helpers import CollectionPreviewHelpers
@@ -101,7 +102,8 @@ async def preview_pipeline(
         raise HTTPException(status_code=422, detail=f"Collection {collection_id}: {exc}")
     if result is None:
         raise HTTPException(status_code=404, detail=f"Collection {collection_id} not found.")
-    return result
+    # 6. The failure texts are served raw to this read_technical caller, never their credentials.
+    return TechnicalTextRedactor.preview(result)
 
 
 @router.post(
@@ -219,8 +221,10 @@ async def get_preview_job(
     return PreviewJobResult(
         preview_id=preview_id,
         status=status,
-        result=PreviewResponse(**result) if result is not None else None,
-        error=error,
+        result=TechnicalTextRedactor.preview(PreviewResponse(**result))
+        if result is not None
+        else None,
+        error=TechnicalTextRedactor.text(error),
     )
 
 
