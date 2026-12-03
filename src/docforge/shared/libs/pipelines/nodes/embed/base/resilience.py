@@ -11,6 +11,10 @@
 #   - timeout-splits-sooner: a client TIMEOUT on a multi-text batch splits after ONE attempt (retrying
 #     the same oversized batch only stacks load on a saturated CPU embedder).
 #   - a ProviderSlotTimeout (no limiter slot) and a 429/503 overload are retried but NEVER split.
+#   - a model server still STARTING (refused, or 503 + Retry-After) is waited for outside the limiter
+#     slot, bounded by its cold_start_wait_seconds and at most once per node run (the provider's one
+#     ModelServerStartup, shared by every batch), then the call is retried without spending the retry
+#     budget — max_retries = 0 included (only when the policy carries a startup wait).
 
 # ====== Standard Library Imports ======
 import asyncio
@@ -110,16 +114,30 @@ class ResilientEmbedCalls:
             The aligned outputs, or None when the hook reports the route unsupported.
         """
         if policy.max_retries == 0:
-            return await self._limited(embed_fn, texts, policy)
+            if policy.startup is None:
+                return await self._limited(embed_fn, texts, policy)
+            return await policy.startup.run(lambda: self._limited(embed_fn, texts, policy))
         total_attempts = 1 + policy.max_retries
         last_error: Exception | None = None
-        for attempt in range(1, total_attempts + 1):
+        joined_startup_wait = False  # at most one uncounted retry per call frame
+        attempt = 0
+        while attempt < total_attempts:
+            attempt += 1
             try:
                 return await self._limited(embed_fn, texts, policy)
             except Exception as error:  # noqa: BLE001 — re-raised below unless transient
                 if not self.__is_transient(error):
                     raise
                 last_error = error
+                # A model server still starting outlasts the backoff: join the provider's one wait
+                # (outside the slot; raises when it never gets ready), then retry this attempt from
+                # scratch — once per frame, so a server that stays busy after it spends the budget.
+                startup = policy.startup
+                if not joined_startup_wait and startup is not None and startup.should_wait(error):
+                    joined_startup_wait = True
+                    await startup.await_ready(error)
+                    attempt -= 1
+                    continue
                 split_on_timeout = isinstance(error, httpx.TimeoutException) and len(texts) > 1
                 self.logger.warning(
                     f"Embedder '{self.KIND}' transient error on a {len(texts)}-text batch "

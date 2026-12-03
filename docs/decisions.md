@@ -4,6 +4,19 @@ The technical decisions recorded in this repository (merged pull requests and th
 first, one line each with its reason and its source. Apply them; a change that reverses one is a new
 decision for the maintainer.
 
+## 03/12/2026
+
+- **A starting model server is waited for, within a bound, instead of failing the job**: a sidecar
+  parser, `ocr.paddle` or bge_server call that is refused or answered 503 + `Retry-After` polls
+  `/health` (never faster than once a second) until a 200, at most `cold_start_wait_seconds` (per
+  collection, 300 s by default, at most 3600) and at most once per node run, because a cold start
+  takes minutes and the transient retry gave up after about 3 s. The worker's preflight waits for a
+  server answering "loading" rather than failing the job (this narrows the 02/12 preflight decision);
+  a refused connection, a failed build or rejected credentials still fail at once, and the on-demand
+  collection health and the search query path never wait. The run keeps one deadline: the preflight
+  wait comes out of the job's timeout and the engine gets the rest, so the reaper and arq never kill
+  a job the engine would have timed out cleanly ([architecture.md](architecture.md)).
+
 ## 02/12/2026
 
 - **A model server opens its port before its model is built**: the model loads in the background,

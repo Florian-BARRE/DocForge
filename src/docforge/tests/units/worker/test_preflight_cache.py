@@ -6,6 +6,8 @@
 # exists for and its fail-fast guarantees: within the TTL the 2nd document of a collection SKIPS the
 # probe; a FAILURE is never cached (the next document re-probes, so a recovered endpoint is not stuck
 # failing); a pipeline-blob change re-probes; and a 0 TTL disables the cache (every document probes).
+# The run has ONE deadline: the preflight may wait for a starting model server only within what is
+# left of the job's timeout, and the engine gets what build and preflight left.
 #
 # The sweep is stubbed with a counter (no network). The process-wide cache is reset before each test.
 
@@ -13,7 +15,7 @@ import uuid
 from types import SimpleNamespace
 
 import pytest
-from runner import PipelineRunError, PipelineRunner
+from runner import PipelineRunError, PipelineRunner, core
 from runner.preflight_cache import PreflightCache
 
 import shared_libs.pipelines.ingest.nodes  # noqa: F401 — registers deliver/bundle
@@ -118,19 +120,70 @@ def _source(name: str = "r.pdf") -> SourceDocument:
     return SourceDocument(filename=name, content=b"x", declared_meta={})
 
 
-def _ok_sweep(calls: list[int]):
-    """An async sweep stub that counts invocations and returns a clean (all-pass) result set."""
+def _ok_sweep(calls: list[float], clock: list[float] | None = None, takes: float = 0.0):
+    """An async sweep stub that records each call's wait budget and passes every leaf.
 
-    async def _sweep(group, side, egress_policy):  # noqa: ANN001 — test stub
-        calls.append(1)
+    With a ``clock``, the sweep "takes" ``takes`` seconds of it (a preflight that waited).
+    """
+
+    async def _sweep(group, side, egress_policy, *, startup_wait_budget_seconds):  # noqa: ANN001
+        calls.append(startup_wait_budget_seconds)
+        if clock is not None:
+            clock[0] += takes
         return []  # no non-passing leaves → preflight passes
 
     return _sweep
 
 
+def _engine_timeouts(monkeypatch: pytest.MonkeyPatch) -> list[float]:
+    """Record the timeout the runner hands the engine (the run itself goes on unchanged)."""
+    seen: list[float] = []
+    original = core.FlowEngine.execute
+
+    async def _execute(self, group, run_input, **kwargs):  # noqa: ANN001 — test wrapper
+        seen.append(kwargs["timeout_seconds"])
+        return await original(self, group, run_input, **kwargs)
+
+    monkeypatch.setattr(core.FlowEngine, "execute", _execute)
+    return seen
+
+
+async def test_the_preflight_may_wait_only_within_the_job_timeout(contract, monkeypatch) -> None:
+    """The sweep's wait budget is what is left of the job's timeout (the health call gives none)."""
+    clock = [1000.0]
+    runner = PipelineRunner(clock=lambda: clock[0])
+    calls: list[float] = []
+    monkeypatch.setattr(runner._sweep, "sweep", _ok_sweep(calls))
+    await runner.run(_blob(), _source("a.pdf"), contract, timeout_seconds=600)
+    assert calls == [600.0]
+
+
+async def test_the_engine_gets_what_the_preflight_left(contract, monkeypatch) -> None:
+    """A preflight that waited X s leaves the engine T - X: one deadline for the whole run."""
+    clock = [1000.0]
+    runner = PipelineRunner(clock=lambda: clock[0])
+    monkeypatch.setattr(runner._sweep, "sweep", _ok_sweep([], clock, takes=250.0))
+    timeouts = _engine_timeouts(monkeypatch)
+    await runner.run(_blob(), _source("a.pdf"), contract, timeout_seconds=600)
+    assert timeouts == [350.0]
+
+
+async def test_a_preflight_that_used_the_whole_timeout_fails_before_the_engine(
+    contract, monkeypatch
+) -> None:
+    """Nothing left after the preflight: a named failure, and no stage runs."""
+    clock = [1000.0]
+    runner = PipelineRunner(clock=lambda: clock[0])
+    monkeypatch.setattr(runner._sweep, "sweep", _ok_sweep([], clock, takes=600.0))
+    timeouts = _engine_timeouts(monkeypatch)
+    with pytest.raises(PipelineRunError, match="job timeout reached before the pipeline started"):
+        await runner.run(_blob(), _source("a.pdf"), contract, timeout_seconds=600)
+    assert timeouts == []
+
+
 async def test_second_document_within_ttl_skips_the_probe(runner, contract, monkeypatch) -> None:
     """The cold doc probes once; the next doc on the same warm collection+blob SKIPS the probe."""
-    calls: list[int] = []
+    calls: list[float] = []
     monkeypatch.setattr(runner._sweep, "sweep", _ok_sweep(calls))
     blob = _blob()
     await runner.run(
@@ -144,7 +197,7 @@ async def test_second_document_within_ttl_skips_the_probe(runner, contract, monk
 
 async def test_zero_ttl_disables_the_cache(runner, contract, monkeypatch) -> None:
     """A 0 TTL re-probes every document (the cache is off) — the before-this-fix behaviour."""
-    calls: list[int] = []
+    calls: list[float] = []
     monkeypatch.setattr(runner._sweep, "sweep", _ok_sweep(calls))
     blob = _blob()
     await runner.run(
@@ -158,9 +211,9 @@ async def test_zero_ttl_disables_the_cache(runner, contract, monkeypatch) -> Non
 
 async def test_a_failure_is_not_cached_and_re_probes(runner, contract, monkeypatch) -> None:
     """A failed preflight is NEVER cached: the next document re-probes (a recovered endpoint heals)."""
-    calls: list[int] = []
+    calls: list[float] = []
 
-    async def _flaky_sweep(group, side, egress_policy):  # noqa: ANN001 — test stub
+    async def _flaky_sweep(group, side, egress_policy, *, startup_wait_budget_seconds):  # noqa: ANN001
         calls.append(1)
         if len(calls) == 1:  # first doc: an endpoint is down → fail fast, do NOT cache
             return [
@@ -188,7 +241,7 @@ async def test_a_failure_is_not_cached_and_re_probes(runner, contract, monkeypat
 
 async def test_a_blob_change_re_probes(runner, contract, monkeypatch) -> None:
     """A different pipeline blob re-probes even within the TTL (the blob hash keys the cache)."""
-    calls: list[int] = []
+    calls: list[float] = []
     monkeypatch.setattr(runner._sweep, "sweep", _ok_sweep(calls))
     await runner.run(
         _blob("v1"), _source("a.pdf"), contract, timeout_seconds=30, preflight_cache_ttl_seconds=300

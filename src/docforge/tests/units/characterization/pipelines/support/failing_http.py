@@ -4,7 +4,8 @@
 #     ``post``, or an HTTP status answered (whose ``raise_for_status`` raises the real HTTPStatusError).
 #   - ``FailingProvider.install`` routes every httpx.AsyncClient of the test to a stand-in whose ``post``
 #     always fails that way, counts the posts, and empties the process-wide HttpClientPool (a client
-#     cached by another test must never answer instead).
+#     cached by another test must never answer instead). Its ``get`` (a /health probe) fails the same
+#     way: a provider down for its work route is down for its health route too.
 #   - ``SleepRecorder.install`` replaces ``asyncio.sleep`` so a retry loop's pauses are recorded
 #     instead of waited.
 # Test support only: no production file is touched.
@@ -73,6 +74,12 @@ class FailingProvider:
 
             async def aclose(self) -> None:
                 self.is_closed = True
+
+            async def get(self, url: str, **kwargs: object) -> httpx.Response:
+                request = httpx.Request("GET", f"http://provider.invalid{url}")
+                if provider._failure.raises is not None:
+                    raise provider._failure.raises(request)
+                return httpx.Response(provider._failure.status or 500, request=request)
 
             async def post(self, url: str, **kwargs: object) -> httpx.Response:
                 provider.posts += 1

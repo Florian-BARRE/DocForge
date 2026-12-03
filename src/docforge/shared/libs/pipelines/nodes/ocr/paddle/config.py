@@ -10,17 +10,19 @@ from pydantic import Field, field_validator
 
 # ====== Internal Project Imports ======
 from shared_libs.pipelines.base import TimeoutRetryConfig
+from shared_libs.pipelines.nodes.model_server import ModelServerStartupConfig
 
 # ====== Local Project Imports ======
 from ..base import BaseOcrConfig
 
 
-class OcrPaddleConfig(BaseOcrConfig, TimeoutRetryConfig):
+class OcrPaddleConfig(BaseOcrConfig, TimeoutRetryConfig, ModelServerStartupConfig):
     """PaddleOCR sidecar endpoint (OCR-only) + per-collection timeout/retry.
 
     Mixes the shared network timeout/retry surface (``TimeoutRetryConfig``) onto the empty OCR base:
     the escalation threshold lives on the graph (a ``ScoreBelow`` transition), never in the config.
-    Retry runs through the shared ``NetworkRetry`` loop in the node.
+    Retry runs through the shared ``NetworkRetry`` loop in the node; ``cold_start_wait_seconds``
+    (``ModelServerStartupConfig``) bounds the wait for a sidecar that is still starting.
     """
 
     base_url: str = Field(
