@@ -10,9 +10,6 @@
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import Response
 
-# ====== Internal Project Imports ======
-from config import RUNTIME_CONFIG
-
 # ====== Local Project Imports ======
 from ...context import CONTEXT
 from ...utils.error_handling import auto_handle_errors
@@ -34,7 +31,7 @@ async def metrics() -> Response:
         Response: The Prometheus text exposition with the exposition-format media type.
     """
     # 1. Disabled → behave as if the endpoint does not exist (operator opt-out via config).
-    if not RUNTIME_CONFIG.METRICS_ENABLED:
+    if not CONTEXT.route_settings.service.metrics_enabled:
         raise HTTPException(status_code=404, detail="Metrics are disabled.")
 
     # 2. Refresh the infra gauges (best-effort) and render the whole registry as Prometheus text.

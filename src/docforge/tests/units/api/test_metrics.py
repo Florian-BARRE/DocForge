@@ -15,7 +15,6 @@ from prometheus_client import REGISTRY
 import backend.libs.metrics.search_collectors  # noqa: F401
 from backend import CONTEXT
 from backend.libs.metrics.http_middleware import SCOPE_ROUTE_TEMPLATE, HttpMetricsMiddleware
-from config import RUNTIME_CONFIG
 from shared_libs.services.db.postgresql.tables import JobStatus
 
 
@@ -40,7 +39,7 @@ def stub_infra(monkeypatch):
 def test_metrics_returns_prometheus_text(client, monkeypatch, stub_infra) -> None:
     """GET /metrics returns text/plain with the HTTP series and infra gauges refreshed."""
 
-    monkeypatch.setattr(RUNTIME_CONFIG, "METRICS_ENABLED", True)
+    monkeypatch.setattr(CONTEXT.route_settings.service, "metrics_enabled", True)
 
     response = client.get("/metrics")
     assert response.status_code == 200
@@ -66,7 +65,7 @@ def test_metrics_lists_the_search_series(client, monkeypatch, stub_infra) -> Non
     gauges rely on.
     """
 
-    monkeypatch.setattr(RUNTIME_CONFIG, "METRICS_ENABLED", True)
+    monkeypatch.setattr(CONTEXT.route_settings.service, "metrics_enabled", True)
     body = client.get("/metrics").text
     for name in (
         "docforge_search_runs_total",
@@ -85,7 +84,7 @@ def test_metrics_lists_the_search_series(client, monkeypatch, stub_infra) -> Non
 def test_metrics_exempt_from_auth(client, monkeypatch, stub_infra) -> None:
     """With auth ON and no bearer, /metrics is still served (it lives outside /api/v1)."""
 
-    monkeypatch.setattr(RUNTIME_CONFIG, "METRICS_ENABLED", True)
+    monkeypatch.setattr(CONTEXT.route_settings.service, "metrics_enabled", True)
     monkeypatch.setattr(CONTEXT.auth_settings, "enabled", True)
 
     response = client.get("/metrics")  # no Authorization header
@@ -96,7 +95,7 @@ def test_metrics_exempt_from_auth(client, monkeypatch, stub_infra) -> None:
 def test_metrics_disabled_returns_404(client, monkeypatch) -> None:
     """With METRICS_ENABLED false the endpoint is hidden (404), without unwiring it."""
 
-    monkeypatch.setattr(RUNTIME_CONFIG, "METRICS_ENABLED", False)
+    monkeypatch.setattr(CONTEXT.route_settings.service, "metrics_enabled", False)
     response = client.get("/metrics")
     assert response.status_code == 404
 
@@ -104,7 +103,7 @@ def test_metrics_disabled_returns_404(client, monkeypatch) -> None:
 def test_metrics_method_label_is_bounded(client, monkeypatch, stub_infra) -> None:
     """A forged/junk HTTP verb collapses to method="OTHER" — no unbounded label series minting."""
 
-    monkeypatch.setattr(RUNTIME_CONFIG, "METRICS_ENABLED", True)
+    monkeypatch.setattr(CONTEXT.route_settings.service, "metrics_enabled", True)
 
     # An arbitrary non-standard verb must not become its own metric label.
     client.request("FROBNICATE", "/health")

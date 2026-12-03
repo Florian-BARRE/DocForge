@@ -16,7 +16,6 @@ from fastapi import HTTPException
 from loggerplusplus import loggerplusplus
 
 # ====== Internal Project Imports ======
-from config import RUNTIME_CONFIG
 from shared_libs.services.db.postgresql.apis.job_api import (
     FailureAggregates,
     TimeseriesAggregates,
@@ -102,11 +101,11 @@ class WorkersLiveHelpers:
         raise TypeError("WorkersLiveHelpers is a static-only class and cannot be instantiated.")
 
     @staticmethod
-    def _is_alive(last_seen: datetime | None, now: datetime) -> bool:
+    def _is_alive(last_seen: datetime | None, now: datetime, threshold_seconds: int) -> bool:
         """Whether a heartbeat is fresher than the liveness threshold (None → not alive)."""
         if last_seen is None:
             return False
-        return (now - last_seen).total_seconds() <= RUNTIME_CONFIG.WORKER_ALIVE_THRESHOLD_SECONDS
+        return (now - last_seen).total_seconds() <= threshold_seconds
 
     @staticmethod
     def assemble(
@@ -114,6 +113,8 @@ class WorkersLiveHelpers:
         running_jobs: list[Any],
         allowed_collections: set[str] | None = None,
         now: datetime | None = None,
+        *,
+        alive_threshold_seconds: int,
     ) -> WorkersLive:
         """
         Fuse heartbeat rows and RUNNING job rows into one liveness-aware workers view.
@@ -137,6 +138,7 @@ class WorkersLiveHelpers:
             allowed_collections (set[str] | None): Collection ids whose jobs may be surfaced, or None
                 for unrestricted (full-access / wildcard) callers.
             now (datetime | None): The reference instant for staleness (defaults to now, UTC).
+            alive_threshold_seconds (int): Heartbeat age under which a worker counts as alive.
 
         Returns:
             WorkersLive: One WorkerActivity per known worker, ordered by worker id.
@@ -182,7 +184,9 @@ class WorkersLiveHelpers:
                     worker_name=getattr(heartbeat, "worker_name", None)
                     if heartbeat is not None
                     else None,
-                    alive=WorkersLiveHelpers._is_alive(last_seen, reference),
+                    alive=WorkersLiveHelpers._is_alive(
+                        last_seen, reference, alive_threshold_seconds
+                    ),
                     busy=bool(jobs),
                     last_seen=last_seen,
                     started_at=heartbeat.started_at if heartbeat is not None else None,

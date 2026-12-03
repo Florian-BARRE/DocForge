@@ -10,7 +10,6 @@ import uuid
 from fastapi import APIRouter, Depends, HTTPException
 
 # ====== Internal Project Imports ======
-from config import RUNTIME_CONFIG
 from shared_libs.pipelines.ingest import BlobNormalizationError, BlobNormalizer
 
 # ====== Local Project Imports ======
@@ -106,7 +105,7 @@ async def reingest_collection(
     # 4b. A LARGE reingest must be acknowledged (409 estimate_required carries the estimate over the
     #     SAME targets, priced on the replayed stages only when replay_from is set).
     await ReingestEstimateGate(
-        CONTEXT.estimate_service, RUNTIME_CONFIG.CORPUS_REINGEST_CONFIRM_THRESHOLD
+        CONTEXT.estimate_service, CONTEXT.route_settings.bulk.reingest_confirm_threshold
     ).require(
         collection_id,
         len(matched),
@@ -123,11 +122,13 @@ async def reingest_collection(
     result = await service.enqueue_capped(
         collection,
         matched,
-        RUNTIME_CONFIG.CORPUS_MAX_REINGEST_FANOUT,
+        CONTEXT.route_settings.bulk.max_reingest_fanout,
         force=request.force,
         replay_from=request.replay_from,
         admission=QueueAdmission(
-            CONTEXT.queue, RUNTIME_CONFIG.QUEUE_MAX_DEPTH, RUNTIME_CONFIG.QUEUE_RETRY_AFTER_SECONDS
+            CONTEXT.queue,
+            CONTEXT.route_settings.bulk.queue_max_depth,
+            CONTEXT.route_settings.bulk.queue_retry_after_seconds,
         ),
     )
     return BulkReingestAccepted(

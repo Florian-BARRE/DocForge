@@ -189,9 +189,8 @@ def test_bulk_delete_caps_selection_and_signals(client, monkeypatch) -> None:
     silent — delete is convergent, so the caller re-runs the same selector for the remainder.
     """
     from backend.context import CONTEXT
-    from config import RUNTIME_CONFIG
 
-    monkeypatch.setattr(RUNTIME_CONFIG, "CORPUS_MAX_DELETE_SELECTION", 2)
+    monkeypatch.setattr(CONTEXT.route_settings.bulk, "max_delete_selection", 2)
     # The bounded probe fetches cap + 1 ids; the DB honours the limit, so it returns 3 (2 kept + 1
     # signalling more remain). The mock returns exactly what the limited query would.
     matched = [uuid.uuid4() for _ in range(3)]
@@ -337,10 +336,9 @@ def test_bulk_reingest_filter_fans_out(client, monkeypatch) -> None:
 
 def test_bulk_reingest_caps_fanout(client, monkeypatch) -> None:
     from backend.context import CONTEXT
-    from config import RUNTIME_CONFIG
 
     _patch_pipeline_validation(monkeypatch)
-    monkeypatch.setattr(RUNTIME_CONFIG, "CORPUS_MAX_REINGEST_FANOUT", 2)
+    monkeypatch.setattr(CONTEXT.route_settings.bulk, "max_reingest_fanout", 2)
     matched = [uuid.uuid4() for _ in range(5)]
     docs = [SimpleNamespace(id=i, collection_id=COLLECTION_ID) for i in matched[:2]]
     jobs = [SimpleNamespace(id=uuid.uuid4()) for _ in docs]
@@ -417,10 +415,9 @@ def _estimate(cost: float = 2.5) -> SimpleNamespace:
 
 def test_bulk_reingest_above_threshold_is_409_estimate_required(client, monkeypatch) -> None:
     from backend.context import CONTEXT
-    from config import RUNTIME_CONFIG
 
     _patch_pipeline_validation(monkeypatch)
-    monkeypatch.setattr(RUNTIME_CONFIG, "CORPUS_REINGEST_CONFIRM_THRESHOLD", 2)
+    monkeypatch.setattr(CONTEXT.route_settings.bulk, "reingest_confirm_threshold", 2)
     matched = [uuid.uuid4() for _ in range(3)]
     reingest = AsyncMock()
     estimate = AsyncMock(return_value=_estimate())
@@ -442,10 +439,9 @@ def test_bulk_reingest_above_threshold_is_409_estimate_required(client, monkeypa
 
 def test_bulk_reingest_confirm_estimate_proceeds(client, monkeypatch) -> None:
     from backend.context import CONTEXT
-    from config import RUNTIME_CONFIG
 
     _patch_pipeline_validation(monkeypatch)
-    monkeypatch.setattr(RUNTIME_CONFIG, "CORPUS_REINGEST_CONFIRM_THRESHOLD", 2)
+    monkeypatch.setattr(CONTEXT.route_settings.bulk, "reingest_confirm_threshold", 2)
     matched = [uuid.uuid4() for _ in range(3)]
     docs = [SimpleNamespace(id=i, collection_id=COLLECTION_ID) for i in matched]
     jobs = [SimpleNamespace(id=uuid.uuid4()) for _ in docs]
@@ -467,11 +463,10 @@ def test_bulk_reingest_confirm_estimate_proceeds(client, monkeypatch) -> None:
 
 def test_bulk_reingest_saturated_queue_is_429_with_retry_after(client, monkeypatch) -> None:
     from backend.context import CONTEXT
-    from config import RUNTIME_CONFIG
 
     _patch_pipeline_validation(monkeypatch)
-    monkeypatch.setattr(RUNTIME_CONFIG, "QUEUE_MAX_DEPTH", 10)
-    monkeypatch.setattr(RUNTIME_CONFIG, "QUEUE_RETRY_AFTER_SECONDS", 33)
+    monkeypatch.setattr(CONTEXT.route_settings.bulk, "queue_max_depth", 10)
+    monkeypatch.setattr(CONTEXT.route_settings.bulk, "queue_retry_after_seconds", 33)
     matched = [uuid.uuid4() for _ in range(3)]
     reingest = AsyncMock()
     enqueue = AsyncMock()
@@ -493,10 +488,9 @@ def test_bulk_reingest_saturated_queue_is_429_with_retry_after(client, monkeypat
 
 def test_bulk_reingest_admission_discounts_running_documents(client, monkeypatch) -> None:
     from backend.context import CONTEXT
-    from config import RUNTIME_CONFIG
 
     _patch_pipeline_validation(monkeypatch)
-    monkeypatch.setattr(RUNTIME_CONFIG, "QUEUE_MAX_DEPTH", 10)
+    monkeypatch.setattr(CONTEXT.route_settings.bulk, "queue_max_depth", 10)
     matched = [uuid.uuid4() for _ in range(3)]
     database = _reingest_database(matched, [], AsyncMock())
     # Two of the three targets already run — only one job would be enqueued, which fits (9 + 1).

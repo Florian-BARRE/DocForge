@@ -34,6 +34,7 @@ if TYPE_CHECKING:
     from .libs.preview import PreviewService
     from .libs.ratelimit import RateLimitSettings
     from .libs.reading import DocumentReader
+    from .libs.route_settings import RouteSettings
     from .libs.search import ChunkBrowser, QueryEmbedderProbe, SearchService
     from .utils.queue import QueueClient
 
@@ -58,6 +59,9 @@ class CONTEXT:
     rate_limit_settings: RateLimitSettings
     audit_settings: AuditSettings
     authenticator: Authenticator
+
+    # ── Route settings (built once from the runtime configuration, read by the routers per request) ──
+    route_settings: RouteSettings
 
     # ── Pipeline design surface ──────────────────────────────────────────────
     pipeline_builder: PipelineBuilder

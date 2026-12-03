@@ -108,7 +108,12 @@ async def live_workers(
     #    card ages out within one reaper cycle instead of on every poll.
     heartbeats = await CONTEXT.database.jobs.list_heartbeats()
     running = await CONTEXT.database.jobs.list_active_with_names()
-    return WorkersLiveHelpers.assemble(heartbeats, running, allowed_collections=allowed)
+    return WorkersLiveHelpers.assemble(
+        heartbeats,
+        running,
+        allowed_collections=allowed,
+        alive_threshold_seconds=CONTEXT.route_settings.jobs.worker_alive_threshold_seconds,
+    )
 
 
 @router.get("/queue", response_model=QueueDepth)

@@ -75,6 +75,8 @@ async def list_jobs(
         "next' order, pair with status=pending), shortest-first for duration, a-z for status.",
     ),
     limit: int = Query(
+        # Read at import, not injected: this default is part of the OpenAPI contract, fixed when the
+        # route is declared (before the composition root runs); the per-request clamp is injected.
         default=RUNTIME_CONFIG.JOBS_MAX_PAGE_SIZE,
         ge=1,
         description="Page size, clamped down to JOBS_MAX_PAGE_SIZE. Defaults to that ceiling.",
@@ -104,7 +106,7 @@ async def list_jobs(
     JobScopeHelpers.assert_fleet_or_scoped(principal, collection_id)
 
     # 2. Clamp the page size so a client can never demand an unbounded scan of the job table.
-    page_size = min(limit, RUNTIME_CONFIG.JOBS_MAX_PAGE_SIZE)
+    page_size = min(limit, CONTEXT.route_settings.paging.jobs_max_page_size)
 
     # 3. Normalise the request filters for the data layer: the status literals map to the enum, and
     #    'newest' selects DESC (FIFO/oldest-first otherwise).

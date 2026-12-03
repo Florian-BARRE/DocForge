@@ -20,7 +20,6 @@ from backend.context import CONTEXT
 from backend.libs.auth.principal import AuthPrincipal
 from backend.routers.jobs.monitoring_routes import queue_depth
 from backend.routers.jobs.router import list_jobs
-from config import RUNTIME_CONFIG
 from shared_libs.services.db.postgresql.tables import JobStatus
 
 COLL_A = "11111111-1111-1111-1111-111111111111"
@@ -69,7 +68,7 @@ async def test_list_jobs_clamps_limit_to_the_ceiling(fastapi_app, monkeypatch) -
         principal=_full(),
     )
 
-    ceiling = RUNTIME_CONFIG.JOBS_MAX_PAGE_SIZE
+    ceiling = CONTEXT.route_settings.paging.jobs_max_page_size
     assert result.limit == ceiling
     assert result.offset == 10
     assert result.total == 4200

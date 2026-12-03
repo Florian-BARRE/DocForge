@@ -9,9 +9,6 @@ import uuid
 # ====== Third-Party Library Imports ======
 from fastapi import APIRouter, Depends, HTTPException, Query
 
-# ====== Internal Project Imports ======
-from config import RUNTIME_CONFIG
-
 # ====== Local Project Imports ======
 from ...context import CONTEXT
 from ...libs.auth import AuthPrincipal, AuthzGuard, Capability, require
@@ -105,7 +102,7 @@ async def cancel_job(
     # 2b. A forced stop of a rebuild that is still copying would lift its ingest lock — refuse.
     if action == CancelAction.FORCE:
         await IndexRebuildGuards.assert_force_cancel_safe(
-            CONTEXT.database, job, RUNTIME_CONFIG.WORKER_ALIVE_THRESHOLD_SECONDS
+            CONTEXT.database, job, CONTEXT.route_settings.jobs.worker_alive_threshold_seconds
         )
 
     # 3. Cooperative stop of a running job: flag it; it winds down at its next stage boundary.

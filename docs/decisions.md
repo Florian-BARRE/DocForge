@@ -6,6 +6,14 @@ decision for the maintainer.
 
 ## 03/12/2026
 
+- **The routers receive their per-request settings, read once by the entry point**: `app/entrypoint.py`
+  builds one `RouteSettings` (paging ceilings, bulk and queue-admission bounds, preview caps, job read
+  settings, import staging, service identity and debug switch) and publishes it as
+  `CONTEXT.route_settings`; no router nor the error handler reads `RUNTIME_CONFIG`. Four reads stay,
+  because they are OpenAPI contract values fixed when a route or a model is declared, before the
+  composition root runs: the `limit` defaults of `GET /audit`, the explorer document list and
+  `GET /jobs`, and the `chunk_ids` bound of the bulk chunk toggle. Removing them means building those
+  routers in factories, a separate decision. Tests override a value on `CONTEXT.route_settings`.
 - **A failure text reaches a caller without `read_technical` only as a public category**: a job's
   `error` (job list and status) and a document's `failure_reason` are served as a fixed sentence of a
   closed category derived from the stored `error_type` (`provider_unreachable`, `timeout`,
