@@ -323,10 +323,12 @@
       "DocumentStatus": {
         "kind": "enum",
         "members": {
+          "CANCELLED": "cancelled",
           "DONE": "done",
           "FAILED": "failed",
           "PENDING": "pending",
-          "PROCESSING": "processing"
+          "PROCESSING": "processing",
+          "UNKNOWN": "unknown"
         },
         "qualified_name": "docforge_sdk.models._shared.DocumentStatus"
       },
@@ -1157,10 +1159,12 @@
       "DocumentStatus": {
         "kind": "enum",
         "members": {
+          "CANCELLED": "cancelled",
           "DONE": "done",
           "FAILED": "failed",
           "PENDING": "pending",
-          "PROCESSING": "processing"
+          "PROCESSING": "processing",
+          "UNKNOWN": "unknown"
         },
         "qualified_name": "docforge_sdk.models._shared.DocumentStatus"
       },
@@ -1277,7 +1281,8 @@
           "DOWN": "down",
           "EMPTY": "empty",
           "INGEST_UNAVAILABLE": "ingest_unavailable",
-          "OPERATIONAL": "operational"
+          "OPERATIONAL": "operational",
+          "UNKNOWN": "unknown"
         },
         "qualified_name": "docforge_sdk.models.health.HealthVerdict"
       },
@@ -1439,9 +1444,11 @@
         "kind": "enum",
         "members": {
           "AUTH_FAILED": "auth_failed",
+          "BLOCKED": "blocked",
           "NOT_CONFIGURED": "not_configured",
           "OK": "ok",
           "SKIPPED": "skipped",
+          "UNKNOWN": "unknown",
           "UNREACHABLE": "unreachable"
         },
         "qualified_name": "docforge_sdk.models.health.ProbeStatus"
@@ -2133,7 +2140,8 @@
           "DOWN": "down",
           "EMPTY": "empty",
           "INGEST_UNAVAILABLE": "ingest_unavailable",
-          "OPERATIONAL": "operational"
+          "OPERATIONAL": "operational",
+          "UNKNOWN": "unknown"
         },
         "qualified_name": "docforge_sdk.models.health.HealthVerdict"
       },
@@ -2155,9 +2163,11 @@
         "kind": "enum",
         "members": {
           "AUTH_FAILED": "auth_failed",
+          "BLOCKED": "blocked",
           "NOT_CONFIGURED": "not_configured",
           "OK": "ok",
           "SKIPPED": "skipped",
+          "UNKNOWN": "unknown",
           "UNREACHABLE": "unreachable"
         },
         "qualified_name": "docforge_sdk.models.health.ProbeStatus"

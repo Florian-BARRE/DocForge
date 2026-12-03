@@ -3,12 +3,11 @@
 # models: the bare-root liveness payload (HealthStatus) AND the on-demand collection-health probe
 # (GET /collections/{id}/health) — the per-provider reachability sweep, index facts and the rolled-up
 # 5-state verdict, plus the summary the collection LIST attaches to every item: the structural verdict,
-# the last RECORDED probe of the current blobs (outcome + date) and batched DB counters. The list
-# enums are tolerant (an unknown value parses as UNKNOWN), so a newer server never breaks the list.
+# the last RECORDED probe of the current blobs (outcome + date) and batched DB counters. The served
+# enums are tolerant (an unknown value parses as UNKNOWN), so a newer server never breaks a response.
 
 # ====== Standard Library Imports ======
 from datetime import datetime
-from enum import StrEnum
 from typing import Literal
 
 # ====== Third-Party Library Imports ======
@@ -33,23 +32,30 @@ class HealthStatus(BaseModel):
     status: str = Field(description="Liveness marker — always 'ok' when the app is serving.")
 
 
-class ProbeStatus(StrEnum):
+class ProbeStatus(TolerantStrEnum):
     """
     The outcome of probing one provider-hosted node for reachability.
+
+    Tolerant: a value a newer server adds parses as ``UNKNOWN`` instead of failing the health probe.
 
     Members:
         OK: The endpoint answered (any non-auth status) — reachable with accepted credentials.
         UNREACHABLE: The endpoint never answered (DNS/refused/timeout) or the probe timed out.
         AUTH_FAILED: The endpoint answered but rejected the credentials (HTTP 401/403).
+        BLOCKED: The endpoint's host is not on the server's egress allowlist — refused without
+            probing.
         NOT_CONFIGURED: A provider that was expected in the graph is absent (nothing to probe).
         SKIPPED: A local action leaf with no endpoint to probe (no preflight override).
+        UNKNOWN: A value this SDK does not know (sent by a newer server); never sent by the server.
     """
 
     OK = "ok"
     UNREACHABLE = "unreachable"
     AUTH_FAILED = "auth_failed"
+    BLOCKED = "blocked"
     NOT_CONFIGURED = "not_configured"
     SKIPPED = "skipped"
+    UNKNOWN = "unknown"
 
 
 class ProviderProbeResult(BaseModel):
@@ -89,9 +95,11 @@ class ProviderProbeResult(BaseModel):
     )
 
 
-class HealthVerdict(StrEnum):
+class HealthVerdict(TolerantStrEnum):
     """
     The rolled-up operational verdict of a collection — five honest states, not a binary up/down.
+
+    Tolerant: a value a newer server adds parses as ``UNKNOWN`` instead of failing the health probe.
 
     Members:
         OPERATIONAL: Index populated, both graphs build, every used provider reachable.
@@ -100,6 +108,7 @@ class HealthVerdict(StrEnum):
         INGEST_UNAVAILABLE: The ingest pipeline is structurally invalid — new documents cannot be
             ingested; an existing index stays searchable, so this is NOT a global outage.
         DOWN: Search itself cannot be served (broken search graph or unreachable query embedder).
+        UNKNOWN: A value this SDK does not know (sent by a newer server); never sent by the server.
     """
 
     OPERATIONAL = "operational"
@@ -107,6 +116,7 @@ class HealthVerdict(StrEnum):
     DEGRADED = "degraded"
     INGEST_UNAVAILABLE = "ingest_unavailable"
     DOWN = "down"
+    UNKNOWN = "unknown"
 
 
 class IngestHealth(BaseModel):
