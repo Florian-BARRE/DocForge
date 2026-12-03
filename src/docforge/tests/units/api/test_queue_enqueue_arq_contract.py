@@ -43,7 +43,7 @@ async def test_enqueue_ingest_wire_payload_has_no_stray_kwargs(fastapi_app) -> N
     onto the wire (which would be stuffed into the task args and crash the worker at dispatch)."""
 
     pool, fake = await _fake_pool()
-    client = QueueClient("redis://localhost:6379")
+    client = QueueClient("redis://localhost:6379", job_expires_seconds=86400)
     client._pool = pool
     try:
         await client.enqueue_ingest("doc-1", "job-1")

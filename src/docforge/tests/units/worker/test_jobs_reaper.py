@@ -1,23 +1,21 @@
 # ====== Code Summary ======
 # Stuck-job reaper — the recovery path for jobs orphaned by a worker hot-reload/crash.
 #
-# Three surfaces:
+# Two surfaces:
 #   * JobApi.list_stale — the PREDICATE: RUNNING-only, DB-clock cutoff (so PENDING/DONE/FAILED and
 #     recently-updated RUNNING rows are never candidates). Proven by compiling the real statement.
 #   * JobsFacade.reap_stale — the ORCHESTRATION: each stale job marked FAILED + its document FAILED,
 #     the reaped ids returned; nothing stale => a clean no-op.
-#   * reap_stuck_jobs — the CRON coroutine: honours WORKER_REAP_ENABLED and forwards the threshold.
+#   (the reap_stuck_jobs CRON coroutine is covered in test_reaper_cron.py).
 #
 # Postgres is fully mocked (same session-yielding stub as test_ingestion_facade.py).
 
 import datetime as _dt
-import sys
 import uuid
 from contextlib import asynccontextmanager
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
-from jobs_settings_fake import reaper_settings
 from sqlalchemy.dialects import postgresql
 
 from shared_libs.services.db.facades import JobsFacade
@@ -331,100 +329,6 @@ async def test_reap_over_job_timeout_is_a_noop_when_nothing_is_over_job_timeout(
     assert reaped == []
     mark_terminal.assert_not_awaited()
     set_status.assert_not_awaited()
-
-
-# --------------------------------------------------------------------------- #
-# reap_stuck_jobs — the cron coroutine
-# --------------------------------------------------------------------------- #
-
-
-def _reaper_module(worker_jobs_modules):
-    """The jobs.reaper module (imported as a side effect of the worker_jobs_modules fixture)."""
-    _ = worker_jobs_modules  # forces the one-time fake-backend import of the jobs package
-    return sys.modules["jobs.reaper"]
-
-
-def _fake_context(
-    *,
-    enabled: bool,
-    reap_stale: AsyncMock,
-    reap_over_job_timeout: AsyncMock | None = None,
-    prune: AsyncMock | None = None,
-) -> SimpleNamespace:
-    return SimpleNamespace(
-        jobs_settings=SimpleNamespace(reaper=reaper_settings(enabled=enabled)),
-        database=SimpleNamespace(
-            jobs=SimpleNamespace(
-                reap_stale=reap_stale,
-                reap_over_job_timeout=reap_over_job_timeout or AsyncMock(return_value=[]),
-                prune_stale_heartbeats=prune or AsyncMock(return_value=[]),
-            )
-        ),
-        logger=MagicMock(),
-    )
-
-
-async def test_reap_stuck_jobs_reaps_and_returns_ids_when_enabled(
-    worker_jobs_modules, monkeypatch
-) -> None:
-    reaper = _reaper_module(worker_jobs_modules)
-    killed_ids = [uuid.uuid4(), uuid.uuid4()]
-    over_job_timeout_ids = [uuid.uuid4()]
-    reap_stale = AsyncMock(return_value=killed_ids)
-    reap_over_job_timeout = AsyncMock(return_value=over_job_timeout_ids)
-    prune = AsyncMock(return_value=["worker-dead-1"])
-    monkeypatch.setattr(
-        reaper,
-        "CONTEXT",
-        _fake_context(
-            enabled=True,
-            reap_stale=reap_stale,
-            reap_over_job_timeout=reap_over_job_timeout,
-            prune=prune,
-        ),
-    )
-
-    result = await reaper.reap_stuck_jobs({})
-
-    # Dead-worker path: BOTH cutoffs — the silence threshold AND the heartbeat-veto cutoff (a fresh
-    # heartbeat vetoes the reap), so it is called with (WORKER_REAP_STALE_SECONDS, WORKER_PRUNE_STALE_SECONDS).
-    reap_stale.assert_awaited_once_with(1200, 180)
-    # Job-level watchdog path: the default job timeout, the over-job timeout grace, and the SAME heartbeat cutoff
-    # reap_stale uses (WORKER_PRUNE_STALE_SECONDS) so the fresh/stale boundary is shared — the two paths
-    # stay disjoint (a job is a dead-worker orphan OR a live-worker wedge, never both).
-    reap_over_job_timeout.assert_awaited_once_with(
-        1800.0, 300.0, 180, rebuild_job_timeout_seconds=7200.0
-    )
-    # The reaper cron ALSO prunes crashed workers' stale heartbeats (moved off GET /workers/live).
-    prune.assert_awaited_once_with(180)
-    # The returned ids are the UNION of both reap paths (killed-worker first, over-job timeout appended).
-    assert result == [str(job_id) for job_id in killed_ids + over_job_timeout_ids]
-
-
-async def test_reap_stuck_jobs_is_a_noop_when_disabled(worker_jobs_modules, monkeypatch) -> None:
-    reaper = _reaper_module(worker_jobs_modules)
-    reap_stale = AsyncMock(return_value=[uuid.uuid4()])
-    reap_over_job_timeout = AsyncMock(return_value=[uuid.uuid4()])
-    prune = AsyncMock(return_value=[uuid.uuid4()])
-    monkeypatch.setattr(
-        reaper,
-        "CONTEXT",
-        _fake_context(
-            enabled=False,
-            reap_stale=reap_stale,
-            reap_over_job_timeout=reap_over_job_timeout,
-            prune=prune,
-        ),
-    )
-
-    result = await reaper.reap_stuck_jobs({})
-
-    assert result == []
-    reap_stale.assert_not_awaited()
-    # Neither reap condition nor the prune runs when disabled (the cron isn't registered; a direct
-    # call is a full no-op).
-    reap_over_job_timeout.assert_not_awaited()
-    prune.assert_not_awaited()
 
 
 # --------------------------------------------------------------------------- #

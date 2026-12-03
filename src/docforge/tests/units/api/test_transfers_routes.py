@@ -413,7 +413,7 @@ async def test_stage_upload_accepts_within_limit(fastapi_app) -> None:
 def _queue_with_fake_pool(fastapi_app):
     """A QueueClient whose lazy pool is pre-seeded with an AsyncMock (no Redis touched)."""
 
-    client = QueueClient("redis://localhost:6379")
+    client = QueueClient("redis://localhost:6379", job_expires_seconds=86400)
     pool = AsyncMock()
     client._pool = pool
     return client, pool

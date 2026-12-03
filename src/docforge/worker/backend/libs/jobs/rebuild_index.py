@@ -132,7 +132,8 @@ async def rebuild_collection_index(
         CONTEXT.logger.info(f"Skipping rebuild job {job_id} (status={state}) at dequeue")
         return {"skipped": True}
     # 1. Claim the job (PENDING → RUNNING, a conditional update): a cancel that committed after the
-    #    read above wins, and the rebuild never starts.
+    #    read above wins, and the rebuild never starts. A hard cancel landing between this claim and
+    #    the ``try`` below leaves the row RUNNING: the reaper (reap_stale / the watchdog) recovers it.
     claimed = await database.jobs.mark_running(
         job_uuid,
         worker_id=CONTEXT.worker_id,

@@ -231,6 +231,10 @@ class RUNTIME_CONFIG(EnvConfigLoader):
     # Backpressure: a BULK enqueue whose size would push the arq queue depth past this is refused 429
     # (+ Retry-After). A single upload/reingest is never gated. 0 disables.
     QUEUE_MAX_DEPTH: int = env("QUEUE_MAX_DEPTH", cast=int, default=2000)
+    # How long a queued message may wait for a worker before arq drops it unrun (arq's own default is
+    # 24h, shorter than a deep backlog drains). A message that expires anyway is caught by the worker's
+    # reaper (the job fails as lost_from_queue, the document re-ingestable).
+    QUEUE_JOB_EXPIRES_SECONDS: int = env("QUEUE_JOB_EXPIRES_SECONDS", cast=int, default=1209600)
     # The Retry-After (seconds) hint sent with a queue_saturated 429.
     QUEUE_RETRY_AFTER_SECONDS: int = env("QUEUE_RETRY_AFTER_SECONDS", cast=int, default=60)
     # Per-call cap on a bulk DELETE selection: a filter selector matching MORE than this deletes only

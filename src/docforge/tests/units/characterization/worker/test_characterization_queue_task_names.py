@@ -64,7 +64,7 @@ def queue_client_class():
 async def _task_names_enqueued_by(queue_client_class, method_name: str) -> list[str]:
     """Run one enqueue method against a fresh fakeredis-backed ArqRedis; return the wire task names."""
     fake = fakeredis.FakeAsyncRedis()
-    client = queue_client_class("redis://localhost:6379")
+    client = queue_client_class("redis://localhost:6379", job_expires_seconds=86400)
     client._pool = ArqRedis(connection_pool=fake.connection_pool)
     try:
         await _CALLS[method_name](client)

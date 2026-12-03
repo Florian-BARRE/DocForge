@@ -54,6 +54,7 @@ _BY_ERROR_TYPE: dict[str, FailureCategory] = {
     "ParseMemoryExceededError": FailureCategory.DOCUMENT_UNPROCESSABLE,
     # Lifecycle.
     "worker_killed": FailureCategory.WORKER_INTERRUPTED,
+    "lost_from_queue": FailureCategory.WORKER_INTERRUPTED,
     "rebuild_incomplete": FailureCategory.INCOMPLETE,
 }
 

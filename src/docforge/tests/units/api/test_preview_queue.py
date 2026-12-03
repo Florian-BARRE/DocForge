@@ -17,7 +17,7 @@ from backend.utils import queue as queue_mod
 
 def _client_with_fake_job(monkeypatch, status, info):
     """Build a QueueClient whose arq Job returns the given status + result_info."""
-    client = queue_mod.QueueClient("redis://localhost:6379")
+    client = queue_mod.QueueClient("redis://localhost:6379", job_expires_seconds=86400)
     client._pool = object()  # non-None so __get_pool short-circuits (no real connection)
     fake_job = SimpleNamespace(
         status=AsyncMock(return_value=status),

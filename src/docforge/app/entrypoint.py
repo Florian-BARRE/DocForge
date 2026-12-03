@@ -159,7 +159,9 @@ def _build_app() -> FastAPI:
             region=RUNTIME_CONFIG.S3_REGION,
         ),
     )
-    CONTEXT.queue = QueueClient(RUNTIME_CONFIG.REDIS_URL)
+    CONTEXT.queue = QueueClient(
+        RUNTIME_CONFIG.REDIS_URL, job_expires_seconds=RUNTIME_CONFIG.QUEUE_JOB_EXPIRES_SECONDS
+    )
 
     # 3b. Search execution — the graph-based search pipeline runs inline (not the arq worker). The
     # runner is stateless; the read port is constructed per-request from the database facade.

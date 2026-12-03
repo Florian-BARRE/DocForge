@@ -144,6 +144,7 @@ def _assert_no_leak(text: str) -> None:
         ("BlobNormalizationError", FailureCategory.INVALID_CONFIGURATION),
         ("ParseSubprocessError", FailureCategory.DOCUMENT_UNPROCESSABLE),
         ("worker_killed", FailureCategory.WORKER_INTERRUPTED),
+        ("lost_from_queue", FailureCategory.WORKER_INTERRUPTED),
         ("SomethingNobodyKnows", FailureCategory.INTERNAL),
         (None, FailureCategory.INTERNAL),
     ],

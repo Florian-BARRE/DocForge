@@ -49,6 +49,8 @@ async def sync_document_metadata(
 
     # 1. Claim the tracked job (PENDING → RUNNING, a conditional update). A row no longer pending
     #    (cancelled, abandoned, reaped, or a zombie re-delivery of a finished sync) is refused: skip it.
+    #    A hard cancel landing between this claim and the ``try`` below leaves the row RUNNING: the
+    #    reaper (reap_stale / the watchdog) recovers it.
     claimed = await database.jobs.mark_running(
         job_uuid,
         worker_id=CONTEXT.worker_id,

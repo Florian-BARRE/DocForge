@@ -116,3 +116,19 @@ opt-in profiles (`mineru`, `dots_ocr`) off. Old preview tags are deleted by hand
 Schema changes ship as Alembic migrations. On deploy, run
 `alembic -c /app/shared/alembic.ini upgrade head` inside `docforge_app` (env.py runs async on asyncpg —
 no psycopg2 in the runtime image). Migrations are additive and reviewed for zero-downtime where possible.
+
+### The job queue across an upgrade
+
+Redis runs without persistence: recreating `docforge_redis` (a new image, a host restart) empties the
+arq queue, while the job rows stay `pending` in Postgres. Let the queue drain (`docforge_arq_queue_depth`
+at 0) before an upgrade that recreates Redis. A queued job whose message is lost anyway (an emptied
+queue, or a message older than `QUEUE_JOB_EXPIRES_SECONDS`) is failed by the worker's reaper as
+`lost_from_queue` once it is older than `WORKER_REAP_STALE_SECONDS`: its locks are released and its
+document is re-ingestable. Keep the reaper on (`WORKER_REAP_ENABLED=true`) outside debugging; with it
+off, only a manual cancel releases a lost or orphaned job.
+
+The lost-queued pass reads the queue with `ZCARD` and `ZRANGE` on `arq:queue`, then `STRLEN` (pipelined)
+and `MGET` on the `arq:job:*` definitions, in chunks of 200, skipping any definition over 16 KiB. A
+Redis that restricts commands (an ACL, a managed offering) must allow these four for the worker's user,
+on top of what arq itself needs. A queue deeper than 50 000 members, or a Redis error, skips the pass
+for that tick; the other reaper passes still run.

@@ -1,7 +1,8 @@
 # ====== Code Summary ======
 # JobsFacade — the ingestion-observability surface (job lifecycle, stage-event timeline, dashboard
 # queries, reaper), each call in its own transaction. A thin orchestrator: every public method
-# delegates to JobQueryOps (reads), JobLifecycleOps (writes) or JobReaperOps (force-termination);
+# delegates to JobQueryOps (reads), JobLifecycleOps (writes), JobReaperOps (force-termination) or
+# JobLostQueueOps (queued jobs the queue lost);
 # the public names and signatures are the contract callers rely on. Pure Postgres, via JobApi.
 
 # ====== Standard Library Imports ======
@@ -31,6 +32,7 @@ from shared_libs.services.db.trace import TraceRefs
 
 # ====== Local Project Imports ======
 from .job_lifecycle_ops import JobLifecycleOps
+from .job_lost_queue_ops import JobLostQueueOps
 from .job_query_ops import JobQueryOps
 from .job_reaper_ops import JobReaperOps
 
@@ -43,6 +45,7 @@ class JobsFacade(LoggerClass):
         self._queries = JobQueryOps(postgres)
         self._lifecycle = JobLifecycleOps(postgres)
         self._reaper = JobReaperOps(postgres)
+        self._lost_queue = JobLostQueueOps(postgres, self._reaper)
 
     # ---------------------- Reads (JobQueryOps) ---------------------- #
     async def get(self, job_id: uuid.UUID) -> Job | None:
@@ -375,6 +378,16 @@ class JobsFacade(LoggerClass):
     async def reclaim_worker_jobs(self, worker_id: str) -> list[uuid.UUID]:
         """Fail this worker id's own leftover RUNNING jobs — SAME-HOSTNAME restart hygiene only."""
         return await self._reaper.reclaim_worker_jobs(worker_id)
+
+    async def list_pending_older_than(
+        self, older_than_seconds: float, limit: int
+    ) -> list[uuid.UUID]:
+        """PENDING job ids older than the threshold, oldest first — to check against the queue."""
+        return await self._lost_queue.list_pending_older_than(older_than_seconds, limit)
+
+    async def fail_lost_queued(self, job_ids: list[uuid.UUID]) -> list[uuid.UUID]:
+        """Fail the still-PENDING jobs of ``job_ids`` the queue lost (ingest document FAILED too)."""
+        return await self._lost_queue.fail_lost_queued(job_ids)
 
 
 __all__ = ["JobsFacade"]
