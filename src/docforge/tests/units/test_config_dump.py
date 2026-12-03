@@ -5,6 +5,7 @@
 # name-heuristic misses). No app bootstrap — the helper is pure string work.
 
 import pytest
+from configplusplus import ConfigBase
 
 from shared_libs.observability import ConfigDumpHelpers
 
@@ -41,10 +42,12 @@ def test_preserves_credential_free_urls() -> None:
     assert out == "BGE_BASE=http://bge_server:8000/health"
 
 
-def test_preserves_name_based_masking_from_the_library() -> None:
-    """The helper renders THROUGH the library string, so an already-masked secret stays masked."""
+def test_completes_the_partial_name_based_mask_of_the_library() -> None:
+    """The library's mask keeps a secret's edges (most of a short one): the helper drops them too."""
     out = ConfigDumpHelpers.masked(_FakeConfig("AUTH_ROOT_TOKEN=df_…xy (hidden)"))
-    assert out == "AUTH_ROOT_TOKEN=df_…xy (hidden)"
+    assert "df_" not in out
+    assert "xy" not in out
+    assert out.startswith("AUTH_ROOT_TOKEN=***")
 
 
 def test_redacts_only_userinfo_not_the_path() -> None:
@@ -96,3 +99,72 @@ def test_redact_text_keeps_non_secret_names() -> None:
     """A name that only CONTAINS a secret word (max_tokens) and topology fields stay readable."""
     message = "max_tokens: 4096 exceeded at host='paddle', port=8080"
     assert ConfigDumpHelpers.redact_text(message) == message
+
+
+# ====== redact_text: the authorization schemes, bare provider keys and encoded names ======
+@pytest.mark.parametrize(
+    ("message", "secret", "kept"),
+    [
+        ("sent Authorization: Token 9f8e7d6c5b4a", "9f8e7d6c5b4a", "Authorization: Token ***"),
+        ("headers Authorization=Token abcdef", "abcdef", "Authorization=Token ***"),
+        ('{"Authorization": "ApiKey S10x"}', "S10x", '{"Authorization": "ApiKey ***"}'),
+        ("Proxy-Authorization: S11raw next", "S11raw", "Proxy-Authorization: *** next"),
+        ("sent Bearer: abcdef", "abcdef", "Bearer: ***"),
+        (
+            "Incorrect API key provided: sk-proj-AbCdEf1234567890abcdef.",
+            "AbCdEf1234567890abcdef",
+            "provided: sk-***.",
+        ),
+        ("invalid credentials sk-ant-api03-S12xxxxxxxxxxxxxxx", "S12x", "credentials sk-***"),
+        ("key AIzaSyA1234567890abcdefghijklmnopqrstu rejected", "SyA1234", "key AIza*** rejected"),
+        ("token hf_AbCdEfGhIjKlMnOpQrStUvWxYz01234567 bad", "AbCdEf", "token hf_*** bad"),
+        (
+            "GET /b?u=https%3A%2F%2Fh%3Fapi_key%3DS13secret%26m%3D1",
+            "S13secret",
+            "api_key%3D***%26m",
+        ),
+        ("form api_key%3aS14secret", "S14secret", "api_key%3a***"),
+    ],
+)
+def test_redact_text_scrubs_authorization_values_and_bare_provider_keys(
+    message, secret, kept
+) -> None:
+    """A credential behind an Authorization scheme, a URL-encoded separator or a known key prefix."""
+    out = ConfigDumpHelpers.redact_text(message)  # gitleaks:allow — deliberate fake secrets
+    assert secret not in out
+    assert kept in out
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "Token limit exceeded: 9000 > 8192",
+        "Basic: unsupported scheme",
+        "pip install scikit-learn sk-learn",
+        "hf_hub_download failed for model bge-m3",
+    ],
+)
+def test_redact_text_keeps_ordinary_words_that_look_like_schemes_or_prefixes(message) -> None:
+    """``Token``/``Key`` outside an Authorization value and short prefixed words stay readable."""
+    assert ConfigDumpHelpers.redact_text(message) == message
+
+
+# ====== masked: a real configplusplus rendering ======
+class _DumpedConfig(ConfigBase):
+    """A config rendered by configplusplus itself, as the API and worker lifespans log it."""
+
+    REDIS_URL = "redis://redis:6379/0?password=SuperSecret123"
+    QDRANT_URL = "http://qdrant:6333?api_key=QdrantKey123"
+    S3_ACCESS_KEY = "AKIAIOSFODNN7EXAMPLE"
+    AUTH_ROOT_TOKEN = "root9999"
+    QDRANT_TIMEOUT_S = 30
+
+
+def test_masked_redacts_query_secrets_unlisted_names_and_partial_masks() -> None:
+    """Every secret of the real rendering is gone; topology and plain values stay for diagnostics."""
+    out = ConfigDumpHelpers.masked(_DumpedConfig)  # gitleaks:allow — deliberate fake secrets
+    for secret in ("SuperSecret123", "QdrantKey123", "AKIAIOSFODNN7EXAMPLE", "roo", "99 (hidden)"):
+        assert secret not in out
+    assert "redis://redis:6379/0?password=***" in out
+    assert "http://qdrant:6333?api_key=***" in out
+    assert "QDRANT_TIMEOUT_S = 30" in out
