@@ -29,7 +29,9 @@ from backend.routers.explorer.document_routes import get_document
 from backend.routers.explorer.guards import ExplorerGuards
 from backend.routers.explorer.models import ChunkEnabledPatch
 from backend.routers.explorer.write_routes import delete_document, set_chunk_enabled
-from backend.routers.jobs.router import get_job, get_job_trace, list_jobs
+from backend.routers.jobs.job_routes import get_job
+from backend.routers.jobs.router import list_jobs
+from backend.routers.jobs.trace_routes import get_job_trace
 
 # Two stable collection ids — the "owned" (A) and the "foreign" (B) tenant.
 COLL_A = "11111111-1111-1111-1111-111111111111"

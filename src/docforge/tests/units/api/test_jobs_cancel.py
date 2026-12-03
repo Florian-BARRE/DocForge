@@ -18,7 +18,7 @@ from fastapi import HTTPException
 from backend.context import CONTEXT
 from backend.libs.auth.principal import AuthPrincipal
 from backend.routers.jobs.helpers import CancelAction, JobCancellationHelpers
-from backend.routers.jobs.router import cancel_job
+from backend.routers.jobs.job_routes import cancel_job
 from shared_libs.services.db.postgresql.tables import JobKind, JobStatus
 
 COLL_A = "11111111-1111-1111-1111-111111111111"

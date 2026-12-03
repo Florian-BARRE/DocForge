@@ -16,7 +16,7 @@ from fastapi import HTTPException
 
 from backend.context import CONTEXT
 from backend.libs.auth.principal import AuthPrincipal
-from backend.routers.jobs.router import get_event_payload
+from backend.routers.jobs.trace_routes import get_event_payload
 from shared_libs.services.db.facades import TracePayloadRead
 
 COLL_A = "11111111-1111-1111-1111-111111111111"

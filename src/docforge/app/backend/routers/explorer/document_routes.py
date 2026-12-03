@@ -17,7 +17,7 @@ from ...context import CONTEXT
 from ...libs.auth import AuthPrincipal, Capability, require
 from ...libs.error_redaction import JobErrorRedactor
 from ...utils.error_handling import auto_handle_errors
-from ..jobs.models import JobEvent
+from ..jobs.models_trace import JobEvent
 from .guards import ExplorerGuards
 from .helpers import ExplorerHelpers
 from .models import DocumentDetail, PageInfo

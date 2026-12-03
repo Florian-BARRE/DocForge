@@ -18,7 +18,8 @@ from fastapi import HTTPException
 
 from backend.context import CONTEXT
 from backend.libs.auth.principal import AuthPrincipal
-from backend.routers.jobs.router import list_jobs, queue_depth
+from backend.routers.jobs.monitoring_routes import queue_depth
+from backend.routers.jobs.router import list_jobs
 from config import RUNTIME_CONFIG
 from shared_libs.services.db.postgresql.tables import JobStatus
 

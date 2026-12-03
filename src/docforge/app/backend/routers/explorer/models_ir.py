@@ -17,7 +17,7 @@ from shared_libs.services.db.postgresql.tables import EnrichmentKind, Enrichment
 # Reuse the jobs router's per-stage trace shape — a document's provenance IS its last ingestion
 # job's stage timeline (which parser/models ran, with timing + token/cost), so there is nothing new
 # to model, only a document-keyed way to read it.
-from ..jobs.models import JobEvent
+from ..jobs.models_trace import JobEvent
 
 
 class IRBlock(BaseModel):
