@@ -7,7 +7,7 @@
 # long wait, two 429s on a full token window meaning the request alone is too large) belong to the
 # caller that keeps it.
 #
-#   4xx whose body code is a billing code                  → BILLING (never waits)
+#   4xx whose body code or type is a billing one           → BILLING (never waits)
 #   429, a reported limit of zero (no access to the model) → PERMANENT
 #   429, request larger than the per-minute token limit    → REQUEST_TOO_LARGE (never waits)
 #   429, wait ≤ max_inline_wait_seconds (or no hint)       → QUOTA_SHORT
@@ -23,10 +23,12 @@
 # costs nothing (a refused call is not counted) while a wrong suspension costs hours. Every wait has
 # a floor of MIN_WAIT_SECONDS, so a ``0s`` reset never turns into a hot retry loop.
 #
-# The error body's code comes first: an OpenAI-compatible provider answers an account without credit
-# or past its spending limit with a 429 whose code is ``insufficient_quota`` (or
-# ``billing_hard_limit_reached``). Its rate-limit headers can look like a quota wait, but no reset
-# restores credit: such a 4xx is BILLING and fails at once, whatever its headers.
+# The error body comes first: an OpenAI-compatible provider answers an account without credit or past
+# a spending or usage limit with a 429 whose ``error.code`` names the cause (BILLING_ERROR_CODES) and
+# whose ``error.type`` can be ``insufficient_quota`` (BILLING_ERROR_TYPES). Its rate-limit headers
+# can look like a quota wait, but no reset restores credit: such a 4xx is BILLING and fails at once,
+# whatever its headers. Both fields come from an untrusted body: a value that is not a string (some
+# providers put the HTTP status in ``error.code``) counts as absent.
 
 # ====== Standard Library Imports ======
 from dataclasses import dataclass
@@ -40,9 +42,26 @@ DEFAULT_MAX_INLINE_WAIT_SECONDS = 90.0
 # The shortest wait a verdict ever asks for: a reset announced at 0 s is already elapsed or rounding.
 MIN_WAIT_SECONDS = 1.0
 
-# Error-body codes that mean the account has no credit left or reached its spending limit (OpenAI
-# and compatible providers). Compared case-insensitively.
-BILLING_ERROR_CODES = frozenset({"insufficient_quota", "billing_hard_limit_reached"})
+# Error-body codes (``error.code``) that mean the account has no credit left or reached a spending or
+# usage limit. The first five are the ones OpenAI documents today:
+# https://developers.openai.com/api/docs/guides/error-codes and
+# https://help.openai.com/en/articles/6614457 ("For billing-related errors, inspect ``error.code``").
+# The last two are legacy values still sent by older deployments and compatible providers.
+# Compared case- and space-insensitively.
+BILLING_ERROR_CODES = frozenset(
+    {
+        "credit_balance_exhausted",
+        "organization_spend_limit_exceeded",
+        "project_spend_limit_exceeded",
+        "api_key_spend_limit_exceeded",
+        "organization_usage_limit_exceeded",
+        "insufficient_quota",
+        "billing_hard_limit_reached",
+    }
+)
+# Error-body types (``error.type``) with the same meaning: the same pages say the broader type of a
+# billing error "can still be ``insufficient_quota``", so a provider that sets only the type is caught.
+BILLING_ERROR_TYPES = frozenset({"insufficient_quota"})
 
 _TOO_MANY_REQUESTS = 429
 _SERVICE_UNAVAILABLE = 503
@@ -103,7 +122,8 @@ class ProviderRefusalClassifier:
         headers: RateLimitHeaders,
         *,
         estimate_tokens: int | None = None,
-        error_code: str | None = None,
+        error_code: object = None,
+        error_type: object = None,
     ) -> RefusalVerdict:
         """
         Classify one failed provider call.
@@ -112,9 +132,11 @@ class ProviderRefusalClassifier:
             status_code (int | None): The HTTP status, None for a timeout or a transport error.
             headers (RateLimitHeaders): The parsed headers of the response (empty when none).
             estimate_tokens (int | None): The caller's token estimate of the refused request.
-            error_code (str | None): The machine-readable code of the error body (``error.code``
-                in an OpenAI-compatible body), when the response had one. Only compared against
-                ``BILLING_ERROR_CODES``; never echoed in the verdict.
+            error_code (object): ``error.code`` of the error body, as decoded. Only compared
+                against ``BILLING_ERROR_CODES``; a value that is not a string counts as absent;
+                never echoed in the verdict.
+            error_type (object): ``error.type`` of the error body, as decoded. Only compared
+                against ``BILLING_ERROR_TYPES``, with the same rules.
 
         Returns:
             RefusalVerdict: The class, the wait and its scope.
@@ -128,7 +150,7 @@ class ProviderRefusalClassifier:
             return RefusalVerdict(RefusalClass.TRANSIENT)
         if status_code < 400:
             raise ValueError(f"HTTP {status_code} is not a provider refusal.")
-        if self._is_billing_code(error_code):
+        if self._is_billing(error_code, error_type):
             return RefusalVerdict(RefusalClass.BILLING)
         if status_code == _TOO_MANY_REQUESTS:
             return self._quota(headers, estimate_tokens)
@@ -195,9 +217,16 @@ class ProviderRefusalClassifier:
         )
 
     @staticmethod
-    def _is_billing_code(error_code: str | None) -> bool:
-        """Whether an error-body code says the account has no credit or reached its spending limit."""
-        return error_code is not None and error_code.strip().lower() in BILLING_ERROR_CODES
+    def _is_billing(error_code: object, error_type: object) -> bool:
+        """Whether the error body's code or type says the account has no credit or hit a limit."""
+
+        def normalised(value: object) -> str | None:
+            return value.strip().lower() if isinstance(value, str) else None
+
+        return (
+            normalised(error_code) in BILLING_ERROR_CODES
+            or normalised(error_type) in BILLING_ERROR_TYPES
+        )
 
     @staticmethod
     def _binding_window(
@@ -227,6 +256,7 @@ class ProviderRefusalClassifier:
 
 __all__ = [
     "BILLING_ERROR_CODES",
+    "BILLING_ERROR_TYPES",
     "DEFAULT_MAX_INLINE_WAIT_SECONDS",
     "MIN_WAIT_SECONDS",
     "ProviderRefusalClassifier",

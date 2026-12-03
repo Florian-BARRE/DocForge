@@ -46,9 +46,10 @@ class RefusalClass(StrEnum):
             at every reset, so waiting is pointless and the call fails at once.
         TRANSIENT: A timeout, a transport error or a 5xx: the existing bounded retries apply.
         PERMANENT: Any other 4xx (authentication, bad request): fail at once.
-        BILLING: A permanent refusal for the account's credit or spending limit (the error body's
-            code says so, e.g. ``insufficient_quota``, even on a 429): no reset restores it, so it
-            fails at once and never waits.
+        BILLING: A permanent refusal for the account's credit or a spending or usage limit (the
+            error body's ``error.code``, e.g. ``credit_balance_exhausted``, or its ``error.type``
+            ``insufficient_quota`` says so, even on a 429): no reset restores it, so it fails at
+            once and never waits.
     """
 
     QUOTA_SHORT = "quota_short"

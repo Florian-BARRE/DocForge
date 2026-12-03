@@ -2,9 +2,9 @@
 # ProviderRefusalClassifier: every row of the refusal table. A 429 waits for the binding budget's reset
 # (in place up to the inline budget, suspending beyond), a request larger than the per-minute token
 # limit fails at once, a zero limit is permanent, a 503 with Retry-After is "provider busy", timeouts
-# and 5xx are transient, any other 4xx is permanent, a billing code of the error body fails at once
-# (BILLING, even on a 429), a success is not a refusal, no wait is shorter than MIN_WAIT_SECONDS, and
-# an aberrant delay never reaches a verdict.
+# and 5xx are transient, any other 4xx is permanent, a billing code or type of the error body fails
+# at once (BILLING, even on a 429), a success is not a refusal, no wait is shorter than
+# MIN_WAIT_SECONDS, and an aberrant delay never reaches a verdict.
 
 # ====== Standard Library Imports ======
 from datetime import UTC, datetime
@@ -15,6 +15,7 @@ import pytest
 # ====== Internal Project Imports ======
 from shared_libs.pipelines.base.quota import (
     BILLING_ERROR_CODES,
+    BILLING_ERROR_TYPES,
     DEFAULT_MAX_INLINE_WAIT_SECONDS,
     MIN_WAIT_SECONDS,
     ProviderRefusalClassifier,
@@ -294,10 +295,25 @@ def test_an_aberrant_retry_after_never_reaches_the_verdict() -> None:
     assert busy == RefusalVerdict(RefusalClass.TRANSIENT)
 
 
-# ---------------------- Billing codes of the error body ---------------------- #
+# ---------------------- Billing codes and types of the error body ---------------------- #
+
+# The codes OpenAI documents today for a billing 429 (error-codes guide and usage-limits article).
+DOCUMENTED_BILLING_CODES = [
+    "credit_balance_exhausted",
+    "organization_spend_limit_exceeded",
+    "project_spend_limit_exceeded",
+    "api_key_spend_limit_exceeded",
+    "organization_usage_limit_exceeded",
+]
+LEGACY_BILLING_CODES = ["insufficient_quota", "billing_hard_limit_reached"]
 
 
-@pytest.mark.parametrize("code", sorted(BILLING_ERROR_CODES))
+def test_billing_codes_are_the_documented_ones_plus_the_legacy_ones() -> None:
+    assert BILLING_ERROR_CODES == {*DOCUMENTED_BILLING_CODES, *LEGACY_BILLING_CODES}
+    assert BILLING_ERROR_TYPES == {"insufficient_quota"}
+
+
+@pytest.mark.parametrize("code", DOCUMENTED_BILLING_CODES + LEGACY_BILLING_CODES)
 def test_a_billing_code_on_a_429_fails_at_once_despite_a_quota_wait(code: str) -> None:
     # An account without credit answers 429 with rate-limit headers that look like a day wait:
     # without the body code it would park the job until the reset, for nothing.
@@ -307,37 +323,71 @@ def test_a_billing_code_on_a_429_fails_at_once_despite_a_quota_wait(code: str) -
     assert not verdict.suspends
 
 
-def test_billing_codes_are_the_documented_ones() -> None:
-    assert BILLING_ERROR_CODES == {"insufficient_quota", "billing_hard_limit_reached"}
+def test_a_billing_type_alone_fails_at_once() -> None:
+    verdict = ProviderRefusalClassifier().classify(
+        429, _day_tokens_exhausted(), error_type="insufficient_quota"
+    )
+    assert verdict == RefusalVerdict(RefusalClass.BILLING)
+
+
+def test_a_billing_type_wins_over_an_unknown_code() -> None:
+    verdict = ProviderRefusalClassifier().classify(
+        429, _day_tokens_exhausted(), error_code="something_new", error_type="insufficient_quota"
+    )
+    assert verdict.refusal_class is RefusalClass.BILLING
 
 
 @pytest.mark.parametrize("status", [400, 402, 403, 429])
 def test_a_billing_code_wins_on_any_4xx(status: int) -> None:
     verdict = ProviderRefusalClassifier().classify(
-        status, NO_HEADERS, error_code="insufficient_quota"
+        status, NO_HEADERS, error_code="credit_balance_exhausted"
     )
     assert verdict.refusal_class is RefusalClass.BILLING
 
 
 def test_a_billing_code_is_read_case_and_space_insensitively() -> None:
     verdict = ProviderRefusalClassifier().classify(
-        429, _minute_requests_exhausted(), error_code="  Insufficient_Quota "
+        429, _minute_requests_exhausted(), error_code="  Credit_Balance_Exhausted "
     )
     assert verdict.refusal_class is RefusalClass.BILLING
 
 
-@pytest.mark.parametrize("code", [None, "", "rate_limit_exceeded", "insufficient_quota_x"])
-def test_another_code_keeps_the_quota_wait(code: str | None) -> None:
+@pytest.mark.parametrize(
+    ("code", "error_type"),
+    [
+        (None, None),
+        ("", ""),
+        ("rate_limit_exceeded", "requests"),
+        ("slow_down", "rate_limit_error"),
+        ("insufficient_quota_x", None),
+        (None, "credit_balance_exhausted"),  # a code value in the type field is not a billing type
+    ],
+)
+def test_another_code_or_type_keeps_the_quota_wait(
+    code: str | None, error_type: str | None
+) -> None:
     verdict = ProviderRefusalClassifier().classify(
-        429, _minute_requests_exhausted(), error_code=code
+        429, _minute_requests_exhausted(), error_code=code, error_type=error_type
     )
     assert verdict.refusal_class is RefusalClass.QUOTA_SHORT
     assert verdict.wait_seconds == 49.0
 
 
+@pytest.mark.parametrize("value", [429, 402, 4.29, True, ["insufficient_quota"], {"x": 1}])
+def test_a_code_or_type_that_is_not_a_string_counts_as_absent(value: object) -> None:
+    # Some compatible providers put the HTTP status in error.code: the body is untrusted.
+    classifier = ProviderRefusalClassifier()
+    for verdict in (
+        classifier.classify(429, _minute_requests_exhausted(), error_code=value),
+        classifier.classify(429, _minute_requests_exhausted(), error_type=value),
+    ):
+        assert verdict.refusal_class is RefusalClass.QUOTA_SHORT
+        assert verdict.wait_seconds == 49.0
+
+
 @pytest.mark.parametrize("status", [None, 500, 503])
 def test_a_billing_code_does_not_change_a_transient_failure(status: int | None) -> None:
     verdict = ProviderRefusalClassifier().classify(
-        status, NO_HEADERS, error_code="insufficient_quota"
+        status, NO_HEADERS, error_code="credit_balance_exhausted", error_type="insufficient_quota"
     )
     assert verdict.refusal_class is RefusalClass.TRANSIENT

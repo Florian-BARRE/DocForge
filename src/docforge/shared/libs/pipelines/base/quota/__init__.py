@@ -15,6 +15,7 @@ from .rate_limit_headers import RateLimitHeaders, RateLimitWindow
 # ---------------------- Refusal classification ---------------------- #
 from .refusal import (
     BILLING_ERROR_CODES,
+    BILLING_ERROR_TYPES,
     DEFAULT_MAX_INLINE_WAIT_SECONDS,
     MIN_WAIT_SECONDS,
     ProviderRefusalClassifier,
@@ -43,6 +44,7 @@ __all__ = [
     "RateLimitWindow",
     # refusal classification
     "BILLING_ERROR_CODES",
+    "BILLING_ERROR_TYPES",
     "DEFAULT_MAX_INLINE_WAIT_SECONDS",
     "MIN_WAIT_SECONDS",
     "ProviderRefusalClassifier",
