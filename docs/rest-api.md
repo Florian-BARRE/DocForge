@@ -1948,6 +1948,13 @@ enqueued, so the id is pollable the instant the call returns.
 buffered in memory, so a multi-GB bundle imports with flat RAM. A **scoped** `create` key is
 auto-granted ownership of the collection its import produces.
 
+A bundle never carries a provider key: the export replaces each one with the redaction marker. The
+import stores those keys **empty** and lists them in the done transfer's
+`counts.secrets_to_reenter` (`["pipeline.<node>.<field>", "search.<node>.<field>", …]`, present only
+when there are some): enter them again on the new collection (`PATCH`) before ingesting or searching.
+An import that fails, is cancelled or times out leaves no collection behind: the half-built one is
+rolled back, and the stuck-transfer reaper rolls back that of a worker killed outright.
+
 ### Poll a transfer
 
 `GET /api/v1/transfers/{transfer_id}` returns a `TransferStatus`:
@@ -1956,7 +1963,7 @@ auto-granted ownership of the collection its import produces.
 |---|---|
 | `transfer_id` / `kind` / `status` | The handle, the direction, and `pending`/`running`/`done`/`failed` |
 | `progress` / `stage` | Coarse 0–100 percentage and the current engine stage label |
-| `counts` | Per-table snapshot (`{"documents": n, "chunks": m, …}`) |
+| `counts` | Per-table snapshot (`{"documents": n, "chunks": m, …}`); a done import adds `secrets_to_reenter` when keys must be entered again |
 | `error` | The failure message, verbatim with its credentials redacted, when `failed` |
 | `collection_id` / `collection_name` | Export → the source collection; import → the **new** collection once done |
 | `size_bytes` / `format_version` / `dense_dim` | The produced bundle's facts (done export only) |
