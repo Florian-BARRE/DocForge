@@ -5,13 +5,15 @@
 # batch is ONE combined request under ONE limiter slot; otherwise the two axes run concurrently per
 # batch, each with its own endpoint policy (retry/backoff/concurrency cap). The sparse slot also
 # declares whether its vectors need the store's IDF modifier (bm25_local) — the vector schema and the
-# metadata/query encoders all follow this one slot. Provider HTTP happens in-node; no store I/O.
+# metadata/query encoders all follow this one slot. Provider HTTP happens in-node; no store I/O. A
+# model-server slot (bge_server) is waited for while it starts, bounded by its cold_start_wait_seconds.
 
 # ====== Standard Library Imports ======
 from urllib.parse import urlsplit
 
 # ====== Internal Project Imports ======
 from shared_libs.pipelines.base import EndpointKey, NodeUsage
+from shared_libs.pipelines.nodes.model_server import ModelServerStartupConfig
 from shared_libs.pipelines.nodes.openai_compat import EndpointReachability
 from shared_libs.pipelines.registry import NodeRegistry
 from shared_libs.public_models import SparseVector
@@ -101,7 +103,9 @@ class EmbedDenseSparseNode(BaseEmbedderNode):
     def _call_policy(self, axis: str) -> EmbedCallPolicy:
         """The sparse slot's policy for sparse calls; the dense slot's for dense AND combined."""
         provider = self.__sparse if axis == "sparse" else self.__dense
-        return EmbedCallPolicy.from_config(provider.config if provider is not None else None)
+        if provider is None:
+            return EmbedCallPolicy.from_config(None)
+        return EmbedCallPolicy.from_config(provider.config, provider.startup())
 
     def _parallel_axes(self) -> bool:
         """Independent slots: the two axis calls of a batch run concurrently."""
@@ -131,6 +135,17 @@ class EmbedDenseSparseNode(BaseEmbedderNode):
                     else EndpointReachability.budget(),
                 )
         return sum(budgets.values()) or EndpointReachability.budget()
+
+    def startup_wait_seconds(self) -> float:
+        """The longest startup wait of the slots' model servers (the worker's preflight reads it)."""
+        return max(
+            (
+                provider.config.cold_start_wait_seconds
+                for provider in self.__providers()
+                if isinstance(provider.config, ModelServerStartupConfig)
+            ),
+            default=0.0,
+        )
 
     async def preflight(self) -> None:
         """Probe each DISTINCT remote endpoint once, before any spend (in-process slots skip)."""
