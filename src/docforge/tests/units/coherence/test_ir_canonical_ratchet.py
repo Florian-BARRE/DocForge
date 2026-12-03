@@ -56,7 +56,7 @@ _STORED_VIEW_COLUMNS: frozenset[tuple[str, str]] = frozenset(
 # Every place that builds a ``BlockTable`` row -> how it fills ``linearized_md``: the ingest translator
 # stores None; the transfer restore copies the (None) value of the bundle it exported.
 _BLOCK_TABLE_WRITERS: dict[str, str] = {
-    "worker/backend/libs/persistence/translator.py": "none",
+    "worker/backend/libs/persistence/ir_translator.py": "none",
     "worker/backend/libs/collection_transfer/restore/rows.py": "copy",
 }
 

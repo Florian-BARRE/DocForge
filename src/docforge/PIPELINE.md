@@ -156,7 +156,7 @@ figure images into the IR (`figure_render`). The enrich receives an IR in which 
 > cells, figure slots). A NUL from a corrupt PDF text layer is never real content and PostgreSQL
 > REJECTS it in a `text`/`jsonb`; cleaning the canonical IR once keeps chunks/embeddings/search
 > text/generated metadata clean downstream. A complementary safety net at the worker's write edge
-> (`translator.py` → `TextSanitizer.strip_nul` on every text/jsonb value) covers any NUL introduced
+> (the `persistence/` translators → `TextSanitizer.strip_nul` on every text/jsonb value) covers any NUL introduced
 > outside the parse (LLM output of metagen, enrich).
 
 ```mermaid
@@ -747,7 +747,7 @@ re-parses the PDF). `replay_from=<stage>` on `POST /documents/{id}/reingest`, `P
 | 1 | ~~`is_scanned` (global or per page)~~ **CLOSED**: flag removed from the ingest — the truth is decided at the **IR block** grain (enrich, heuristics + models); `pdf_probe` = system facts only (pages, readability); `source_kind`/`page.is_scanned` (DB) derived from the enrich classification at persistence | ✅ decided |
 | 2 | ~~Scan → OCR routing~~ **SETTLED (revised by persona-hardening)**: `do_ocr=true` by default (docling's internal OCR, local, bitmap regions only; can be switched off on a text-only corpus) for the text of scanned regions; the **enrich** additionally classifies (`SCANNED_TEXT`/logo/photo/chart) and OCRs/describes the figures with the powerful chains (see §3) | ✅ decided |
 | 3 | ~~`figure_render`~~ **PLACED** (decision): end of the **parse** stage (`parse` family) — the IR comes out "ultra complete", every figure carries its crop; the enrich prepares nothing, it decides. **`MarkdownSerializer`** stays 🅿️ parked (backend view, placement to discuss with the backend) | ✅ / 🅿️ |
-| 4 | ~~**Worker**: remap the block ids onto the document UUID at persistence (otherwise a PK collision between collections/versions)~~ **DONE**: the block-id remap lives in `worker/backend/libs/persistence/translator.py` (`__block_id`, id prefixed by the document) | ✅ done |
+| 4 | ~~**Worker**: remap the block ids onto the document UUID at persistence (otherwise a PK collision between collections/versions)~~ **DONE**: the block-id remap lives in `worker/backend/libs/persistence/run_id_remap.py` (`RunIdRemap.block_id`, id prefixed by the document) | ✅ done |
 
 ---
 

@@ -3,7 +3,7 @@
 # `collection.json` model (CollectionContractModel), both Pydantic with ``extra="forbid"`` so a
 # malformed or tampered bundle fails validation loudly instead of importing partial garbage.
 # ``format_version`` is a real versioning seam: SUPPORTED_FORMAT_VERSIONS gates what this build can
-# read, and the importer registry (see restore/importer.py) dispatches on it — V1 reads V1, and a
+# read, and the importer registry (see restore/importer_registry.py) dispatches on it — V1 reads V1, and a
 # future V2 migrator slots in without touching V1.
 
 # ====== Standard Library Imports ======
