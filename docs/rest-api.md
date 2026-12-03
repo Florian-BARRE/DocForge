@@ -285,7 +285,7 @@ later), so declare the **full** schema up front.
 
 | Method | Path | Cap | Purpose |
 |---|---|---|---|
-| `GET` | `/api/v1/collections` | `read_text` | List all collections with their schema |
+| `GET` | `/api/v1/collections` | `read_text` | List all collections with their schema and their last recorded health |
 | `GET` | `/api/v1/collections/contract-schema` | `read_technical` | JSON Schema of the identity/limits contract (drives the create form) |
 | `GET` | `/api/v1/collections/{id}` | `read_text` | One collection's contract — the `pipeline`/`search` blobs are `null` for a key without `read_technical` |
 | `POST` | `/api/v1/collections` | `create` | Create a collection (`201`); a scoped creator is auto-granted ownership of it |
@@ -683,6 +683,15 @@ curl -s http://localhost:10040/api/v1/collections/7f1c9d2e-.../health
 ```
 
 `404` when the collection is unknown.
+
+The probe records its outcome on the collection (`reachable`, `degraded` or `down`, its date and a
+fingerprint of the probed blobs; never a provider message or an address). The app also probes in the
+background after every write of a collection's pipeline or search blob. The list
+(`GET /api/v1/collections`) serves that record in each row's `health` summary instead of probing:
+`verdict` is `cannot_ingest` (the ingest blob does not build), `unchecked` (the current blobs were
+never probed), `down`, `degraded`, or, only after a probe found every provider reachable, `empty` /
+`operational`; `checked_at` is when that probe ran (`null` when unchecked), so a reader can judge its
+age.
 
 ### Storage footprint
 

@@ -4,6 +4,19 @@ The technical decisions recorded in this repository (merged pull requests and th
 first, one line each with its reason and its source. Apply them; a change that reverses one is a new
 decision for the maintainer.
 
+## 03/12/2026
+
+- **The collection list never calls a collection ready without a probe**: after every committed blob
+  write (create, PATCH, pipeline edit, restore, snippet, import) the app probes the collection in the
+  background (capped at 60 s, one at a time per collection, never failing the write), and each
+  on-demand `GET /collections/{id}/health` also records its result. The row keeps the last outcome
+  (`reachable`, `degraded`, `down`), its date and a fingerprint of the probed blobs (column
+  `collection.health_probe`), never a provider message or an address. The list verdict reads it:
+  `unchecked` when the current blobs were never probed, `down`/`degraded` from the probe, and
+  `empty`/`operational` only after a probe found every provider reachable; `checked_at` gives its age.
+  The structural list used to say `empty` ("ready to ingest") for a collection whose services were
+  unreachable.
+
 ## 02/12/2026
 
 - **A model server opens its port before its model is built**: the model loads in the background,
