@@ -49,13 +49,14 @@ async def _claim(returned_id: uuid.UUID | None) -> tuple[bool, str]:
     return claimed, _compiled(session.statements[0])
 
 
-async def test_mark_running_is_a_conditional_update_on_pending_only() -> None:
+async def test_mark_running_is_a_conditional_update_on_unclaimed_rows_only() -> None:
     _claimed, sql = await _claim(uuid.uuid4())
 
-    # One guarded UPDATE, never a load-then-mutate: only a still-queued row can be claimed, so a
-    # terminal (cancelled, reaped, done) or already-running row is left exactly as it is.
+    # One guarded UPDATE, never a load-then-mutate: only a row no worker holds (queued, or parked
+    # waiting for a provider quota) can be claimed, so a terminal (cancelled, reaped, done) or
+    # already-running row is left exactly as it is.
     assert sql.startswith("update job set")
-    assert "job.status = 'pending'" in sql
+    assert "job.status in ('pending', 'waiting')" in sql
     assert "'running'" in sql.split(" where ")[0]
     assert sql.endswith("returning job.id")
 
@@ -76,8 +77,21 @@ async def test_mark_running_wipes_the_previous_attempt_residue() -> None:
         "error_type",
         "items_done",
         "items_total",
+        "wait_reason",
+        "wait_resume_at",
+        "wait_scope",
+        "wait_stage",
     ):
         assert f" {column}=null" in set_clause, column
+
+
+async def test_mark_running_keeps_the_wait_history_for_the_wait_ceiling() -> None:
+    _claimed, sql = await _claim(uuid.uuid4())
+    set_clause = sql.split(" where ")[0]
+
+    # The ceiling of a job that waits again counts from its FIRST wait: a claim never resets it.
+    assert "wait_since" not in set_clause
+    assert "wait_count" not in set_clause
 
 
 async def test_mark_running_reports_a_claim_that_took() -> None:

@@ -84,8 +84,9 @@ class JobCancellationHelpers:
         if status in cls._TERMINAL:
             return CancelAction.ALREADY_TERMINAL
 
-        # 2. A queued job never started: terminate it now; the worker's dequeue guard skips it later.
-        if status == JobStatusEnum.PENDING:
+        # 2. A queued or parked (waiting) job: no worker holds it, terminate it now; the worker's
+        #    dequeue guard skips its queued or deferred task later.
+        if status in JobStatusEnum.unclaimed():
             return CancelAction.TERMINATE
 
         # 3. A running job: cooperative stop by default, immediate force-terminate when force=true.

@@ -69,7 +69,7 @@ from .metadata_edit_facade import (
 )
 from .schema_change_facade import FieldPurgeOutcome, SchemaChangeFacade
 from .search_facade import SearchFacade
-from .jobs import JobsFacade
+from .jobs import WAIT_EXPIRED, JobsFacade, JobWaitFacade
 from .trace_payload_facade import TracePayloadFacade
 from .auth_facade import AuthFacade
 from .storage_footprint_facade import StorageFootprintFacade
@@ -148,6 +148,8 @@ __all__ = [
     "MetadataValidationError",
     "SearchFacade",
     "JobsFacade",
+    "JobWaitFacade",
+    "WAIT_EXPIRED",
     "TracePayloadFacade",
     "AuthFacade",
     "StorageFootprintFacade",

@@ -45,6 +45,19 @@ class DocumentStatus(StrEnum):
     # FAILED so it reads as "stopped on purpose, re-ingestable" in the UI). "cancelled" (9 chars) fits
     # the existing VARCHAR(10) status column ("processing" is longer), so this adds no column-width DDL.
     CANCELLED = "cancelled"
+    # The document's ingestion job is WAITING (parked until a provider quota opens again): neither
+    # running nor over. "waiting" fits the VARCHAR(10) status column.
+    WAITING = "waiting"
+
+    @classmethod
+    def in_flight(cls) -> frozenset["DocumentStatus"]:
+        """
+        The states of a document whose ingestion is not over yet.
+
+        Returns:
+            frozenset[DocumentStatus]: PENDING, PROCESSING and WAITING.
+        """
+        return frozenset({cls.PENDING, cls.PROCESSING, cls.WAITING})
 
 
 class Document(Base, UUIDPrimaryKey, TimestampedMixin):

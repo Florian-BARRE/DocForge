@@ -55,6 +55,7 @@ _BY_ERROR_TYPE: dict[str, FailureCategory] = {
     # Lifecycle.
     "worker_killed": FailureCategory.WORKER_INTERRUPTED,
     "lost_from_queue": FailureCategory.WORKER_INTERRUPTED,
+    "provider_quota_wait_expired": FailureCategory.PROVIDER_QUOTA_WAIT_EXPIRED,
     "rebuild_incomplete": FailureCategory.INCOMPLETE,
 }
 

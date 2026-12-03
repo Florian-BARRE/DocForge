@@ -132,3 +132,10 @@ and `MGET` on the `arq:job:*` definitions, in chunks of 200, skipping any defini
 Redis that restricts commands (an ACL, a managed offering) must allow these four for the worker's user,
 on top of what arq itself needs. A queue deeper than 50 000 members, or a Redis error, skips the pass
 for that tick; the other reaper passes still run.
+
+A job parked `waiting` (its provider quota is exhausted) holds no queue message of its own while it
+waits, only the deferred task that resumes it. No reaper pass fails it for its silence; the reaper's
+last pass is its safety net: a waiting job due for two minutes whose resume task the queue no longer
+carries is queued again (same snapshot of the queue, then arq's own enqueue), and a job still waiting
+14 days after its first wait fails as `provider_quota_wait_expired`, its document re-ingestable. With
+the reaper off, only the job's own deferred task resumes it.

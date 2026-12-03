@@ -31,6 +31,7 @@ from .facades import (
     IndexStateFacade,
     IngestionFacade,
     JobsFacade,
+    JobWaitFacade,
     MetadataEditFacade,
     MetadataValueResolver,
     MetaVectorSyncFacade,
@@ -72,6 +73,7 @@ class Database(LoggerClass):
         schema_changes (SchemaChangeFacade): Values-lost counting + departed-field Qdrant cleanup
             around a metadata-schema change.
         jobs (JobsFacade): Ingestion job lifecycle + stage timeline.
+        job_waits (JobWaitFacade): The WAITING state of an ingest job (park, resume, expire).
         trace_payloads (TracePayloadFacade): Full execution-trace payload read (fetch route), purge
             by job (deletion/reingest hooks) and retention GC.
         auth (AuthFacade): User accounts + API keys.
@@ -121,6 +123,7 @@ class Database(LoggerClass):
         self.search = SearchFacade(postgres, qdrant)
         self.schema_changes = SchemaChangeFacade(postgres, qdrant)
         self.jobs = JobsFacade(postgres)
+        self.job_waits = JobWaitFacade(postgres)
         self.trace_payloads = TracePayloadFacade(postgres, s3)
         self.auth = AuthFacade(postgres)
         self.storage = StorageFootprintFacade(postgres, qdrant)

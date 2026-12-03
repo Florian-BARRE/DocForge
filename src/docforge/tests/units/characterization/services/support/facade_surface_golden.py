@@ -1,5 +1,5 @@
 # ====== Code Summary ======
-# Golden: the public surface of the 26 facades `Database` composes, recorded on main before the
+# Golden: the public surface of the 27 facades `Database` composes, recorded on main before the
 # data-layer refactoring campaign. Per attribute: (facade class name, one line per public callable —
 # ``async|asyncgen|sync <name><signature>``, dotted module paths dropped). A facade split or a
 # method rename / move / re-signature shows up as a diff here.
@@ -174,6 +174,14 @@ FACADE_SURFACE: dict[str, tuple[str, tuple[str, ...]]] = {
             "async save(document_id: UUID, payload: IngestionPayload, warning_reason: str | None = None) -> None",
             "async store_blobs(objects: Sequence[S3Object], rows: Sequence[Blob]) -> None",
             "async store_trace_payloads(job_id: UUID, record: NodeExecutionRecord, max_payload_bytes: int) -> dict[str, TraceRefs]",
+        ),
+    ),
+    "job_waits": (
+        "JobWaitFacade",
+        (
+            "async expire(waiting_since_before: datetime, limit: int) -> list[UUID]",
+            "async list_due(due_before: datetime, limit: int) -> list[WaitingJob]",
+            "async mark_waiting(job_id: UUID, *, reason: str, resume_at: datetime, now: datetime, scope: dict[str, Any] | None = None, stage: str | None = None) -> int | None",
         ),
     ),
     "jobs": (

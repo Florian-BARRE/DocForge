@@ -93,6 +93,7 @@ class DocumentStatus(TolerantStrEnum):
         FAILED: The ingestion failed.
         CANCELLED: The ingestion was stopped on purpose (a forced cancel or the job reaper); the
             document can be re-ingested.
+        WAITING: The ingestion is parked until a provider quota opens again; it resumes by itself.
         UNKNOWN: A value this SDK does not know (sent by a newer server); never sent by the server.
     """
 
@@ -101,6 +102,7 @@ class DocumentStatus(TolerantStrEnum):
     DONE = "done"
     FAILED = "failed"
     CANCELLED = "cancelled"
+    WAITING = "waiting"
     UNKNOWN = "unknown"
 
 

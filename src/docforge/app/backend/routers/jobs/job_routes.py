@@ -76,8 +76,9 @@ async def cancel_job(
     Stop an ingestion job — cooperatively for a running job, immediately for a queued or wedged one.
 
     Behaviour by the job's current state:
-      * queued (pending) → CANCELLED now; the worker skips it when it dequeues (its arq task id was
-        never captured, so it cannot be pulled from the queue) — the document is marked CANCELLED.
+      * queued (pending) or parked (waiting) → CANCELLED now; the worker skips it when it dequeues
+        (its arq task id was never captured, so it cannot be pulled from the queue) — the document is
+        marked CANCELLED.
         A job a worker claimed between the read and the write is handled as the running job it is.
       * running, ``force=false`` → a cooperative-cancel flag is raised; the worker's runner stops at
         its next stage boundary and marks job + document CANCELLED. The job stays ``running`` (with

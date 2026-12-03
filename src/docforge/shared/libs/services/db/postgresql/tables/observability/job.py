@@ -8,6 +8,7 @@ import uuid
 from datetime import datetime
 from decimal import Decimal
 from enum import StrEnum
+from typing import Any
 
 # ====== Third-Party Library Imports ======
 from sqlalchemy import (
@@ -22,6 +23,7 @@ from sqlalchemy import (
     Text,
     text,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 # ====== Local Project Imports ======
@@ -49,6 +51,36 @@ class JobStatus(StrEnum):
     # "cancelled" (9 chars) exceeds the status column's current VARCHAR(7) — this REQUIRES a migration
     # to widen the column (see the migration handoff), even though value_enum adds no CHECK constraint.
     CANCELLED = "cancelled"
+    # A job parked until a provider quota (or an allowed time window) opens again. Non-terminal and
+    # unclaimed: no worker holds it, so neither the heartbeat reaper (RUNNING only) nor the lost-queue
+    # reaper (PENDING only) ever sees it; the quota resumer re-queues it when it is due, and a wait
+    # past its ceiling fails it. "waiting" (7 chars) fits the status column.
+    WAITING = "waiting"
+
+    @classmethod
+    def active(cls) -> frozenset["JobStatus"]:
+        """
+        The live states: the job still holds its document's (or rebuild's) active-job lock.
+
+        The single source of truth for "is this job in flight?", as ``terminal()`` is for "is it
+        over?". The three partial indexes of the ``job`` table (``ix_job_status_active``,
+        ``uq_job_active_per_document``, ``uq_job_active_rebuild_per_collection``) list exactly these
+        values: a structure test pins that, so adding a live state here without a migration fails.
+
+        Returns:
+            frozenset[JobStatus]: PENDING, RUNNING and WAITING.
+        """
+        return frozenset({cls.PENDING, cls.RUNNING, cls.WAITING})
+
+    @classmethod
+    def unclaimed(cls) -> frozenset["JobStatus"]:
+        """
+        The live states no worker holds: a worker may claim them, a cancel terminates them at once.
+
+        Returns:
+            frozenset[JobStatus]: PENDING (queued) and WAITING (parked until its resume time).
+        """
+        return frozenset({cls.PENDING, cls.WAITING})
 
     @classmethod
     def terminal(cls) -> frozenset["JobStatus"]:
@@ -74,7 +106,7 @@ class Job(Base, UUIDPrimaryKey, TimestampedMixin):
     # migration f2b9d7c4a1e8; declared here so ``--autogenerate`` reconciles them instead of dropping
     # them. ``ix_job_collection_created_at`` is a plain btree composite for the collection-scoped,
     # created-at-descending listing. ``ix_job_status_active`` is a PARTIAL index whose predicate covers
-    # only the live rows (``status IN ('pending', 'running')``) the reaper / list_active / queue_depth
+    # only the live rows (``JobStatus.active()``) the reaper / list_active / queue_depth
     # scan — Alembic's comparator normalises the ``postgresql_where`` predicate and reconciles it
     # cleanly (verified via ``alembic check``), so unlike the grid's functional/GIN indexes it is safe
     # to declare here rather than leave migration-only. ``ix_job_created_at`` is a standalone btree on
@@ -83,7 +115,7 @@ class Job(Base, UUIDPrimaryKey, TimestampedMixin):
     # b2d7f9c4e3a1; mirrors the standalone ``ix_audit_log_created_at`` pattern.
     #
     # ``uq_job_active_per_document`` is a PARTIAL UNIQUE index on ``document_id`` covering only the LIVE
-    # rows (``status IN ('pending', 'running')``): a hard DB invariant that at most ONE active job can
+    # rows (``JobStatus.active()``, recreated with ``waiting`` by migration c4d8e2f6a9b1): a hard DB invariant that at most ONE active job can
     # exist per document, race-safe across worker containers. It closes the concurrency gap where a
     # reingest minted a SECOND job while an older run was still queued/executing — their persist phases
     # (Qdrant delete-by-document then upsert of reminted chunk ids) interleave and strand orphan points.
@@ -97,14 +129,14 @@ class Job(Base, UUIDPrimaryKey, TimestampedMixin):
         Index(
             "ix_job_status_active",
             "status",
-            postgresql_where=text("status IN ('pending', 'running')"),
+            postgresql_where=text("status IN ('pending', 'running', 'waiting')"),
         ),
         Index("ix_job_created_at", text("created_at DESC")),
         Index(
             "uq_job_active_per_document",
             "document_id",
             unique=True,
-            postgresql_where=text("status IN ('pending', 'running')"),
+            postgresql_where=text("status IN ('pending', 'running', 'waiting')"),
         ),
         # At most ONE live rebuild_index job per collection (migration f7c2d9a4b1e5) — the race
         # backstop behind the FOR UPDATE admission in IndexRebuildFacade.
@@ -112,7 +144,9 @@ class Job(Base, UUIDPrimaryKey, TimestampedMixin):
             "uq_job_active_rebuild_per_collection",
             "collection_id",
             unique=True,
-            postgresql_where=text("kind = 'rebuild_index' AND status IN ('pending', 'running')"),
+            postgresql_where=text(
+                "kind = 'rebuild_index' AND status IN ('pending', 'running', 'waiting')"
+            ),
         ),
     )
 
@@ -181,6 +215,20 @@ class Job(Base, UUIDPrimaryKey, TimestampedMixin):
     # the document's persisted IR (no parse). NULL = a full pipeline run. The worker reads it here (the
     # queue carries ids only). Added by migration e5c1a8f3b7d2.
     replay_from: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    # The wait of a WAITING job (migration c4d8e2f6a9b1). ``wait_reason`` is a fixed reason code
+    # (never a provider message), ``wait_resume_at`` when the job is due again (UTC), ``wait_scope``
+    # what the wait is about (a small JSON object of codes and names, never a URL or a key),
+    # ``wait_stage`` the stage it stopped in. A claim clears those four; ``wait_since`` (the start of
+    # the job's FIRST wait, the base of the wait ceiling) and ``wait_count`` (how many times it
+    # waited) survive it, so a job that waits again keeps counting from its first wait.
+    wait_reason: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    wait_resume_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    wait_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    wait_count: Mapped[int] = mapped_column(
+        SmallInteger, nullable=False, server_default=text("0"), default=0
+    )
+    wait_scope: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
+    wait_stage: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
 
 __all__ = ["Job", "JobKind", "JobStatus"]

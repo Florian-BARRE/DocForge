@@ -6,6 +6,17 @@ decision for the maintainer.
 
 ## 03/12/2026
 
+- **A job whose provider quota is exhausted waits (`waiting`) instead of failing**: a quota window of a
+  day or more (a daily request cap) would fail every job until the next day. A `waiting` job is live
+  and unclaimed: it keeps its document's active-job lock (the three partial indexes over the live
+  states now list `waiting`, migration `c4d8e2f6a9b1`), no worker holds it, a cancel terminates it at
+  once, and the ordinary claim takes it back (`mark_running` admits `pending` and `waiting`). The live
+  and unclaimed sets have one owner each (`JobStatus.active()`, `JobStatus.unclaimed()`), pinned against
+  the index predicates by a test. Neither the heartbeat nor the lost-queued reaper sees it; the
+  reaper's quota resumer queues again a due job whose resume task was lost (a deterministic task id, so
+  a task that exists is never doubled) and fails one still waiting 14 days after its first wait
+  (`provider_quota_wait_expired`, a public failure category). The wait is recorded as reason codes,
+  never a provider message, URL or key.
 - **A document is resent to a model server only when it never reached the server's work**: a model
   server is one process that can die on a large document (out of memory) and keeps computing a request
   its caller abandoned, so the sidecar parsers and `ocr.paddle` (`ModelServerCall`) resend only after a

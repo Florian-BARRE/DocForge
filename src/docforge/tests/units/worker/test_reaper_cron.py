@@ -64,7 +64,10 @@ def _fake_context(
                 prune_stale_heartbeats=prune or AsyncMock(return_value=[]),
                 list_pending_older_than=AsyncMock(return_value=pending or []),
                 fail_lost_queued=fail_lost or AsyncMock(side_effect=lambda ids: list(ids)),
-            )
+            ),
+            job_waits=SimpleNamespace(
+                expire=AsyncMock(return_value=[]), list_due=AsyncMock(return_value=[])
+            ),
         ),
         logger=MagicMock(),
     )
