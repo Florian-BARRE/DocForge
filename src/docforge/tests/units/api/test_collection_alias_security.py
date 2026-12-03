@@ -19,10 +19,8 @@ from test_collection_aliases import HEADERS, A, B, _alias_store, _live_targets
 
 from backend.context import CONTEXT
 from backend.libs.auth import AuthPrincipal
-from backend.libs.auth.dependency import _KEY_CACHE
 from backend.libs.auth.grant_guard import KeyGrantGuard
 from backend.libs.auth.permissions import KeyPermissions
-from config import RUNTIME_CONFIG
 from shared_libs.services.db.facades import CollectionAliasInUseError
 
 ALIAS_URL = "/api/v1/collection-aliases/handbook"
@@ -31,7 +29,7 @@ ALIAS_URL = "/api/v1/collection-aliases/handbook"
 def _scoped(monkeypatch, capabilities: list[str], collections: list[str]) -> None:
     """Auth ON with ONE scoped key (cache bypassed so every request re-authenticates)."""
 
-    monkeypatch.setattr(RUNTIME_CONFIG, "AUTH_ENABLED", True)
+    monkeypatch.setattr(CONTEXT.auth_settings, "enabled", True)
     key = SimpleNamespace(
         id=uuid.uuid4(),
         permissions={"capabilities": capabilities, "collections": collections},
@@ -45,7 +43,7 @@ def _scoped(monkeypatch, capabilities: list[str], collections: list[str]) -> Non
         auth, "get_key_with_user", AsyncMock(return_value=(key, SimpleNamespace(is_active=True)))
     )
     monkeypatch.setattr(auth, "touch_key_last_used", AsyncMock())
-    monkeypatch.setattr(_KEY_CACHE, "get", lambda _hash: (False, None))
+    monkeypatch.setattr(CONTEXT.authenticator.key_cache, "get", lambda _hash: (False, None))
 
 
 def test_scoped_admin_cannot_write_an_alias(client, monkeypatch) -> None:

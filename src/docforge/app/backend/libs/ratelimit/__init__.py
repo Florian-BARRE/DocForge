@@ -1,3 +1,6 @@
+# ---------------------- Shared settings ---------------------- #
+from .settings import RateLimitSettings
+
 # ---------------------- Exemption policy ---------------------- #
 from .exemptions import RateLimitExemptions
 
@@ -12,6 +15,7 @@ from .middleware import RateLimitMiddleware
 
 # ------------------- Public API ------------------- #
 __all__ = [
+    "RateLimitSettings",
     "RateLimitExemptions",
     "RateLimitKeyResolver",
     "RateLimitEngine",

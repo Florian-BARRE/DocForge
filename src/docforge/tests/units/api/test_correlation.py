@@ -16,10 +16,11 @@ from arq.connections import ArqRedis
 from arq.constants import job_key_prefix
 from arq.jobs import deserialize_job_raw
 
+from backend.context import CONTEXT
+
 # ====== Internal Project Imports ======
 from backend.libs.requestid import RequestIdHelpers, RequestIdMiddleware
 from backend.utils.queue import QueueClient
-from config import RUNTIME_CONFIG
 from shared_libs.observability import CorrelationContext
 
 _HEX32 = re.compile(r"^[0-9a-f]{32}$")
@@ -93,7 +94,7 @@ def test_response_honours_inbound_correlation_id_alias(client) -> None:
 def test_id_survives_on_401_short_circuit(client, monkeypatch) -> None:
     """A 401 (auth on, no bearer) still carries the header — RequestId is OUTER to Auth."""
 
-    monkeypatch.setattr(RUNTIME_CONFIG, "AUTH_ENABLED", True)
+    monkeypatch.setattr(CONTEXT.auth_settings, "enabled", True)
     response = client.get("/api/v1/collections", headers={"X-Request-ID": "on-401"})
     assert response.status_code == 401
     assert response.headers["x-request-id"] == "on-401"
@@ -102,8 +103,8 @@ def test_id_survives_on_401_short_circuit(client, monkeypatch) -> None:
 def test_id_survives_on_429_short_circuit(client, monkeypatch) -> None:
     """A 429 (limiter enabled, budget 0) still carries the header — RequestId is OUTER to RateLimit."""
 
-    monkeypatch.setattr(RUNTIME_CONFIG, "RATE_LIMIT_ENABLED", True)
-    monkeypatch.setattr(RUNTIME_CONFIG, "RATE_LIMIT_PER_MINUTE", 0)
+    monkeypatch.setattr(CONTEXT.rate_limit_settings, "enabled", True)
+    monkeypatch.setattr(CONTEXT.rate_limit_settings, "per_minute", 0)
     response = client.get("/api/v1/collections", headers={"X-Request-ID": "on-429"})
     assert response.status_code == 429
     assert response.headers["x-request-id"] == "on-429"

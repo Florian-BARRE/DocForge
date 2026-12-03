@@ -25,7 +25,6 @@ from typing import Any
 from loggerplusplus import LoggerClass
 
 # ====== Internal Project Imports ======
-from config import RUNTIME_CONFIG
 from shared_libs.pipelines.search import CollectionReadPort
 from shared_libs.public_models import DisplayTitleResolver
 from shared_libs.public_models.search import (
@@ -60,6 +59,8 @@ class CollectionReadPortImpl(CollectionReadPort, LoggerClass):
         self,
         database: Database,
         collection_id: uuid.UUID,
+        *,
+        max_disabled_exclusions: int,
         text_fields: Collection[str] = frozenset(),
         title_field: MetadataField | None = None,
         projection: HitProjection | None = None,
@@ -69,6 +70,8 @@ class CollectionReadPortImpl(CollectionReadPort, LoggerClass):
         Args:
             database (Database): The shared data facade (its search + documents facades are used).
             collection_id (uuid.UUID): The collection every read is scoped to.
+            max_disabled_exclusions (int): Past this many disabled documents the facade flips the
+                exclusion to an inclusion of the enabled ones (SEARCH_MAX_DISABLED_DOC_EXCLUSIONS).
             text_fields (Collection[str]): Filterable fields with a FULL-TEXT payload index (text /
                 text_list) — their filters become full-text matches instead of exact matches.
             title_field (MetadataField | None): The collection's document-scope display-title field
@@ -81,6 +84,7 @@ class CollectionReadPortImpl(CollectionReadPort, LoggerClass):
         LoggerClass.__init__(self)
         self._database = database
         self._collection_id = collection_id
+        self._max_disabled_exclusions = max_disabled_exclusions
         self._text_fields = frozenset(text_fields)
         self._title_field = title_field
         self._projection = projection
@@ -152,7 +156,7 @@ class CollectionReadPortImpl(CollectionReadPort, LoggerClass):
             conditions=conditions,
             limit=limit,
             fusion=fusion,
-            max_disabled_exclusions=RUNTIME_CONFIG.SEARCH_MAX_DISABLED_DOC_EXCLUSIONS,
+            max_disabled_exclusions=self._max_disabled_exclusions,
         )
 
         # 3. Build lean candidates straight from the pairs — the DELIVERED pool is hydrated once, by
@@ -223,7 +227,7 @@ class CollectionReadPortImpl(CollectionReadPort, LoggerClass):
                     conditions=conditions,
                     limit=limit,
                     fusion=fusion,
-                    max_disabled_exclusions=RUNTIME_CONFIG.SEARCH_MAX_DISABLED_DOC_EXCLUSIONS,
+                    max_disabled_exclusions=self._max_disabled_exclusions,
                 ),
                 self._database.search.hybrid_ids(
                     self._collection_id,
@@ -232,7 +236,7 @@ class CollectionReadPortImpl(CollectionReadPort, LoggerClass):
                     conditions=conditions,
                     limit=limit,
                     fusion=fusion,
-                    max_disabled_exclusions=RUNTIME_CONFIG.SEARCH_MAX_DISABLED_DOC_EXCLUSIONS,
+                    max_disabled_exclusions=self._max_disabled_exclusions,
                 ),
             )
         except Exception as exc:

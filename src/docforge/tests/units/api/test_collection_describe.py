@@ -20,7 +20,6 @@ from backend.context import CONTEXT
 from backend.libs.auth.principal import AuthPrincipal
 from backend.libs.describe import DescribeCache
 from backend.libs.describe import cache as cache_module
-from config import RUNTIME_CONFIG
 from shared_libs.public_models import FieldOrigin, FieldScope, FieldType
 from shared_libs.services.db.postgresql.tables import MetadataField
 
@@ -241,7 +240,7 @@ def test_a_moved_change_stamp_refreshes_the_guide(fastapi_app, monkeypatch, clie
 
 
 def test_ttl_zero_disables_the_cache(fastapi_app, monkeypatch, client) -> None:
-    monkeypatch.setattr(RUNTIME_CONFIG, "DESCRIBE_CACHE_TTL_SECONDS", 0.0)
+    monkeypatch.setattr(CONTEXT, "describe_cache", DescribeCache(ttl_seconds=0.0))
     _wire(monkeypatch, collection=_collection())
     _describe(client)
     _describe(client)
@@ -249,7 +248,7 @@ def test_ttl_zero_disables_the_cache(fastapi_app, monkeypatch, client) -> None:
 
 
 def test_expired_entry_is_never_served(fastapi_app, monkeypatch) -> None:
-    cache = cache_module.DescribeCache()
+    cache = cache_module.DescribeCache(ttl_seconds=30.0)
     clock = iter([100.0, 100.0 + 10_000.0])
     monkeypatch.setattr(cache_module.time, "monotonic", lambda: next(clock))
     cache.put(COLLECTION_ID, "s", SimpleNamespace())
@@ -257,7 +256,7 @@ def test_expired_entry_is_never_served(fastapi_app, monkeypatch) -> None:
 
 
 def test_cache_is_bounded_lru(fastapi_app) -> None:
-    cache = DescribeCache(max_entries=2)
+    cache = DescribeCache(ttl_seconds=30.0, max_entries=2)
     a, b, c = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
     cache.put(a, "s", SimpleNamespace(name="a"))
     cache.put(b, "s", SimpleNamespace(name="b"))

@@ -3,8 +3,8 @@
 # so a missing/revoked bearer is rejected with 401 even on a malformed-body request (no more 422-before-
 # 401 ordering). On success it injects the resolved principal into `scope["state"]` so the per-endpoint
 # authZ dependency (`require`) can read it WITHOUT re-authenticating. Only `/api/v1/*` is gated; scalar,
-# `/openapi.json` and docs live outside that prefix and pass through untouched. With AUTH_ENABLED=false
-# `authenticate` returns the synthetic root, so this middleware stays fully transparent.
+# `/openapi.json` and docs live outside that prefix and pass through untouched. With auth disabled the
+# injected Authenticator returns the synthetic root, so this middleware stays fully transparent.
 #
 # Because the rate limiter proper sits INNER to this gate, a request that fails auth short-circuits here
 # and never reaches it — so this gate ALSO throttles failed-auth traffic by client IP (when the limiter
@@ -15,12 +15,9 @@ from fastapi import HTTPException, Request
 from fastapi.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-# ====== Internal Project Imports ======
-from config import RUNTIME_CONFIG
-
 # ====== Local Project Imports ======
-from ..ratelimit import RateLimitEngine, RateLimitKeyResolver
-from .dependency import authenticate
+from ..ratelimit import RateLimitEngine, RateLimitKeyResolver, RateLimitSettings
+from .dependency import Authenticator
 
 # Only requests under this prefix are authenticated; everything else (scalar/openapi/docs) is public.
 _API_PREFIX = "/api/v1"
@@ -36,19 +33,26 @@ class AuthMiddleware:
     ``scope["state"]`` for the downstream authZ dependency to consume.
     """
 
-    def __init__(self, app: ASGIApp) -> None:
+    def __init__(
+        self, app: ASGIApp, authenticator: Authenticator, rate_limit: RateLimitSettings
+    ) -> None:
         """
         Wrap the downstream ASGI application.
 
         Args:
             app (ASGIApp): The next ASGI application in the stack.
+            authenticator (Authenticator): The shared authN gate resolving a request's principal.
+            rate_limit (RateLimitSettings): The shared request-budget settings, applied here to the
+                failed-auth traffic.
         """
         # 1. Hold the wrapped app; the failure-path throttle keeps its own in-process window store.
         #    The rate limiter proper (RateLimitMiddleware) sits INNER to this gate, so it never sees a
         #    request that fails auth — a credential-flood 401 would bypass it entirely. This engine
         #    closes that hole by throttling failed-auth traffic here, keyed by client IP.
         self.app = app
-        self._failure_throttle = RateLimitEngine()
+        self._authenticator = authenticator
+        self._rate_limit = rate_limit
+        self._failure_throttle = RateLimitEngine(rate_limit)
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         """
@@ -72,7 +76,7 @@ class AuthMiddleware:
         # 3. Resolve the principal BEFORE the body is ever read; a 401 short-circuits the request.
         request = Request(scope, receive)
         try:
-            principal = await authenticate(request)
+            principal = await self._authenticator.authenticate(request)
         except HTTPException as exc:
             await self.__reject_auth_failure(scope, receive, send, exc)
             return
@@ -103,12 +107,10 @@ class AuthMiddleware:
             exc (HTTPException): The authN failure to relay when the caller is within budget.
         """
         # 1. Limiter off → transparent: relay the original credential-failure response unchanged.
-        if RUNTIME_CONFIG.RATE_LIMIT_ENABLED:
+        if self._rate_limit.enabled:
             # 2. Count this failed attempt against the caller's IP window; over budget → 429 instead
             #    of yet another 401, so a bad-credential flood is throttled like any other abuse.
-            ip = RateLimitKeyResolver.client_ip(
-                scope, RUNTIME_CONFIG.RATE_LIMIT_TRUST_FORWARDED_FOR
-            )
+            ip = RateLimitKeyResolver.client_ip(scope, self._rate_limit.trust_forwarded_for)
             key = f"authfail:{ip}"
             if not await self._failure_throttle.allow(key):
                 await self._failure_throttle.reject(scope, receive, send, key)

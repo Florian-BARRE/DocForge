@@ -48,7 +48,7 @@ def test_sparse_only_collection_searches_content_bm25_raw(fastapi_app) -> None:
 
     chunk_id = uuid.uuid4()
     database = _database(chunk_id)
-    port = CollectionReadPortImpl(database, uuid.uuid4())
+    port = CollectionReadPortImpl(database, uuid.uuid4(), max_disabled_exclusions=2000)
     group = PipelineBuilder().build(SearchPipeline.default_blob())
     for child in group.children:
         if isinstance(child, ActionNode):

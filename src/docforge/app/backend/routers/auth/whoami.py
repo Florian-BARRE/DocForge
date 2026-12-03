@@ -6,17 +6,22 @@
 # auth-disabled principal reports full, unscoped access.
 
 # ====== Third-Party Library Imports ======
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import ValidationError
 
 # ====== Internal Project Imports ======
+from ...context import CONTEXT
 from ...libs.auth import CANONICAL_CAPABILITIES, AuthPrincipal, KeyProfiles
-from ...libs.auth.dependency import authenticate
 from ...libs.auth.permissions import KeyPermissions
 from ...utils.error_handling import auto_handle_errors
 from .models import WhoAmI
 
 router = APIRouter(prefix="/auth", tags=["auth"])
+
+
+async def authenticate(request: Request) -> AuthPrincipal:
+    """Resolve the calling principal through the app's shared authenticator (wired at startup)."""
+    return await CONTEXT.authenticator.authenticate(request)
 
 
 @router.get("/whoami", response_model=WhoAmI)
