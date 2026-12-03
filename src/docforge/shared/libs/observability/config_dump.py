@@ -17,22 +17,28 @@
 import re
 from typing import Any
 
-# The authority userinfo of a URL/DSN: everything between ``://`` and the ``@`` that closes it. The
-# character class stops at the first ``@`` or ``/``, so only the credentials segment is redacted — the
-# scheme, host, port, path and query are preserved for diagnostics.
-_URL_USERINFO = re.compile(r"(://)[^/@\s]+@")
+# The authority userinfo of a URL/DSN: everything between ``://`` and the LAST ``@`` before the query,
+# the fragment or the end of the token. A password may hold an unencoded ``@`` or ``/`` and drivers
+# still parse it (redis-py: ``redis://:p@ss@redis``; SQLAlchemy: ``postgresql://u:p/ss@db``), so the
+# first ``@`` or ``/`` is not the end of the credentials. Each repetition stops at an ``@`` and spans
+# at most 256 characters: unbounded, a text of repeated ``://`` would be scanned to its end from each
+# one (quadratic). Accepted costs: a path holding an ``@`` (``https://h/@user``) hides the host too,
+# and a single credential segment longer than 256 characters is not recognised. The query, the
+# fragment and what follows the last ``@`` stay for diagnostics.
+_URL_USERINFO = re.compile(r"(://)(?:[^\s'\"@?#]{0,256}@)+")
 
 # A credential echoed by name, in a query string (``?api_key=…``, ``&X-Amz-Signature=…``), a JSON or
 # ``key: value`` form (``"client_secret": "…"``) or a form body: any name ENDING in one of these words
 # (any prefix, any case), so ``refresh_token`` / ``X-Amz-Security-Token`` match and ``max_tokens``
 # does not. Only the value is redacted, the name stays for diagnostics. The separator may be
 # URL-encoded (``api_key%3D…`` in a logged, encoded URL), and an encoded ``&`` (``%26``) ends the
-# value like a plain one.
+# value like a plain one. A bare ``None`` (an unset optional secret in the config dump)
+# stays visible: "is the key configured?" is what a startup dump is read for.
 _SECRET_NAME = r"[A-Za-z0-9_.-]*(?:key|token|secret|password|passwd|signature|credential|sig)"
 _NAMED_SECRET = re.compile(
     r"((?<![A-Za-z0-9_.-])[\"']?"
     + _SECRET_NAME
-    + r"[\"']?\s*(?:[:=]|%3[AD])\s*[\"']?)(?:(?!%26)[^\"'\s&#,;})\]])+",
+    + r"[\"']?\s*(?:[:=]|%3[AD])\s*[\"']?)(?!(?<![\"'])None\b)(?:(?!%26)[^\"'\s&#,;})\]])+",
     re.IGNORECASE,
 )
 # An HTTP authorization value echoed in a message (``Bearer …``, ``Bearer: …``, ``Basic …``).
@@ -57,8 +63,11 @@ _PREFIXED_KEY = re.compile(
     r"|(xox[abposr]-)[A-Za-z0-9-]{10,}|(gh[pousr]_|hf_)[A-Za-z0-9]{30,})"
 )
 # The partial mask configplusplus renders for a secret-named value (``'roo…99 (hidden)'``): its first
-# three and last two characters, which is most of a short secret.
-_PARTIAL_MASK = re.compile(r"[^'\"\s=:]*…[^'\"\s]* \(hidden\)")
+# three and last two characters, which is most of a short secret. The exact rendered shape, with
+# bounded quantifiers (linear on any value): the opening quote, the first characters (up to 30 printed
+# characters, room for ``repr`` escapes), ``…``, the last ones (any character but a newline, a space or
+# a quote included) and `` (hidden)`` closed by the same quote.
+_PARTIAL_MASK = re.compile(r"(['\"])[^\n]{1,30}…[^\n]{1,20} \(hidden\)\1")
 
 
 class ConfigDumpHelpers:
@@ -115,7 +124,7 @@ class ConfigDumpHelpers:
         """
         # 1. Stringify through the library (name-based masking already rendered the secret-named
         #    values) and drop the edges its partial mask keeps.
-        rendered = _PARTIAL_MASK.sub("***hidden***", str(config))
+        rendered = _PARTIAL_MASK.sub(r"\1***hidden***\1", str(config))
         # 2. Scrub the secrets carried in a value or under a name the library's keywords miss.
         return cls.redact_text(rendered)
 

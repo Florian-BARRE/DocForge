@@ -4,6 +4,8 @@
 # userinfo of URL/DSN values (POSTGRES_DSN / REDIS_URL carry the password in the value under a name the
 # name-heuristic misses). No app bootstrap — the helper is pure string work.
 
+import time
+
 import pytest
 from configplusplus import ConfigBase
 
@@ -44,10 +46,10 @@ def test_preserves_credential_free_urls() -> None:
 
 def test_completes_the_partial_name_based_mask_of_the_library() -> None:
     """The library's mask keeps a secret's edges (most of a short one): the helper drops them too."""
-    out = ConfigDumpHelpers.masked(_FakeConfig("AUTH_ROOT_TOKEN=df_…xy (hidden)"))
+    out = ConfigDumpHelpers.masked(_FakeConfig("AUTH_ROOT_TOKEN = 'df_…xy (hidden)'"))
     assert "df_" not in out
     assert "xy" not in out
-    assert out.startswith("AUTH_ROOT_TOKEN=***")
+    assert out == "AUTH_ROOT_TOKEN = '***'"
 
 
 def test_redacts_only_userinfo_not_the_path() -> None:
@@ -168,3 +170,75 @@ def test_masked_redacts_query_secrets_unlisted_names_and_partial_masks() -> None
     assert "redis://redis:6379/0?password=***" in out
     assert "http://qdrant:6333?api_key=***" in out
     assert "QDRANT_TIMEOUT_S = 30" in out
+
+
+# ====== Review round 1: unencoded DSN passwords, the exact partial mask, unset secrets, cost ======
+@pytest.mark.parametrize(
+    ("dsn", "secret", "kept"),
+    [
+        # redis-py parses password='p@ss', host='redis'.
+        ("redis://:p@ss@redis:6379/0", "ss@redis", "redis://***@redis:6379/0"),
+        # SQLAlchemy parses password='p/ss', host='db'.
+        ("postgresql+asyncpg://df:p/ss@db:5432/x", "p/ss", "postgresql+asyncpg://***@db:5432/x"),
+    ],
+)
+def test_a_password_holding_an_unencoded_at_or_slash_is_masked(dsn, secret, kept) -> None:
+    """The userinfo ends at the LAST ``@``: the dump and every redact_text read path hide it all."""
+    for out in (
+        ConfigDumpHelpers.masked(_FakeConfig(f"POSTGRES_DSN = '{dsn}'")),
+        ConfigDumpHelpers.redact_text(f"cannot connect to {dsn} (timeout)"),
+    ):
+        assert secret not in out
+        assert kept in out
+
+
+def test_userinfo_stops_before_the_query_and_a_path_at_hides_the_host() -> None:
+    """An ``@`` in the query stays; an ``@`` in the path hides the host (the accepted cost)."""
+    assert (
+        ConfigDumpHelpers.redact_text("postgresql://u:p@db/x?a=b@c")
+        == "postgresql://***@db/x?a=b@c"
+    )
+    assert ConfigDumpHelpers.redact_text("see https://host/@user") == "see https://***@user"
+
+
+class _EdgeSecrets(ConfigBase):
+    """Secret-named values whose last two characters hold a space or a quote, and an unset one."""
+
+    SPACE_TOKEN = "abcdef g"
+    QUOTE_TOKEN = "abcdef'h"
+    QDRANT_API_KEY = None
+    LITERAL_PASSWORD = "None"
+
+
+def test_masked_hides_partial_masks_ending_in_a_space_or_a_quote() -> None:
+    """The library renders ``'abc… g (hidden)'`` and ``"abc…'h (hidden)"``: no edge survives."""
+    out = ConfigDumpHelpers.masked(_EdgeSecrets)
+    for edge in ("abc", " g (hidden)", "'h (hidden)"):
+        assert edge not in out
+    assert "SPACE_TOKEN = '***'" in out
+    assert 'QUOTE_TOKEN = "***"' in out
+
+
+def test_masked_keeps_an_unset_secret_visible() -> None:
+    """``None`` says "not configured"; a secret whose value is the text None is still masked."""
+    out = ConfigDumpHelpers.masked(_EdgeSecrets)
+    assert "QDRANT_API_KEY = None" in out
+    assert "LITERAL_PASSWORD = '***'" in out
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "x" * 100_000,
+        "'" + "a…" * 50_000,
+        "://" * 33_000,
+        "://" + "a@" * 50_000,
+        "api_key=" * 12_000,
+    ],
+)
+def test_masked_and_redact_text_stay_bounded_on_a_large_value(value) -> None:
+    """A 100 KB value (a PEM, a JSON list) never blocks a lifespan: both stay linear, well under 2 s."""
+    started = time.perf_counter()
+    ConfigDumpHelpers.masked(_FakeConfig(f"BIG_TOKEN = '{value[:3]}… g (hidden)'\nBIG = {value!r}"))
+    ConfigDumpHelpers.redact_text(value)
+    assert time.perf_counter() - started < 2.0
