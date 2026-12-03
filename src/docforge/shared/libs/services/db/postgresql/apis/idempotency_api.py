@@ -2,8 +2,11 @@
 # IdempotencyApi — the data-access API for the Stripe-style `idempotency_key` table. It backs the
 # app's idempotency middleware: INSERT one in-progress record (the concurrency-guard write — the
 # UNIQUE constraint makes the loser of a concurrent race raise), SELECT it back for the replay/reuse
-# decision, UPDATE it to completed with the cached response, DELETE it (so a failed handler can be
-# retried), and age-prune expired rows (the worker GC cron). Postgres-only, session-driven — the
+# decision, renew its claim clock while its handler runs, UPDATE it to completed with the cached
+# response, DELETE it (so a failed handler can be retried), and age-prune expired rows (the worker GC
+# cron). The in-progress record's ``created_at`` is its CLAIM CLOCK: set by the owner at insert,
+# reset by a reclaim, bumped by each renewal; complete, renew and delete only touch the record while
+# it still carries the caller's clock, so an owner that lost its claim never overwrites the new one. Postgres-only, session-driven — the
 # IdempotencyFacade composes it and owns the unique-violation → conflict translation.
 
 # ====== Standard Library Imports ======
@@ -33,6 +36,7 @@ class IdempotencyApi:
         idempotency_key: str,
         request_fingerprint: str,
         expires_at: datetime,
+        claimed_at: datetime,
     ) -> IdempotencyKey:
         """
         Insert one in-progress record and flush it (so the UNIQUE guard fires here, not on commit).
@@ -45,16 +49,18 @@ class IdempotencyApi:
             session (AsyncSession): The active session.
             actor_scope (str): The resolved actor identity ("key:<uuid>"/"user:<uuid>"/"anon").
             method (str): The request's HTTP method.
-            path (str): The eligible route TEMPLATE (never a raw-id path).
+            path (str): The concrete request path of an eligible route (its ids included).
             idempotency_key (str): The client-supplied ``Idempotency-Key`` header value.
             request_fingerprint (str): sha256 hex of the request body.
             expires_at (datetime): The TTL horizon past which the GC cron deletes this row.
+            claimed_at (datetime): The owner's claim clock, stored as ``created_at``.
 
         Returns:
             IdempotencyKey: The persisted in-progress row (state defaults to ``in_progress``).
         """
-        # 1. Build the in-progress row — id (BIGINT IDENTITY) + created_at (server default) are
-        #    DB-generated; state defaults to in_progress; the response columns stay NULL until complete.
+        # 1. Build the in-progress row — id (BIGINT IDENTITY) is DB-generated; created_at is the
+        #    owner's claim clock (set here, not by the server default, so the owner knows it exactly);
+        #    state defaults to in_progress; the response columns stay NULL until complete.
         row = IdempotencyKey(
             actor_scope=actor_scope,
             method=method,
@@ -62,6 +68,7 @@ class IdempotencyApi:
             idempotency_key=idempotency_key,
             request_fingerprint=request_fingerprint,
             expires_at=expires_at,
+            created_at=claimed_at,
         )
         # 2. Add + flush so the UNIQUE constraint is evaluated within this call (the concurrency guard).
         session.add(row)
@@ -78,13 +85,13 @@ class IdempotencyApi:
         idempotency_key: str,
     ) -> IdempotencyKey | None:
         """
-        Load the single record for one (actor, method, route template, client key), if it exists.
+        Load the single record for one (actor, method, path, client key), if it exists.
 
         Args:
             session (AsyncSession): The active session.
             actor_scope (str): The resolved actor identity.
             method (str): The request's HTTP method.
-            path (str): The eligible route TEMPLATE.
+            path (str): The concrete request path.
             idempotency_key (str): The client-supplied key.
 
         Returns:
@@ -112,22 +119,29 @@ class IdempotencyApi:
         response_body: bytes,
         response_media_type: str | None,
         completed_at: datetime,
-    ) -> None:
+        claimed_at: datetime,
+    ) -> bool:
         """
-        Transition the in-progress record to completed, caching the response for verbatim replay.
+        Transition the caller's in-progress record to completed, caching the response for replay.
 
         Args:
             session (AsyncSession): The active session.
             actor_scope (str): The resolved actor identity.
             method (str): The request's HTTP method.
-            path (str): The eligible route TEMPLATE.
+            path (str): The concrete request path.
             idempotency_key (str): The client-supplied key.
             response_status (int): The buffered response status code (a definitive < 500).
             response_body (bytes): The buffered response body bytes (cached byte-exact).
             response_media_type (str | None): The buffered response content-type, if any.
             completed_at (datetime): The instant the handler finished.
+            claimed_at (datetime): The caller's claim clock; the record is completed only while it
+                still carries it (a reclaimed record belongs to another request).
+
+        Returns:
+            bool: True when the caller still owned the record and it was completed.
         """
-        # 1. One UPDATE keyed on the UNIQUE columns — flip state + fill the cached response.
+        # 1. One UPDATE keyed on the UNIQUE columns AND the caller's claim — flip state + fill the
+        #    cached response.
         statement = (
             update(IdempotencyKey)
             .where(
@@ -135,6 +149,8 @@ class IdempotencyApi:
                 IdempotencyKey.method == method,
                 IdempotencyKey.path == path,
                 IdempotencyKey.idempotency_key == idempotency_key,
+                IdempotencyKey.state == IdempotencyState.in_progress,
+                IdempotencyKey.created_at == claimed_at,
             )
             .values(
                 state=IdempotencyState.completed,
@@ -144,7 +160,8 @@ class IdempotencyApi:
                 completed_at=completed_at,
             )
         )
-        await session.execute(statement)
+        result = await session.execute(statement)
+        return (result.rowcount or 0) == 1
 
     @staticmethod
     async def reclaim_stale(
@@ -175,7 +192,7 @@ class IdempotencyApi:
             session (AsyncSession): The active session.
             actor_scope (str): The resolved actor identity.
             method (str): The request's HTTP method.
-            path (str): The eligible route TEMPLATE.
+            path (str): The concrete request path.
             idempotency_key (str): The client-supplied key.
             request_fingerprint (str): sha256 hex of the reclaiming request's body (the new owner's).
             expires_at (datetime): The fresh TTL horizon for the reclaimed record.
@@ -211,6 +228,52 @@ class IdempotencyApi:
         return (result.rowcount or 0) == 1
 
     @staticmethod
+    async def renew(
+        session: AsyncSession,
+        *,
+        actor_scope: str,
+        method: str,
+        path: str,
+        idempotency_key: str,
+        claimed_at: datetime,
+        renewed_at: datetime,
+    ) -> bool:
+        """
+        Move the caller's in-progress claim clock forward, so a live owner is never judged stale.
+
+        The owner of a long handler calls this periodically: a record only goes stale (and becomes
+        reclaimable by a retry) when its owner stopped renewing it, i.e. crashed.
+
+        Args:
+            session (AsyncSession): The active session.
+            actor_scope (str): The resolved actor identity.
+            method (str): The request's HTTP method.
+            path (str): The concrete request path.
+            idempotency_key (str): The client-supplied key.
+            claimed_at (datetime): The caller's current claim clock.
+            renewed_at (datetime): The new claim clock.
+
+        Returns:
+            bool: True when the caller still owned the in-progress record and its clock moved.
+        """
+        # 1. Conditional UPDATE on the caller's claim: a completed, dropped or reclaimed record is
+        #    left alone (rowcount 0 → the caller lost its claim).
+        statement = (
+            update(IdempotencyKey)
+            .where(
+                IdempotencyKey.actor_scope == actor_scope,
+                IdempotencyKey.method == method,
+                IdempotencyKey.path == path,
+                IdempotencyKey.idempotency_key == idempotency_key,
+                IdempotencyKey.state == IdempotencyState.in_progress,
+                IdempotencyKey.created_at == claimed_at,
+            )
+            .values(created_at=renewed_at)
+        )
+        result = await session.execute(statement)
+        return (result.rowcount or 0) == 1
+
+    @staticmethod
     async def delete(
         session: AsyncSession,
         *,
@@ -218,26 +281,32 @@ class IdempotencyApi:
         method: str,
         path: str,
         idempotency_key: str,
+        claimed_at: datetime,
     ) -> None:
         """
-        Delete the record for one (actor, method, route template, client key).
+        Delete the caller's in-progress record for one (actor, method, path, client key).
 
         Called when the handler raised or returned a 5xx: dropping the in-progress row lets a retry
         carrying the same key re-run the handler (only successful/definitive outcomes are replayable).
+        Only a record still carrying the caller's claim clock is deleted, so an owner that lost its
+        claim never drops the record of the request that reclaimed it.
 
         Args:
             session (AsyncSession): The active session.
             actor_scope (str): The resolved actor identity.
             method (str): The request's HTTP method.
-            path (str): The eligible route TEMPLATE.
+            path (str): The concrete request path.
             idempotency_key (str): The client-supplied key.
+            claimed_at (datetime): The caller's claim clock.
         """
-        # 1. One point delete on the UNIQUE key columns.
+        # 1. One point delete on the UNIQUE key columns AND the caller's in-progress claim.
         statement = delete(IdempotencyKey).where(
             IdempotencyKey.actor_scope == actor_scope,
             IdempotencyKey.method == method,
             IdempotencyKey.path == path,
             IdempotencyKey.idempotency_key == idempotency_key,
+            IdempotencyKey.state == IdempotencyState.in_progress,
+            IdempotencyKey.created_at == claimed_at,
         )
         await session.execute(statement)
 

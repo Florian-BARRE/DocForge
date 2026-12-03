@@ -2,9 +2,12 @@
 # IdempotencyMiddleware — a pure ASGI middleware giving DocForge Stripe-style idempotency on the small
 # set of eligible mutating JSON endpoints. When IDEMPOTENCY_ENABLED and a mutating request to an
 # eligible route carries an ``Idempotency-Key`` header, it: (1) fingerprints the body, (2) INSERTs an
-# in-progress guard row (the UNIQUE constraint is the concurrency guard), (3a) if it WON the insert,
-# runs the handler once, buffers the response, and — only for a definitive (< 500) outcome — caches it
-# so retries replay it (a 5xx/exception drops the row so a retry re-runs), (3b) if the row already
+# in-progress guard row scoped by actor, method and CONCRETE path (so one key used on two collections
+# names two operations; the UNIQUE constraint is the concurrency guard), (3a) if it WON the insert,
+# runs the handler once while a heartbeat renews the guard's claim clock (a slow handler is never
+# taken for a crashed one), buffers the response, and — only for a definitive (< 500) outcome —
+# caches it so retries replay it (a 5xx/exception drops the row so a retry re-runs); caching and
+# dropping only act while this request still owns the guard, (3b) if the row already
 # existed, replays the cached response (same key+body → the ORIGINAL cached status + body + content-type
 # + an ``Idempotency-Replayed: true`` marker), or rejects a body mismatch (422) or an in-flight
 # duplicate (409). NOTE: the replay restores the status, body and content-type only — other headers the
@@ -18,6 +21,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+from typing import NamedTuple
 
 # ====== Third-Party Library Imports ======
 from loggerplusplus import loggerplusplus
@@ -31,6 +35,7 @@ from shared_libs.services.db.postgresql.tables import IdempotencyState
 from ..metrics import SCOPE_ROUTE_TEMPLATE
 from .actor import IdempotencyActorScope
 from .eligibility import IdempotencyEligibility
+from .heartbeat import IdempotencyHeartbeat
 from .record_store import IdempotencyRecordStore
 from .replay import IdempotencyReplay
 from .request_buffer import IdempotencyRequestBuffer
@@ -47,6 +52,18 @@ _KEY_HEADER = b"idempotency-key"
 
 # Responses at or above this status are transient (server-side) → never cached (a retry must re-run).
 _SERVER_ERROR_FLOOR = 500
+
+# The store's ``path`` column width: a longer concrete path cannot be a record's scope.
+_MAX_PATH_CHARS = 512
+
+
+class _RecordId(NamedTuple):
+    """The identity of one idempotency record: who, which operation, on which resource, which key."""
+
+    actor_scope: str
+    method: str
+    path: str
+    key: str
 
 
 class IdempotencyMiddleware:
@@ -100,6 +117,16 @@ class IdempotencyMiddleware:
         #     where the router sets the real route and the metrics middleware prefers it.
         scope[SCOPE_ROUTE_TEMPLATE] = template
 
+        # 3c. The record is scoped by the CONCRETE path; one too long for the store cannot be a real
+        #     resource (ids are short), so it streams through and the route rejects it.
+        if len(scope["path"]) > _MAX_PATH_CHARS:
+            logger.warning(
+                f"Request path over {_MAX_PATH_CHARS} chars on {scope['method']} {template}; "
+                f"skipping idempotency (passthrough)."
+            )
+            await self.app(scope, receive, send)
+            return
+
         # 4. Buffer the body to fingerprint it (and to re-feed the handler). An over-cap body skips
         #    idempotency entirely — the already-read + remaining bytes stream through, never buffered.
         buffer = await IdempotencyRequestBuffer.read(receive, self._settings.max_body_bytes)
@@ -132,32 +159,44 @@ class IdempotencyMiddleware:
             scope (Scope): The ASGI connection scope.
             receive (Receive): The replay receive channel (re-feeds the buffered body).
             send (Send): The ASGI send channel.
-            template (str): The matched route TEMPLATE (the store's low-cardinality ``path``).
+            template (str): The matched route TEMPLATE (for logs; the record uses the concrete path).
             key (str): The client-supplied idempotency key.
             fingerprint (str): sha256 hex of the request body.
         """
-        # 1. Resolve the never-null actor scope.
+        # 1. Resolve the never-null actor scope; the record is scoped by the CONCRETE path, so the
+        #    same key on two resources (two collections) names two distinct operations.
         actor_scope = IdempotencyActorScope.resolve(scope.get("state", {}).get("principal"))
+        record_id = _RecordId(actor_scope, scope["method"], scope["path"], key)
 
         # 2. Attempt the guard INSERT — created means THIS request won and must run the handler.
-        begin = await self._store.begin(actor_scope, scope["method"], template, key, fingerprint)
+        claimed_at = datetime.now(UTC)
+        begin = await self._store.begin(*record_id, fingerprint, claimed_at)
         if begin.created:
-            await self._execute(scope, receive, send, actor_scope, template, key)
+            await self._execute(scope, receive, send, record_id, template, claimed_at)
             return
 
-        # 3. The row already existed. A STALE in-progress guard (its owner crashed before caching a
-        #    response) is atomically reclaimed so this retry re-runs instead of wedging on 409 until
-        #    the TTL/GC; a genuinely in-flight (fresh) one still conflicts below.
+        # 3. The row already existed. A STALE in-progress guard (its owner stopped renewing it: it
+        #    crashed before caching a response) is atomically reclaimed so this retry re-runs instead
+        #    of wedging on 409 until the TTL/GC; a live (renewed) one still conflicts below.
         record = begin.record
         if self._is_stale_in_progress(record):
-            reclaimed = await self._reclaim(
-                scope, receive, send, actor_scope, template, key, fingerprint
-            )
+            # 3a. Only the SAME request may take the guard over: another body under this key is a
+            #     reuse of the key, rejected like one.
+            if record is not None and record.request_fingerprint != fingerprint:
+                await IdempotencyReplay.reject(
+                    scope,
+                    receive,
+                    send,
+                    422,
+                    "Idempotency-Key reused with a different request body.",
+                )
+                return
+            reclaimed = await self._reclaim(scope, receive, send, record_id, template, fingerprint)
             if reclaimed:
                 return
             # Lost the reclaim race (a concurrent retry claimed it, or it just completed) → re-read
             # the current incumbent so the normal path can replay a completion or 409 an in-flight one.
-            record = await self._store.get(actor_scope, scope["method"], template, key)
+            record = await self._store.get(*record_id)
 
         # 4. Replay the cached response or reject the duplicate (409 in-progress / 422 body reuse).
         await IdempotencyReplay.replay_or_reject(scope, receive, send, record, fingerprint)
@@ -170,18 +209,18 @@ class IdempotencyMiddleware:
             record (IdempotencyRecord | None): The incumbent record from the lost-race read.
 
         Returns:
-            bool: True only for an ``in_progress`` record whose start clock predates the in-progress
-                TTL horizon (a fresh in-flight request, a completed record, a vanished row, or a row
-                with no known start clock are all NOT reclaimable).
+            bool: True only for an ``in_progress`` record whose claim clock predates the in-progress
+                TTL horizon — its owner stopped renewing it (a live in-flight request, a completed
+                record, a vanished row, or a row with no known clock are all NOT reclaimable).
         """
-        # 1. Only an in-progress record with a known start clock can be judged stale.
+        # 1. Only an in-progress record with a known claim clock can be judged stale.
         if (
             record is None
             or record.state != IdempotencyState.in_progress
             or record.created_at is None
         ):
             return False
-        # 2. Stale iff it started before the bounded in-progress window.
+        # 2. Stale iff its last claim or renewal is older than the bounded in-progress window.
         cutoff = datetime.now(UTC) - timedelta(seconds=self._settings.inprogress_ttl_seconds)
         return record.created_at < cutoff
 
@@ -190,9 +229,8 @@ class IdempotencyMiddleware:
         scope: Scope,
         receive: Receive,
         send: Send,
-        actor_scope: str,
+        record_id: _RecordId,
         template: str,
-        key: str,
         fingerprint: str,
     ) -> bool:
         """
@@ -202,21 +240,21 @@ class IdempotencyMiddleware:
             scope (Scope): The ASGI connection scope.
             receive (Receive): The replay receive channel (re-feeds the buffered body).
             send (Send): The ASGI send channel.
-            actor_scope (str): The resolved actor scope of the record.
-            template (str): The matched route TEMPLATE.
-            key (str): The client-supplied idempotency key.
-            fingerprint (str): sha256 hex of THIS request's body (becomes the new owner's fingerprint).
+            record_id (_RecordId): The record's identity.
+            template (str): The matched route TEMPLATE (for logs).
+            fingerprint (str): sha256 hex of THIS request's body (the same as the stale owner's).
 
         Returns:
             bool: True when this request won the claim and executed the handler; False when the claim
                 was lost (the caller then re-reads + dispatches on the normal replay/reject path).
         """
         # 1. Try the atomic conditional claim (a store error counts as a lost claim).
-        won = await self._store.reclaim(actor_scope, scope["method"], template, key, fingerprint)
+        claimed_at = datetime.now(UTC)
+        won = await self._store.reclaim(*record_id, fingerprint, claimed_at)
 
         # 2. Won the claim → run the handler exactly once, exactly like a fresh insert would.
         if won:
-            await self._execute(scope, receive, send, actor_scope, template, key)
+            await self._execute(scope, receive, send, record_id, template, claimed_at)
             return True
         return False
 
@@ -225,9 +263,9 @@ class IdempotencyMiddleware:
         scope: Scope,
         receive: Receive,
         send: Send,
-        actor_scope: str,
+        record_id: _RecordId,
         template: str,
-        key: str,
+        claimed_at: datetime,
     ) -> None:
         """
         Run the handler once, buffer its response, and cache a definitive outcome (drop a 5xx).
@@ -236,23 +274,38 @@ class IdempotencyMiddleware:
             scope (Scope): The ASGI connection scope.
             receive (Receive): The replay receive channel (re-feeds the buffered body).
             send (Send): The ASGI send channel.
-            actor_scope (str): The resolved actor scope of the in-progress record.
-            template (str): The matched route TEMPLATE.
-            key (str): The client-supplied idempotency key.
+            record_id (_RecordId): The identity of the in-progress record this request owns.
+            template (str): The matched route TEMPLATE (for logs).
+            claimed_at (datetime): The claim clock this request stamped when it won the record.
         """
-        # 1. Run the handler with its response buffered (not yet sent to the client).
+        # 1. Run the handler with its response buffered (not yet sent to the client), renewing the
+        #    record's claim clock meanwhile so a retry never takes this live request for a crashed one.
+        heartbeat = IdempotencyHeartbeat(
+            self._store,
+            actor_scope=record_id.actor_scope,
+            method=record_id.method,
+            path=record_id.path,
+            key=record_id.key,
+            claimed_at=claimed_at,
+            inprogress_ttl_seconds=self._settings.inprogress_ttl_seconds,
+        )
+        heartbeat.start()
         buffer = IdempotencyResponseBuffer()
         try:
             await self.app(scope, receive, buffer.send)
         except Exception:
             # 2. The handler raised → NOT replayable: drop the guard row so a retry re-runs, then let
             #    the exception propagate to the outer error handling (nothing was sent to the client).
-            await self._store.drop(actor_scope, scope["method"], template, key)
+            await self._store.drop(*record_id, await heartbeat.stop())
             raise
+        finally:
+            # The heartbeat never outlives the handler, a cancelled request included.
+            owned_since = await heartbeat.stop()
 
         # 3. Cache only a definitive (< 500) outcome whose body fits the cache cap; a 5xx (transient)
         #    or an over-cap response drops the row so a retry re-runs rather than caching an error or
         #    bloating the store with unbounded bytes. Either way the buffered response is flushed below.
+        #    Both writes only act while this request still owns the record (its claim clock).
         status = buffer.status
         cacheable = (
             status is not None
@@ -260,7 +313,7 @@ class IdempotencyMiddleware:
             and not buffer.exceeds(self._settings.max_body_bytes)
         )
         if cacheable:
-            await self._store.complete(actor_scope, scope["method"], template, key, buffer)
+            await self._store.complete(*record_id, owned_since, buffer)
         else:
             if status is not None and status < _SERVER_ERROR_FLOOR:
                 logger.warning(
@@ -268,7 +321,7 @@ class IdempotencyMiddleware:
                     f"({self._settings.max_body_bytes}B) on {scope['method']} {template}; "
                     f"not cached (a retry re-executes)."
                 )
-            await self._store.drop(actor_scope, scope["method"], template, key)
+            await self._store.drop(*record_id, owned_since)
 
         # 4. Flush the handler's exact response to the client (deferred until the decision was made).
         await buffer.flush(send)

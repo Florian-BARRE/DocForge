@@ -176,9 +176,8 @@ class RUNTIME_CONFIG(EnvConfigLoader):
     # How long an IN-PROGRESS guard may sit before a retry is allowed to reclaim it (SECONDS). If the
     # original execution crashes (process killed) BEFORE caching a response, its in-progress row would
     # otherwise wedge every retry with a 409 until the full TTL above (+ GC) elapses. Past this
-    # (much shorter) window a retry atomically re-claims the record and re-runs; a genuinely in-flight
-    # request within the window still conflicts (409). Keep it comfortably above the slowest legitimate
-    # eligible handler (all are fast: create/patch a collection, a 202 reingest/export trigger).
+    # (much shorter) window a retry atomically re-claims the record and re-runs. A request still running
+    # renews its guard every third of this window, so a slow one is never re-run: its retry gets 409.
     IDEMPOTENCY_INPROGRESS_TTL_SECONDS: int = env(
         "IDEMPOTENCY_INPROGRESS_TTL_SECONDS", cast=int, default=300
     )
