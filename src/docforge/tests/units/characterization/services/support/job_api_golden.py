@@ -242,6 +242,11 @@ WHERE job.status = %(status_1)s AND job.started_at IS NOT NULL AND job.started_a
 SELECT job.document_id, job.collection_id, job.status, job.kind, job.cancel_requested, job.worker_id, job.attempt, job.current_stage, job.progress, job.error, job.started_at, job.finished_at, job.total_prompt_tokens, job.total_completion_tokens, job.cost_usd, job.trace_payload_bytes, job.items_done, job.items_total, job.failed_node_id, job.failed_node_kind, job.failed_item_index, job.error_type, job.replay_from, job.id, job.created_at, job.updated_at, CASE WHEN (job.kind = %(kind_1)s) THEN %(param_1)s ELSE coalesce(collection.job_timeout_seconds, %(coalesce_1)s) END AS anon_1
 FROM job JOIN collection ON collection.id = job.collection_id JOIN worker_heartbeats ON worker_heartbeats.worker_id = job.worker_id
 WHERE job.status = %(status_1)s AND job.started_at IS NOT NULL AND job.started_at < now() - make_interval(%(make_interval_1)s, %(make_interval_2)s, %(make_interval_3)s, %(make_interval_4)s, %(make_interval_5)s, %(make_interval_6)s, CASE WHEN (job.kind = %(kind_1)s) THEN %(param_1)s ELSE coalesce(collection.job_timeout_seconds, %(coalesce_1)s) END + %(param_2)s) AND worker_heartbeats.last_seen >= now() - make_interval(%(make_interval_7)s, %(make_interval_8)s, %(make_interval_9)s, %(make_interval_10)s, %(make_interval_11)s, %(make_interval_12)s, %(make_interval_13)s) ORDER BY job.started_at ASC""",
+    "list_pending_older_than": """execute:
+SELECT job.id
+FROM job
+WHERE job.status = %(status_1)s AND job.created_at < now() - %(now_1)s ORDER BY job.created_at ASC
+LIMIT %(param_1)s""",
     "list_running_for_worker": """execute:
 SELECT job.document_id, job.collection_id, job.status, job.kind, job.cancel_requested, job.worker_id, job.attempt, job.current_stage, job.progress, job.error, job.started_at, job.finished_at, job.total_prompt_tokens, job.total_completion_tokens, job.cost_usd, job.trace_payload_bytes, job.items_done, job.items_total, job.failed_node_id, job.failed_node_kind, job.failed_item_index, job.error_type, job.replay_from, job.id, job.created_at, job.updated_at
 FROM job

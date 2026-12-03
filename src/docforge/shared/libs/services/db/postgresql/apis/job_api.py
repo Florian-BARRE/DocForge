@@ -93,6 +93,7 @@ class JobApi:
     # ---- JobReaperApi
     list_stale = staticmethod(JobReaperApi.list_stale)
     list_over_job_timeout = staticmethod(JobReaperApi.list_over_job_timeout)
+    list_pending_older_than = staticmethod(JobReaperApi.list_pending_older_than)
     # ---- JobListingApi
     _with_names_select = staticmethod(JobListingApi._with_names_select)
     _row_to_names = staticmethod(JobListingApi._row_to_names)

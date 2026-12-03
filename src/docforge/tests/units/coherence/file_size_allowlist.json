@@ -26,7 +26,7 @@
     "src/docforge/tests/units/transfer/test_import.py": 625,
     "src/docforge/tests/units/worker/test_ingestion_facade.py": 822,
     "src/docforge/tests/units/worker/test_jobs_core.py": 597,
-    "src/docforge/tests/units/worker/test_jobs_reaper.py": 616,
+    "src/docforge/tests/units/worker/test_jobs_reaper.py": 520,
     "src/docforge/tests/units/worker/test_worker_translator.py": 446,
     "src/docforge_sdk/tests/characterization/support/wire_cases.py": 420,
     "src/docforge_sdk/tests/parity_map.py": 426,

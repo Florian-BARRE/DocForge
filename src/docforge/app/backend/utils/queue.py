@@ -21,13 +21,16 @@ from shared_libs.observability import CorrelationContext
 class QueueClient(LoggerClass):
     """Lazy arq pool + the typed enqueue calls the routers use."""
 
-    def __init__(self, redis_url: str) -> None:
+    def __init__(self, redis_url: str, job_expires_seconds: int) -> None:
         """
         Args:
             redis_url (str): The Redis DSN the worker listens on.
+            job_expires_seconds (int): How long a queued message may wait for a worker before arq
+                drops it unrun (applied to every enqueue through the pool).
         """
         LoggerClass.__init__(self)
         self._settings = RedisSettings.from_dsn(redis_url)
+        self._expires_ms = job_expires_seconds * 1000
         self._pool: ArqRedis | None = None
         # Serialises the first-use pool creation so two concurrent requests never race two pools.
         self._pool_lock = asyncio.Lock()
@@ -42,7 +45,7 @@ class QueueClient(LoggerClass):
         #    first waiter creates the pool and the rest reuse it.
         async with self._pool_lock:
             if self._pool is None:
-                self._pool = await create_pool(self._settings)
+                self._pool = await create_pool(self._settings, expires_extra_ms=self._expires_ms)
                 self.logger.info(f"Queue pool connected")
         return self._pool
 

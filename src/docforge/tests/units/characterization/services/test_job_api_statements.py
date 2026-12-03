@@ -72,6 +72,7 @@ FROZEN_PUBLIC_METHODS: frozenset[str] = frozenset(
         "request_cancel",
         "set_items",
         "set_progress",
+        "list_pending_older_than",
         "set_trace_payload_bytes",
         "status_counts",
         "upsert_heartbeat",

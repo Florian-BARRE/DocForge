@@ -175,7 +175,7 @@ async def test_enqueue_threads_correlation_id_as_normal_kwarg(fastapi_app) -> No
     """
 
     pool, fake = await _fake_pool()
-    client = QueueClient("redis://localhost:6379")
+    client = QueueClient("redis://localhost:6379", job_expires_seconds=86400)
     client._pool = pool
     token = CorrelationContext.set("enqueue-cid-1")
     try:
@@ -197,7 +197,7 @@ async def test_enqueue_omits_kwarg_when_no_id_bound(fastapi_app) -> None:
     """With nothing bound the enqueue stays ids-only (the worker mints its own id) — no stray kwarg."""
 
     pool, fake = await _fake_pool()
-    client = QueueClient("redis://localhost:6379")
+    client = QueueClient("redis://localhost:6379", job_expires_seconds=86400)
     client._pool = pool
     try:
         await client.enqueue_ingest("doc-2", "job-2")
