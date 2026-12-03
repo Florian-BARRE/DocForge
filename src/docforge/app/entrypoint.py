@@ -12,6 +12,7 @@ from loggerplusplus import loggerplusplus
 from backend import CONTEXT, create_app
 from backend.libs.audit import AuditSettings
 from backend.libs.auth import Authenticator, AuthKeyCache, AuthSettings
+from backend.libs.bodylimit import BodyLimitRules
 from backend.libs.capabilities import CapabilitiesService, SidecarProbe
 from backend.libs.describe import DescribeCache
 from backend.libs.estimate import CostEstimateService
@@ -242,6 +243,11 @@ def _build_app() -> FastAPI:
         authenticator=CONTEXT.authenticator,
         rate_limit_settings=CONTEXT.rate_limit_settings,
         audit_settings=CONTEXT.audit_settings,
+        body_limit_rules=BodyLimitRules.for_upload_routes(
+            document_max_bytes=RUNTIME_CONFIG.DOCUMENT_UPLOAD_MAX_BYTES,
+            import_max_bytes=RUNTIME_CONFIG.IMPORT_MAX_BUNDLE_BYTES,
+            preview_max_bytes=RUNTIME_CONFIG.PREVIEW_MAX_BYTES,
+        ),
     )
 
     # 4. Mount the compiled React frontend as static files at the root URL.

@@ -6,6 +6,16 @@ decision for the maintainer.
 
 ## 03/12/2026
 
+- **An upload route's size ceiling is enforced on the request stream, before the multipart body is
+  parsed**: FastAPI receives and spools a whole multipart body to disk before the handler runs, so a
+  handler-side cap protected neither the disk nor the bandwidth. `BodyLimitMiddleware`
+  (`app/backend/libs/bodylimit/`) refuses a declared `Content-Length` over the route's ceiling without
+  reading a byte and cuts a chunked body the instant it crosses it. A document's ceiling is per
+  collection and the collection is named inside the body, so the stream is held to a new
+  deployment-wide `DOCUMENT_UPLOAD_MAX_BYTES` (1 GiB) and the handler still applies the collection's
+  smaller one. Each route keeps the status its own size check always answered (`422` for a document and
+  a preview source, `413` for an import bundle), so released SDKs map it as before. A unit guard fails
+  when a multipart route of the OpenAPI document has no ceiling.
 - **The routers receive their per-request settings, read once by the entry point**: `app/entrypoint.py`
   builds one `RouteSettings` (paging ceilings, bulk and queue-admission bounds, preview caps, job read
   settings, import staging, service identity and debug switch) and publishes it as

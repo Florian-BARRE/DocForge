@@ -753,7 +753,10 @@ Response (`202`):
 - On an exact **duplicate** (same content + same pipeline config in this collection), the
   existing document is returned with `job_id: ""` and `duplicate: true` — nothing is re-run.
 - `404` when the collection is unknown; `422` for a stale-unmigratable pipeline blob, invalid
-  `metadata` JSON, or an unknown metadata field name. Types/required-ness are validated inside
+  `metadata` JSON, `metadata` that is not a JSON object, a file over the collection's
+  `max_file_size_bytes` or over the deployment's `DOCUMENT_UPLOAD_MAX_BYTES`, or an unknown metadata
+  field name. A body over `DOCUMENT_UPLOAD_MAX_BYTES` (plus the multipart framing) is cut while it
+  arrives, before it is parsed or written to disk. Types/required-ness are validated inside
   the pipeline (surfaced via the job's error), not at admission.
 - `409 rebuild_index_active` while the collection's index is being rebuilt; `409
   rebuild_index_required` (extra keys `missing_vectors`, `missing_fields`) when the schema has a
@@ -1945,7 +1948,8 @@ enqueued, so the id is pollable the instant the call returns.
 
 **Import** is `multipart/form-data`: `file` (the `.dcexport` bundle, required) and an optional
 `target_name` for the new collection. The upload is streamed straight to staging without being
-buffered in memory, so a multi-GB bundle imports with flat RAM. A **scoped** `create` key is
+buffered in memory, so a multi-GB bundle imports with flat RAM. A body over `IMPORT_MAX_BUNDLE_BYTES`
+(plus the multipart framing) is a `413`, cut while it arrives, before it is written to disk. A **scoped** `create` key is
 auto-granted ownership of the collection its import produces.
 
 ### Poll a transfer
