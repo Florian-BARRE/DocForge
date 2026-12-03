@@ -101,7 +101,8 @@ class DocumentDetail(BaseModel):
         default=None,
         description="Why ingestion did not succeed (the failing job's error message), surfaced on a "
         "failed/cancelled document so the detail page can explain it; None when it did not fail. "
-        "Its URLs/host:port/request paths are masked for a caller without read_technical.",
+        "A caller without read_technical gets the failure's public category and the job reference "
+        "instead of the raw message.",
     )
     searchable: bool = Field(
         description="Whether the document is actually retrievable RIGHT NOW — enabled AND fully "

@@ -5,9 +5,10 @@
 # carry their password in the VALUE (``scheme://user:pass@host``) under a name the heuristic never
 # catches — so they would print in clear (and reach Loki). This helper renders the config through the
 # library (keeping its name-based masking) and then redacts the userinfo of any URL/DSN in the output,
-# regardless of the variable's name. The same userinfo redaction is exposed as ``redact_text`` so an
+# regardless of the variable's name. A broader redaction is exposed as ``redact_text`` so an
 # arbitrary free-text string (a persisted provider exception message, a probe detail) can be scrubbed
-# of embedded ``scheme://user:pass@host`` credentials before it is stored or returned to a client.
+# of embedded credentials (``scheme://user:pass@host``, a secret query parameter, a bearer token)
+# before it is stored or returned to a client.
 
 # ====== Standard Library Imports ======
 import re
@@ -17,6 +18,14 @@ from typing import Any
 # character class stops at the first ``@`` or ``/``, so only the credentials segment is redacted — the
 # scheme, host, port, path and query are preserved for diagnostics.
 _URL_USERINFO = re.compile(r"(://)[^/@\s]+@")
+
+# A credential carried in a URL query string (``?api_key=…``, ``&token=…``) or echoed as a bearer
+# header value: only the value is redacted, the parameter or scheme name stays for diagnostics.
+_QUERY_SECRET = re.compile(
+    r"([?&](?:api[_-]?key|key|token|access[_-]?token|secret|password|sig|signature)=)[^&#\s'\"]+",
+    re.IGNORECASE,
+)
+_BEARER_TOKEN = re.compile(r"(\bBearer\s+)[A-Za-z0-9._~+/=-]+", re.IGNORECASE)
 
 
 class ConfigDumpHelpers:
@@ -28,22 +37,26 @@ class ConfigDumpHelpers:
     @classmethod
     def redact_text(cls, text: str) -> str:
         """
-        Redact any ``scheme://user:pass@host`` userinfo embedded anywhere in a free-text string.
+        Redact the credentials embedded anywhere in a free-text string.
 
-        Used to scrub a persisted provider exception message (``job.error``) or a reachability probe
-        detail: a provider whose ``base_url`` carries credentials (``https://user:pass@host``) can
-        echo them back inside an error/timeout message. Only the userinfo segment is dropped — the
-        scheme, host, port, path and the surrounding message are preserved so the diagnostic value is
-        never lost.
+        Used to scrub a persisted provider exception message (``job.error``), a reachability probe
+        detail or a failure text served to a read_technical caller: a provider whose ``base_url``
+        carries credentials (``https://user:pass@host``, ``?api_key=…``) can echo them back inside an
+        error/timeout message. Only the credential values are dropped — the scheme, host, port, path,
+        parameter names and the surrounding message are preserved so the diagnostic value is never
+        lost.
 
         Args:
             text (str): The free-text string to scrub (e.g. an exception message).
 
         Returns:
-            str: The same string with every URL/DSN userinfo replaced by ``scheme://***@``.
+            str: The same string with every URL/DSN userinfo replaced by ``scheme://***@``, and every
+            secret query-parameter value and bearer token replaced by ``***``.
         """
-        # 1. Replace only the credentials segment of each URL/DSN occurrence, in place.
-        return _URL_USERINFO.sub(r"\1***@", text)
+        # 1. Replace only the credentials segment of each occurrence, in place.
+        text = _URL_USERINFO.sub(r"\1***@", text)
+        text = _QUERY_SECRET.sub(r"\1***", text)
+        return _BEARER_TOKEN.sub(r"\1***", text)
 
     @classmethod
     def masked(cls, config: Any) -> str:

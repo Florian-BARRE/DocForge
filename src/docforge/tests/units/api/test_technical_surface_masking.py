@@ -5,15 +5,12 @@
 # block_locations) for a key without read_technical, even when ``return_fields`` asks for it —
 # page_number (the citation) stays; a technical key still gets it. M2: every route returning a
 # collection contract either shapes it through CollectionTechnicalView or demands read_technical (a
-# source-level ratchet over the real app), and the shape nulls the blobs on the PATCH response too. L1:
-# a job's error has its URLs / host:port / request paths masked for a non-technical reader (list, get,
-# document failure_reason) while error_type and the failed node are kept. L3: key creation/rotation
-# refuses the reserved author names "root" / "anonymous".
+# source-level ratchet over the real app), and the shape nulls the blobs on the PATCH response too. L3:
+# key creation/rotation refuses the reserved author names "root" / "anonymous". (L1, a job's error
+# for a non-technical reader, is covered by test_failure_disclosure.py.)
 
-import importlib
 import inspect
 import uuid
-from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -23,24 +20,15 @@ from pydantic import ValidationError
 
 from backend.context import CONTEXT
 from backend.libs.auth.principal import AuthPrincipal
-from backend.libs.error_redaction import JobErrorRedactor
 from backend.libs.search import BrowsePage, FilterResolution, SearchFilterResolver
 from backend.routers.auth.models import CreateKeyRequest, RotateKeyRequest
 from backend.routers.collections.models import CollectionModel, UpdateCollectionResponse
 from backend.routers.collections.technical_view import CollectionTechnicalView
-from backend.routers.jobs.job_routes import get_job
-from backend.routers.jobs.router import list_jobs
 from shared_libs.public_models import FieldType
 from shared_libs.public_models.search import Hit, SearchResult
-from shared_libs.services.db.postgresql.tables import DocumentStatus, JobKind, JobStatus
 
 COLL = "33333333-3333-3333-3333-333333333333"
 _TECHNICAL_GEOMETRY = {"block_ids", "page", "bbox", "block_locations"}
-_PROVIDER_ERROR = (
-    "ConnectError: Client error '502 Bad Gateway' for url 'http://bge_server:8000/embed?x=1' "
-    "(HTTPConnectionPool(host='paddle_server', port=8080): Max retries exceeded with url: /ocr) "
-    "peer 10.0.3.7:9000/v1 also failed via ollama.internal:11434/api"
-)
 
 
 # ── helpers ──────────────────────────────────────────────────────────────────────────────────────
@@ -268,114 +256,6 @@ def test_shape_nulls_blobs_on_the_patch_response_and_keeps_the_diff(fastapi_app)
     assert lean.pipeline is None and lean.search is None
     assert lean.dry_run is True and lean.schema_diff == {"added": []}
     assert full is response
-
-
-# ── L1: job error ────────────────────────────────────────────────────────────────────────────────
-
-
-def test_mask_strips_every_network_locator_and_keeps_the_message(fastapi_app) -> None:
-    masked = JobErrorRedactor.mask(_PROVIDER_ERROR)
-
-    for leak in ("bge_server", "8000", "/embed", "paddle_server", "8080", "/ocr", "10.0.3.7"):
-        assert leak not in masked, leak
-    assert "ollama.internal" not in masked and "11434" not in masked
-    assert masked.startswith("ConnectError: Client error '502 Bad Gateway'")
-    assert "Max retries exceeded" in masked
-    # A timestamp-like token is not a host:port.
-    assert JobErrorRedactor.mask("TimeoutError: at 12:30 after 30s") == (
-        "TimeoutError: at 12:30 after 30s"
-    )
-
-
-def _failed_job():
-    return SimpleNamespace(
-        id=uuid.uuid4(),
-        document_id=uuid.uuid4(),
-        collection_id=uuid.UUID(COLL),
-        status=JobStatus.FAILED,
-        kind=JobKind.INGEST,
-        cancel_requested=False,
-        progress=40,
-        current_stage="embed",
-        error=_PROVIDER_ERROR,
-        attempt=1,
-        started_at=None,
-        finished_at=None,
-        updated_at=datetime(2026, 10, 1, tzinfo=UTC),
-        total_prompt_tokens=0,
-        total_completion_tokens=0,
-        cost_usd=0,
-        items_done=None,
-        items_total=None,
-        failed_node_id="embed",
-        failed_node_kind="bge_server",
-        failed_item_index=None,
-        error_type="ConnectError",
-    )
-
-
-def _entry(job):
-    return SimpleNamespace(
-        job=job,
-        document_filename="f.pdf",
-        document_title=None,
-        collection_name="c",
-        document_display_title=None,
-    )
-
-
-@pytest.mark.parametrize(
-    ("capabilities", "masked"),
-    [(["read_text"], True), (["read_technical"], False), (None, False)],
-)
-async def test_job_routes_mask_the_error_without_read_technical(
-    fastapi_app, monkeypatch, capabilities, masked
-) -> None:
-    entry = _entry(_failed_job())
-    jobs = SimpleNamespace(
-        get_with_names=AsyncMock(return_value=entry),
-        list_jobs_with_names=AsyncMock(return_value=[entry]),
-        count_jobs=AsyncMock(return_value=1),
-    )
-    monkeypatch.setattr(CONTEXT, "database", SimpleNamespace(jobs=jobs), raising=False)
-    principal = _principal(capabilities)
-
-    single = await get_job(job_id=entry.job.id, principal=principal)
-    page = await list_jobs(
-        collection_id=uuid.UUID(COLL),
-        status=None,
-        stage=None,
-        error_type=None,
-        search=None,
-        created_after=None,
-        created_before=None,
-        sort="created",
-        order="newest",
-        limit=10,
-        offset=0,
-        principal=principal,
-    )
-
-    for status in (single, page.jobs[0]):
-        assert ("bge_server" not in status.error) is masked
-        assert status.error_type == "ConnectError"
-        assert status.failed_node_id == "embed" and status.failed_node_kind == "bge_server"
-        assert status.current_stage == "embed"
-
-
-async def test_document_failure_reason_is_masked_for_a_text_reader(
-    fastapi_app, monkeypatch
-) -> None:
-    module = importlib.import_module("backend.routers.explorer.document_routes")
-    jobs = SimpleNamespace(get_latest_for_document=AsyncMock(return_value=_failed_job()))
-    monkeypatch.setattr(CONTEXT, "database", SimpleNamespace(jobs=jobs), raising=False)
-    document = SimpleNamespace(id=uuid.uuid4(), status=DocumentStatus.FAILED)
-
-    lean = await module._failure_reason(document, _principal(["read_text"]))
-    full = await module._failure_reason(document, _principal(["read_technical"]))
-
-    assert "bge_server" not in lean and lean.startswith("ConnectError")
-    assert full == _PROVIDER_ERROR
 
 
 # ── L3: reserved key names ───────────────────────────────────────────────────────────────────────

@@ -4388,7 +4388,7 @@ export interface components {
             enabled: boolean;
             /**
              * Failure Reason
-             * @description Why ingestion did not succeed (the failing job's error message), surfaced on a failed/cancelled document so the detail page can explain it; None when it did not fail. Its URLs/host:port/request paths are masked for a caller without read_technical.
+             * @description Why ingestion did not succeed (the failing job's error message), surfaced on a failed/cancelled document so the detail page can explain it; None when it did not fail. A caller without read_technical gets the failure's public category and the job reference instead of the raw message.
              */
             failure_reason?: string | null;
             /**
@@ -6046,7 +6046,7 @@ export interface components {
          *         progress (int): 0–100 (completed pipeline nodes over total).
          *         current_stage (str | None): The node currently (or last) executed.
          *         error (str | None): The failure — only set when status is failed; verbatim for a
-         *             read_technical caller, its network locators (URLs, host:port, paths) masked otherwise.
+         *             read_technical caller, its public category sentence and the job reference otherwise.
          *         attempt (int): arq retry attempt (1 = first run).
          *         started_at (datetime | None): When the worker picked it up.
          *         finished_at (datetime | None): When it ended (done or failed).
@@ -6121,7 +6121,7 @@ export interface components {
             duration_seconds?: number | null;
             /**
              * Error
-             * @description Failure detail when status=failed. Its URLs, host:port pairs and request paths are masked ('<redacted>') for a caller without read_technical; error_type and the failed node/stage are never masked.
+             * @description Failure detail when status=failed: the raw message for a caller with read_technical, else the failure's public category sentence and the job reference; error_type and the failed node/stage are served to every caller.
              */
             error?: string | null;
             /**

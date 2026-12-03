@@ -66,3 +66,15 @@ def test_redact_text_preserves_a_credential_free_message() -> None:
     """A message with no embedded userinfo is returned verbatim (full diagnostic value)."""
     message = "ConnectionError: cannot reach http://bge_server:8000/health"
     assert ConfigDumpHelpers.redact_text(message) == message
+
+
+def test_redact_text_scrubs_secret_query_parameters_and_bearer_tokens() -> None:
+    """A credential echoed in a query string or a bearer header loses its value, not its name."""
+    out = ConfigDumpHelpers.redact_text(
+        "HTTPStatusError: 401 for url 'https://host/v1/embed?model=m&api_key=abc123&Token=t0k' "
+        "(sent Authorization: Bearer sk.live-XYZ_987)"  # gitleaks:allow — deliberate fake secrets
+    )
+    for secret in ("abc123", "t0k", "sk.live-XYZ_987"):
+        assert secret not in out
+    assert "?model=m&api_key=***&Token=***" in out
+    assert "Bearer ***" in out

@@ -21,7 +21,7 @@ from shared_libs.services.db.postgresql.tables import JobStatus as JobStatusEnum
 from ...context import CONTEXT
 from ...libs.auth import AuthPrincipal, Capability, require
 from ...libs.collection_ref import OptionalCollectionRefQuery
-from ...libs.error_redaction import JobErrorRedactor
+from ...libs.error_redaction import JobErrorDisclosure
 from ...utils.error_handling import auto_handle_errors
 from .helpers import JobScopeHelpers
 from .job_routes import router as job_router
@@ -141,7 +141,7 @@ async def list_jobs(
         limit=page_size,
         offset=offset,
         jobs=[
-            JobErrorRedactor.shape(
+            JobErrorDisclosure.shape(
                 JobStatus.from_row(
                     entry.job,
                     entry.document_filename,
