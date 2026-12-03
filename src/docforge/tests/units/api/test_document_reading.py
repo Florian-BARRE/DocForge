@@ -20,7 +20,7 @@ from backend.libs.reading import (
     PageRangeError,
     PageRangeParser,
 )
-from backend.routers.explorer.router import get_document_chunks, get_document_markdown
+from backend.routers.explorer.view_routes import get_document_chunks, get_document_markdown
 from backend.routers.reading.router import get_chunk_context, get_document_outline
 from shared_libs.services.db.facades import ChunkIndexEntry, HeadingEntry, IRBundle
 

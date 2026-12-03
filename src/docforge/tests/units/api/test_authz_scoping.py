@@ -1,8 +1,8 @@
 # ====== Code Summary ======
 # Multi-tenant scope enforcement (the cross-tenant gap closure): the two AuthzGuard scope helpers
 # (`assert_collection_scope` / `assert_any_collection_scope`), the explorer chokepoints that apply
-# them (`_require_document` / `_assert_chunk_scope`), and the resource-router handlers wired to them
-# (jobs · blobs · explorer) — proving a key scoped to collection A is 403 on collection B's data and
+# them (`ExplorerGuards.require_document` / `.assert_chunk_scope`), and the resource-router
+# handlers wired to them (jobs · blobs · explorer) — proving a key scoped to collection A is 403 on collection B's data and
 # allowed on A's, while a full-access (root) key is entirely unaffected.
 #
 # All store access is mocked via CONTEXT.database. The autouse fixture forces auth OFF, but
@@ -23,16 +23,12 @@ from backend.libs.auth.authz import AuthzGuard
 from backend.libs.auth.principal import AuthPrincipal
 from backend.routers.blobs.router import get_blob
 from backend.routers.collections.read_routes import list_collections
+from backend.routers.documents.maintenance_routes import reingest_document, set_document_enabled
 from backend.routers.documents.models import EnabledPatch
-from backend.routers.documents.router import reingest_document, set_document_enabled
+from backend.routers.explorer.document_routes import get_document
+from backend.routers.explorer.guards import ExplorerGuards
 from backend.routers.explorer.models import ChunkEnabledPatch
-from backend.routers.explorer.router import (
-    _assert_chunk_scope,
-    _require_document,
-    delete_document,
-    get_document,
-    set_chunk_enabled,
-)
+from backend.routers.explorer.write_routes import delete_document, set_chunk_enabled
 from backend.routers.jobs.router import get_job, get_job_trace, list_jobs
 
 # Two stable collection ids — the "owned" (A) and the "foreign" (B) tenant.
@@ -152,7 +148,7 @@ def test_assert_any_collection_scope_empty_set_denies_scoped_key(fastapi_app) ->
     assert exc.value.status_code == 403
 
 
-# ── explorer chokepoints (_require_document / _assert_chunk_scope) ───────────────────────────────
+# ── explorer chokepoints (ExplorerGuards) ───────────────────────────────────────────────────────
 
 
 async def test_require_document_full_access_reaches_foreign_document(
@@ -163,7 +159,7 @@ async def test_require_document_full_access_reaches_foreign_document(
     monkeypatch.setattr(CONTEXT, "database", SimpleNamespace(documents=documents))
 
     # A root key reads a document in ANY collection.
-    assert await _require_document(uuid.uuid4(), _full()) is document
+    assert await ExplorerGuards.require_document(uuid.uuid4(), _full()) is document
 
 
 async def test_require_document_scoped_key_foreign_is_403(fastapi_app, monkeypatch) -> None:
@@ -173,7 +169,7 @@ async def test_require_document_scoped_key_foreign_is_403(fastapi_app, monkeypat
     monkeypatch.setattr(CONTEXT, "database", SimpleNamespace(documents=documents))
 
     with pytest.raises(HTTPException) as exc:
-        await _require_document(uuid.uuid4(), _scoped(COLL_A))
+        await ExplorerGuards.require_document(uuid.uuid4(), _scoped(COLL_A))
 
     assert exc.value.status_code == 403
 
@@ -183,7 +179,7 @@ async def test_require_document_unknown_is_404_before_scope(fastapi_app, monkeyp
     monkeypatch.setattr(CONTEXT, "database", SimpleNamespace(documents=documents))
 
     with pytest.raises(HTTPException) as exc:
-        await _require_document(uuid.uuid4(), _scoped(COLL_A))
+        await ExplorerGuards.require_document(uuid.uuid4(), _scoped(COLL_A))
 
     assert exc.value.status_code == 404
 
@@ -192,7 +188,7 @@ async def test_assert_chunk_scope_full_access_skips_lookup(fastapi_app, monkeypa
     documents = SimpleNamespace(collections_for_chunks=AsyncMock(return_value=[COLL_B]))
     monkeypatch.setattr(CONTEXT, "database", SimpleNamespace(documents=documents))
 
-    await _assert_chunk_scope([uuid.uuid4()], _full())
+    await ExplorerGuards.assert_chunk_scope([uuid.uuid4()], _full())
 
     # Root bypasses the check entirely — the resolving query is never issued.
     documents.collections_for_chunks.assert_not_called()
@@ -203,7 +199,7 @@ async def test_assert_chunk_scope_scoped_key_foreign_is_403(fastapi_app, monkeyp
     monkeypatch.setattr(CONTEXT, "database", SimpleNamespace(documents=documents))
 
     with pytest.raises(HTTPException) as exc:
-        await _assert_chunk_scope([uuid.uuid4()], _scoped(COLL_A))
+        await ExplorerGuards.assert_chunk_scope([uuid.uuid4()], _scoped(COLL_A))
 
     assert exc.value.status_code == 403
 
@@ -212,7 +208,7 @@ async def test_assert_chunk_scope_scoped_key_owned_is_allowed(fastapi_app, monke
     documents = SimpleNamespace(collections_for_chunks=AsyncMock(return_value=[COLL_A]))
     monkeypatch.setattr(CONTEXT, "database", SimpleNamespace(documents=documents))
 
-    await _assert_chunk_scope([uuid.uuid4()], _scoped(COLL_A))
+    await ExplorerGuards.assert_chunk_scope([uuid.uuid4()], _scoped(COLL_A))
 
 
 # ── jobs router ─────────────────────────────────────────────────────────────────────────────────

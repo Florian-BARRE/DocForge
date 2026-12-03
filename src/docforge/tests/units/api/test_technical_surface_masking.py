@@ -365,7 +365,7 @@ async def test_job_routes_mask_the_error_without_read_technical(
 async def test_document_failure_reason_is_masked_for_a_text_reader(
     fastapi_app, monkeypatch
 ) -> None:
-    module = importlib.import_module("backend.routers.explorer.router")
+    module = importlib.import_module("backend.routers.explorer.document_routes")
     jobs = SimpleNamespace(get_latest_for_document=AsyncMock(return_value=_failed_job()))
     monkeypatch.setattr(CONTEXT, "database", SimpleNamespace(jobs=jobs), raising=False)
     document = SimpleNamespace(id=uuid.uuid4(), status=DocumentStatus.FAILED)
