@@ -4,8 +4,9 @@
 #   * the claim takes only a PENDING row, the progress/attach/artifact/done writes only a RUNNING one,
 #     and a failure only an open (PENDING or RUNNING) one — each reports whether it took;
 #   * ``mark_done`` stamps the new collection's id AND name, and leaves unset fields out of the write;
+#   * ``mark_failed`` can add that the import kept the incomplete collection it created;
 #   * ``reap_stale`` hands the single-statement reap its horizon and returns, per reaped row, the
-#     half-imported collection an IMPORT left (never an export's source) and when it was claimed;
+#     incomplete collection an IMPORT left (never an export's source);
 #   * the statements themselves: each transition gates on the row's status in its WHERE and RETURNs,
 #     and the reap gates on RUNNING plus the frozen updated_at (real-Postgres races: tests/db).
 # Postgres is mocked (the same session-yielding stub the other facade tests use).
@@ -117,7 +118,20 @@ async def test_mark_collection_kept_rewrites_only_a_failed_row(monkeypatch) -> N
     await facade.mark_collection_kept(uuid.uuid4())
 
     assert tuple(transition.await_args.args[2]) == (TransferStatus.FAILED,)
-    assert "kept" in transition.await_args.kwargs["error"]
+    assert transition.await_args.kwargs["error"] == facade_module.KEPT_COLLECTION_MESSAGE
+
+
+@pytest.mark.parametrize("kept", [False, True])
+async def test_mark_failed_says_whether_the_collection_was_kept(monkeypatch, kept) -> None:
+    facade, transition = _facade(monkeypatch)
+
+    await facade.mark_failed(
+        uuid.uuid4(), "import interrupted (cancelled)", datetime.now(UTC), collection_kept=kept
+    )
+
+    error = transition.await_args.kwargs["error"]
+    assert error.startswith("import interrupted (cancelled)")
+    assert ("incomplete-import" in error) is kept
 
 
 async def test_reap_stale_names_the_collection_a_reaped_import_left_behind(monkeypatch) -> None:
@@ -140,8 +154,7 @@ async def test_reap_stale_names_the_collection_a_reaped_import_left_behind(monke
     assert reap.await_args.args[1] == 10800
     assert "reaped" in reap.await_args.args[2]
     assert [transfer.transfer_id for transfer in reaped] == [rows[0].id, rows[1].id]
-    assert [transfer.orphan_collection_id for transfer in reaped] == [half_built, None]
-    assert reaped[0].started_at == claimed
+    assert [transfer.incomplete_collection_id for transfer in reaped] == [half_built, None]
 
 
 async def test_reap_stale_is_a_noop_when_nothing_is_stale(monkeypatch) -> None:

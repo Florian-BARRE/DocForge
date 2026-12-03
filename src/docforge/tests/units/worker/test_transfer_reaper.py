@@ -2,15 +2,14 @@
 # Stuck-transfer reaper cron — fail collection_transfer rows a worker crash left RUNNING forever.
 #
 #   * reap_stuck_transfers — the CRON coroutine: honours WORKER_REAP_ENABLED, forwards the configured
-#     staleness horizon to the tracker facade, returns the reaped ids as strings, and rolls back
-#     the collection each reaped import left half-built (one failure never stops the others) —
-#     unless it was written to meanwhile: then it is kept and the transfer's error says so.
+#     staleness horizon to the tracker facade, returns the reaped ids as strings, and never
+#     deletes the incomplete collection a reaped import left: it reports it as kept on the
+#     transfer (one failure never stops the others).
 #
 # The facade's reap_stale is stubbed (it has its own tests); this pins the cron's flag-gate + wiring.
 
 import sys
 import uuid
-from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
@@ -24,15 +23,18 @@ def _reaper_module(worker_jobs_modules):
 
 
 def _fake_context(
-    *, enabled: bool, reap: AsyncMock, horizon: int = 10800, discard: AsyncMock | None = None
+    *, enabled: bool, reap: AsyncMock, horizon: int = 10800, kept: AsyncMock | None = None
 ) -> SimpleNamespace:
     return SimpleNamespace(
         jobs_settings=SimpleNamespace(
             reaper=SimpleNamespace(enabled=enabled, transfer_stale_seconds=horizon)
         ),
         database=SimpleNamespace(
-            transfer_tracker=SimpleNamespace(reap_stale=reap, mark_collection_kept=AsyncMock()),
-            transfer=SimpleNamespace(discard_import=discard or AsyncMock(return_value=True)),
+            transfer_tracker=SimpleNamespace(
+                reap_stale=reap, mark_collection_kept=kept or AsyncMock()
+            ),
+            # Any deletion would go through here: the reaper must never call it.
+            transfer=SimpleNamespace(rollback_collection=AsyncMock()),
         ),
         logger=MagicMock(),
     )
@@ -53,44 +55,29 @@ async def test_reaper_cron_reaps_and_returns_ids_when_enabled(
     assert result == [str(transfer.transfer_id) for transfer in reaped]
 
 
-async def test_reaper_cron_rolls_back_each_half_imported_collection(
+async def test_reaper_cron_keeps_and_reports_each_incomplete_collection(
     worker_jobs_modules, monkeypatch
 ) -> None:
     module = _reaper_module(worker_jobs_modules)
-    first, second, claimed = uuid.uuid4(), uuid.uuid4(), datetime.now(UTC)
     reaped = [
-        ReapedTransfer(uuid.uuid4(), first, claimed),
-        ReapedTransfer(uuid.uuid4(), None, claimed),
-        ReapedTransfer(uuid.uuid4(), second, claimed),
+        ReapedTransfer(uuid.uuid4(), uuid.uuid4()),
+        ReapedTransfer(uuid.uuid4(), None),
+        ReapedTransfer(uuid.uuid4(), uuid.uuid4()),
     ]
-    # The first rollback fails: the second orphan must still be rolled back.
-    discard = AsyncMock(side_effect=[RuntimeError("qdrant down"), True])
-    context = _fake_context(enabled=True, reap=AsyncMock(return_value=reaped), discard=discard)
+    # The first report fails: the second must still be written.
+    kept = AsyncMock(side_effect=[RuntimeError("db blip"), None])
+    context = _fake_context(enabled=True, reap=AsyncMock(return_value=reaped), kept=kept)
     monkeypatch.setattr(module, "CONTEXT", context)
 
     result = await module.reap_stuck_transfers({})
 
-    # Each orphan is judged against the moment its import was claimed.
-    assert [call.args for call in discard.await_args_list] == [(first, claimed), (second, claimed)]
+    assert [call.args[0] for call in kept.await_args_list] == [
+        reaped[0].transfer_id,
+        reaped[2].transfer_id,
+    ]
+    context.database.transfer.rollback_collection.assert_not_awaited()
     assert result == [str(transfer.transfer_id) for transfer in reaped]
     context.logger.error.assert_called_once()
-    context.database.transfer_tracker.mark_collection_kept.assert_not_awaited()
-
-
-async def test_reaper_cron_keeps_and_reports_a_collection_written_to_meanwhile(
-    worker_jobs_modules, monkeypatch
-) -> None:
-    module = _reaper_module(worker_jobs_modules)
-    transfer = ReapedTransfer(uuid.uuid4(), uuid.uuid4(), datetime.now(UTC))
-    discard = AsyncMock(return_value=False)  # written to since the claim: kept
-    context = _fake_context(enabled=True, reap=AsyncMock(return_value=[transfer]), discard=discard)
-    monkeypatch.setattr(module, "CONTEXT", context)
-
-    await module.reap_stuck_transfers({})
-
-    context.database.transfer_tracker.mark_collection_kept.assert_awaited_once_with(
-        transfer.transfer_id
-    )
 
 
 async def test_reaper_cron_is_a_noop_when_disabled(worker_jobs_modules, monkeypatch) -> None:

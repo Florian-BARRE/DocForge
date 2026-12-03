@@ -22,7 +22,8 @@ def fake_transfer_context(monkeypatch, jobs_transfer) -> tuple[SimpleNamespace, 
         publish_bundle=AsyncMock(return_value=4242),
         download_bundle=AsyncMock(side_effect=_fake_download),
         delete_bundle=AsyncMock(),
-        discard_import=AsyncMock(return_value=True),
+        remove_tag=AsyncMock(),
+        rollback_collection=AsyncMock(),
     )
     tracker = SimpleNamespace(
         mark_running=AsyncMock(return_value=True),

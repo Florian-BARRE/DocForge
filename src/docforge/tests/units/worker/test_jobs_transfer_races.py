@@ -3,12 +3,13 @@
 # reports whether it took; the SQL itself is exercised in tests/db):
 #
 #   * a re-delivered task whose row is no longer PENDING does nothing at all;
-#   * an import whose row was reaped under it never reports DONE: its collection is undone, and an
-#     export reaped before its artifact was stamped drops the bundle no row would ever reclaim;
-#   * a cancellation AFTER mark_done (during the grant or the cleanup) leaves the DONE import as is;
-#   * a cancellation between the end of the restore and mark_done fails the row first, then undoes
-#     the complete collection — and only when the failure took (a row already DONE is left alone);
-#   * a collection written to meanwhile is kept, and the row says so.
+#   * an import whose row was reaped under it never reports DONE and deletes nothing (the reaper
+#     reported its kept collection); an export reaped before its artifact was stamped drops the
+#     bundle no row would ever reclaim;
+#   * a DONE import clears the collection's incomplete-import tag; a cancellation after mark_done
+#     (during that cleanup) leaves the DONE import as is;
+#   * a cancellation or failure before DONE deletes nothing: the row is failed (conditionally, and
+#     shielded against a second cancellation) and says whether a collection was kept.
 
 import asyncio
 import uuid
@@ -52,9 +53,25 @@ async def test_a_redelivered_export_that_is_no_longer_pending_does_nothing(
     tracker.mark_failed.assert_not_awaited()
 
 
-async def test_an_import_reaped_before_done_undoes_its_collection(jobs_transfer, monkeypatch):
+async def test_an_import_reaped_before_done_deletes_nothing(jobs_transfer, monkeypatch):
     context, tracker = fake_transfer_context(monkeypatch, jobs_transfer)
     tracker.mark_done.return_value = False  # the reaper failed the row first
+
+    async def _run(_on_created):
+        return import_result(uuid.uuid4())
+
+    patch_import_run(jobs_transfer, monkeypatch, _run)
+
+    result = await _run_import(jobs_transfer)
+
+    assert result == {}
+    context.database.transfer.rollback_collection.assert_not_awaited()
+    context.database.transfer.remove_tag.assert_not_awaited()  # it stays flagged incomplete
+    context.database.transfer.delete_bundle.assert_not_awaited()
+
+
+async def test_a_done_import_clears_the_incomplete_flag(jobs_transfer, monkeypatch):
+    context, tracker = fake_transfer_context(monkeypatch, jobs_transfer)
     new_id = uuid.uuid4()
 
     async def _run(_on_created):
@@ -62,13 +79,9 @@ async def test_an_import_reaped_before_done_undoes_its_collection(jobs_transfer,
 
     patch_import_run(jobs_transfer, monkeypatch, _run)
 
-    result = await _run_import(jobs_transfer)
+    await _run_import(jobs_transfer)
 
-    assert result == {}
-    discard = context.database.transfer.discard_import
-    assert discard.await_args.args[0] == new_id
-    context.database.auth.grant_collection_to_key.assert_not_awaited()
-    context.database.transfer.delete_bundle.assert_not_awaited()
+    context.database.transfer.remove_tag.assert_awaited_once_with(new_id, "incomplete-import")
 
 
 async def test_an_import_reaped_before_its_collection_was_recorded_stops(
@@ -113,7 +126,7 @@ async def test_an_export_reaped_before_its_artifact_drops_the_bundle(jobs_transf
 
 async def test_a_cancellation_after_done_leaves_the_import_done(jobs_transfer, monkeypatch):
     context, tracker = fake_transfer_context(monkeypatch, jobs_transfer)
-    context.database.auth.grant_collection_to_key.side_effect = asyncio.CancelledError
+    context.database.transfer.remove_tag.side_effect = asyncio.CancelledError
 
     async def _run(_on_created):
         return import_result(uuid.uuid4())
@@ -125,34 +138,109 @@ async def test_a_cancellation_after_done_leaves_the_import_done(jobs_transfer, m
 
     tracker.mark_done.assert_awaited_once()
     tracker.mark_failed.assert_not_awaited()
-    context.database.transfer.discard_import.assert_not_awaited()
 
 
-async def test_a_cancellation_before_done_fails_the_row_then_undoes_the_collection(
+async def test_a_cancellation_before_done_keeps_the_collection_and_says_so(
     jobs_transfer, monkeypatch
 ):
     context, tracker = fake_transfer_context(monkeypatch, jobs_transfer)
     tracker.mark_done.side_effect = asyncio.CancelledError  # lands before the DONE commit
-    order: list[str] = []
-    tracker.mark_failed.side_effect = lambda *a: order.append("failed") or True
-    context.database.transfer.discard_import.side_effect = lambda *a: (
-        order.append("discard") or True
-    )
-    new_id, transfer_id = uuid.uuid4(), uuid.uuid4()
+    transfer_id = uuid.uuid4()
 
-    async def _run(_on_created):
-        return import_result(new_id)
+    async def _run(on_created):
+        await on_created(uuid.uuid4())
+        return import_result(uuid.uuid4())
 
     patch_import_run(jobs_transfer, monkeypatch, _run)
 
     with pytest.raises(asyncio.CancelledError):
         await _run_import(jobs_transfer, transfer_id)
 
-    assert order == ["failed", "discard"]
-    assert (
-        tracker.mark_failed.await_args.args[1] == "import interrupted (cancelled); nothing was kept"
-    )
-    assert context.database.transfer.discard_import.await_args.args[0] == new_id
+    call = tracker.mark_failed.await_args
+    assert call.args[:2] == (transfer_id, "import interrupted (cancelled)")
+    assert call.kwargs == {"collection_kept": True}
+    context.database.transfer.rollback_collection.assert_not_awaited()
+
+
+async def test_a_cancellation_mid_restore_keeps_the_created_collection(jobs_transfer, monkeypatch):
+    context, tracker = fake_transfer_context(monkeypatch, jobs_transfer)
+
+    async def _run(on_created):
+        await on_created(uuid.uuid4())
+        raise asyncio.CancelledError  # the importer no longer rolls back on it
+
+    patch_import_run(jobs_transfer, monkeypatch, _run)
+
+    with pytest.raises(asyncio.CancelledError):
+        await _run_import(jobs_transfer)
+
+    assert tracker.mark_failed.await_args.kwargs == {"collection_kept": True}
+    context.database.transfer.rollback_collection.assert_not_awaited()
+
+
+async def test_a_failure_after_the_restore_keeps_the_complete_collection(
+    jobs_transfer, monkeypatch
+):
+    context, tracker = fake_transfer_context(monkeypatch, jobs_transfer)
+    tracker.mark_done.side_effect = RuntimeError("db blip")
+
+    async def _run(on_created):
+        await on_created(uuid.uuid4())
+        return import_result(uuid.uuid4())
+
+    patch_import_run(jobs_transfer, monkeypatch, _run)
+
+    with pytest.raises(RuntimeError):
+        await _run_import(jobs_transfer)
+
+    assert tracker.mark_failed.await_args.kwargs == {"collection_kept": True}
+    context.database.transfer.rollback_collection.assert_not_awaited()
+
+
+async def test_a_failure_inside_the_restore_reports_nothing_kept(jobs_transfer, monkeypatch):
+    # The importer rolled its collection back itself (its pre-existing behaviour).
+    context, tracker = fake_transfer_context(monkeypatch, jobs_transfer)
+
+    async def _run(on_created):
+        await on_created(uuid.uuid4())
+        raise RuntimeError("import failed and was rolled back: boom")
+
+    patch_import_run(jobs_transfer, monkeypatch, _run)
+
+    with pytest.raises(RuntimeError):
+        await _run_import(jobs_transfer)
+
+    assert tracker.mark_failed.await_args.kwargs == {"collection_kept": False}
+
+
+async def test_the_close_after_a_cancellation_survives_a_second_cancellation(
+    jobs_transfer, monkeypatch
+):
+    context, tracker = fake_transfer_context(monkeypatch, jobs_transfer)
+    tracker.mark_done.side_effect = asyncio.CancelledError
+    finished = asyncio.Event()
+
+    async def _slow_failed(*_args, **_kwargs):
+        await asyncio.sleep(0.05)
+        finished.set()
+        return True
+
+    tracker.mark_failed.side_effect = _slow_failed
+
+    async def _run(on_created):
+        await on_created(uuid.uuid4())
+        return import_result(uuid.uuid4())
+
+    patch_import_run(jobs_transfer, monkeypatch, _run)
+
+    task = asyncio.ensure_future(_run_import(jobs_transfer))
+    await asyncio.sleep(0.01)  # the close is now awaiting mark_failed
+    task.cancel()  # a second cancellation (a shutdown)
+    with pytest.raises(asyncio.CancelledError):
+        await task
+
+    # The shielded write still completed.
+    await asyncio.wait_for(finished.wait(), timeout=1)
 
 
 async def test_a_cancellation_after_the_done_commit_touches_nothing(jobs_transfer, monkeypatch):
@@ -161,7 +249,8 @@ async def test_a_cancellation_after_the_done_commit_touches_nothing(jobs_transfe
     tracker.mark_done.side_effect = asyncio.CancelledError
     tracker.mark_failed.return_value = False
 
-    async def _run(_on_created):
+    async def _run(on_created):
+        await on_created(uuid.uuid4())
         return import_result(uuid.uuid4())
 
     patch_import_run(jobs_transfer, monkeypatch, _run)
@@ -169,38 +258,5 @@ async def test_a_cancellation_after_the_done_commit_touches_nothing(jobs_transfe
     with pytest.raises(asyncio.CancelledError):
         await _run_import(jobs_transfer)
 
-    context.database.transfer.discard_import.assert_not_awaited()
-
-
-async def test_a_collection_written_to_meanwhile_is_kept_and_reported(jobs_transfer, monkeypatch):
-    context, tracker = fake_transfer_context(monkeypatch, jobs_transfer)
-    tracker.mark_done.side_effect = asyncio.CancelledError
-    context.database.transfer.discard_import.return_value = False
-    transfer_id = uuid.uuid4()
-
-    async def _run(_on_created):
-        return import_result(uuid.uuid4())
-
-    patch_import_run(jobs_transfer, monkeypatch, _run)
-
-    with pytest.raises(asyncio.CancelledError):
-        await _run_import(jobs_transfer, transfer_id)
-
-    tracker.mark_collection_kept.assert_awaited_once_with(transfer_id)
-
-
-async def test_a_cancellation_during_the_restore_leaves_the_rollback_to_the_importer(
-    jobs_transfer, monkeypatch
-):
-    context, tracker = fake_transfer_context(monkeypatch, jobs_transfer)
-
-    async def _run(_on_created):
-        raise asyncio.CancelledError  # the importer rolled back before re-raising
-
-    patch_import_run(jobs_transfer, monkeypatch, _run)
-
-    with pytest.raises(asyncio.CancelledError):
-        await _run_import(jobs_transfer)
-
-    tracker.mark_failed.assert_awaited_once()
-    context.database.transfer.discard_import.assert_not_awaited()
+    context.database.transfer.rollback_collection.assert_not_awaited()
+    context.database.transfer.remove_tag.assert_not_awaited()

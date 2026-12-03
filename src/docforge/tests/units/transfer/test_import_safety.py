@@ -4,14 +4,15 @@
 #   * masked secrets — a bundle never carries a provider key, only the redaction marker; the import
 #     stores the key blank (never the marker, which would be sent to the provider and shown like a
 #     real key) and names every blanked secret in the result, for re-entry;
-#   * interruption — the new collection's id is handed to ``on_created`` as soon as it exists, and a
-#     cancellation (an arq timeout, a shutdown) rolls the half-built collection back, then propagates
-#     unchanged.
+#   * interruption — the new collection's id is handed to ``on_created`` as soon as it exists and the
+#     collection is created tagged ``incomplete-import``; a cancellation (an arq timeout, a shutdown)
+#     deletes nothing and propagates unchanged, while an in-process failure still rolls the new
+#     collection back, as the importer always did.
 
 import asyncio
 
 import pytest
-from collection_transfer import BundleReader, CollectionExporter
+from collection_transfer import INCOMPLETE_IMPORT_TAG, BundleReader, CollectionExporter
 from collection_transfer.restore import CollectionImportError, CollectionImporterV1
 
 from shared_libs.pipelines.secrets import MASK, BlobSecrets
@@ -86,7 +87,7 @@ async def test_on_created_receives_the_new_collection_before_the_restore(tmp_pat
     assert seen == [(result.collection_id, {})]
 
 
-async def test_cancellation_rolls_back_the_new_collection_and_propagates(tmp_path) -> None:
+async def test_cancellation_keeps_the_tagged_collection_and_propagates(tmp_path) -> None:
     reader = await _bundle(FakeExportFacade(), tmp_path)
     facade = FakeImportFacade()
 
@@ -98,7 +99,28 @@ async def test_cancellation_rolls_back_the_new_collection_and_propagates(tmp_pat
     with pytest.raises(asyncio.CancelledError):
         await CollectionImporterV1(facade, reader).run()
 
-    assert facade.created is not None
+    # Nothing is deleted: the collection stays, flagged as incomplete, for the user to decide.
+    assert facade.rolled_back == []
+    assert INCOMPLETE_IMPORT_TAG in facade.created.tags
+
+
+async def test_the_new_collection_is_created_flagged_incomplete(tmp_path) -> None:
+    reader = await _bundle(FakeExportFacade(), tmp_path)
+    facade = FakeImportFacade()
+
+    await CollectionImporterV1(facade, reader).run()
+
+    # The importer never clears it: the job does, once the transfer is DONE.
+    assert facade.created.tags == ["demo", INCOMPLETE_IMPORT_TAG]
+
+
+async def test_an_in_process_failure_still_rolls_back(tmp_path) -> None:
+    reader = await _bundle(FakeExportFacade(), tmp_path)
+    facade = FakeImportFacade(fail_on="Chunk")
+
+    with pytest.raises(CollectionImportError):
+        await CollectionImporterV1(facade, reader).run()
+
     assert facade.rolled_back == [facade.created.id]
 
 

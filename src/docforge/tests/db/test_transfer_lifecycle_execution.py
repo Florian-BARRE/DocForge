@@ -9,15 +9,13 @@
 #   * the reap fails only stale RUNNING rows, in one statement: a row marked DONE is not reaped, a
 #     fresh RUNNING one is not reaped, and two concurrent reapers never both return the same row;
 #   * mark_done on a reaped row is refused and the row stays FAILED;
-#   * the orphan activity probe: an untouched collection reads as unwritten; a later config version,
-#     an ingestion job or a successful audited write after the claim reads as written, while a refused
-#     request or an audited write before the claim does not.
+#   * the reap returns the collection an IMPORT recorded (kept for the user, never deleted).
 
 # ====== Standard Library Imports ======
 import asyncio
 import uuid
 from collections.abc import AsyncIterator
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 
 # ====== Third-Party Library Imports ======
 import pytest
@@ -27,15 +25,8 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engin
 # ====== Internal Project Imports ======
 from shared_libs.services.db.postgresql.apis import TransferLifecycleApi
 from shared_libs.services.db.postgresql.tables import (
-    AuditLog,
     Collection,
     CollectionTransfer,
-    ConfigVersion,
-    Document,
-    DocumentStatus,
-    Job,
-    JobStatus,
-    SourceKind,
     TransferKind,
     TransferStatus,
 )
@@ -210,77 +201,3 @@ async def test_two_concurrent_reapers_never_take_the_same_row(engine: AsyncEngin
     first, second = await asyncio.gather(_reap(engine), _reap(engine))
 
     assert (first + second).count(transfer_id) == 1
-
-
-# ── Orphan activity probe ─────────────────────────────────────────────────────────────────────
-
-
-async def _written(engine: AsyncEngine, collection_id: uuid.UUID, since: datetime) -> bool:
-    async with AsyncSession(engine) as session:
-        return await TransferLifecycleApi.collection_written_since(session, collection_id, since)
-
-
-def _audit(collection_id: uuid.UUID, at: datetime, status_code: int = 200) -> AuditLog:
-    return AuditLog(
-        created_at=at,
-        method="POST",
-        path="/api/v1/collections/{collection_id}/documents",
-        status_code=status_code,
-        target_type="collection",
-        target_id=str(collection_id),
-    )
-
-
-async def _add(engine: AsyncEngine, row: object) -> None:
-    async with AsyncSession(engine) as session:
-        session.add(row)
-        await session.commit()
-
-
-async def test_an_untouched_collection_reads_as_unwritten(engine: AsyncEngine) -> None:
-    collection_id = await _seed_collection(engine)
-    since = datetime.now(UTC) - timedelta(minutes=5)
-    # Noise that is not a write after the claim: an audited write BEFORE it, a refused request.
-    await _add(engine, _audit(collection_id, since - timedelta(minutes=1)))
-    await _add(engine, _audit(collection_id, since + timedelta(minutes=1), status_code=422))
-
-    assert await _written(engine, collection_id, since) is False
-
-
-async def test_an_audited_write_after_the_claim_reads_as_written(engine: AsyncEngine) -> None:
-    collection_id = await _seed_collection(engine)
-    since = datetime.now(UTC) - timedelta(minutes=5)
-    await _add(engine, _audit(collection_id, since + timedelta(minutes=1)))
-
-    assert await _written(engine, collection_id, since) is True
-
-
-async def test_a_later_config_version_reads_as_written(engine: AsyncEngine) -> None:
-    collection_id = await _seed_collection(engine)
-    await _add(engine, ConfigVersion(collection_id=collection_id, version=2, config={}))
-
-    assert await _written(engine, collection_id, datetime.now(UTC)) is True
-
-
-async def test_an_ingestion_job_reads_as_written(engine: AsyncEngine) -> None:
-    collection_id = await _seed_collection(engine)
-    async with AsyncSession(engine) as session:
-        document = Document(
-            collection_id=collection_id,
-            source_hash=f"hash-{uuid.uuid4().hex}",
-            filename="doc.pdf",
-            format="pdf",
-            mime_type="application/pdf",
-            file_size=1024,
-            source_kind=SourceKind.DIGITAL_BORN,
-            status=DocumentStatus.PENDING,
-            pipeline_version="v1",
-        )
-        session.add(document)
-        await session.flush()
-        session.add(
-            Job(document_id=document.id, collection_id=collection_id, status=JobStatus.PENDING)
-        )
-        await session.commit()
-
-    assert await _written(engine, collection_id, datetime.now(UTC)) is True

@@ -1,6 +1,7 @@
 // ====== Code Summary ======
-// ImportProgress once an import is done: the keys the bundle carried masked (imported blank) are
-// listed for re-entry, and nothing is shown when the import brought every key it needs.
+// ImportProgress once an import is over: the keys the bundle carried masked (imported blank) are
+// listed for re-entry, and nothing is shown when the import brought every key it needs; a failed
+// import that kept its incomplete collection links to it, one that left none does not.
 
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
@@ -40,5 +41,18 @@ describe("ImportProgress", () => {
     renderWith(doneImport({ documents: 1 }));
 
     expect(screen.queryByText(/to re-enter/)).not.toBeInTheDocument();
+  });
+
+  it("links a failed import to the incomplete collection it kept", () => {
+    renderWith({ ...doneImport({}), status: "failed", error: "import interrupted (cancelled)", collection_name: null });
+
+    expect(screen.getByText(/incomplete collection it created was kept/)).toBeInTheDocument();
+    expect(screen.getByText("Open “incomplete collection”")).toBeInTheDocument();
+  });
+
+  it("offers no link when a failed import kept nothing", () => {
+    renderWith({ ...doneImport({}), status: "failed", error: "boom", collection_id: null });
+
+    expect(screen.queryByText(/was kept/)).not.toBeInTheDocument();
   });
 });

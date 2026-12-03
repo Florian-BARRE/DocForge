@@ -39,7 +39,8 @@ class TransferStatus(BaseModel):
         counts (dict[str, Any] | None): Per-table counts snapshot ({"documents": n, "chunks": m, ...}).
         error (str | None): The failure message, verbatim, when failed.
         collection_id (str | None): Export → the source collection; import → the NEW collection once
-            done (None while an import is still in flight).
+            the import is over: done, or failed with the incomplete collection it kept (None while
+            an import is still in flight).
         collection_name (str | None): The source (export) or produced (import) collection name.
         size_bytes (int | None): The produced export bundle's size (done export only).
         format_version (int | None): The bundle format version (done export only).
@@ -59,7 +60,11 @@ class TransferStatus(BaseModel):
     counts: dict[str, Any] | None = Field(default=None, description="Per-table counts snapshot.")
     error: str | None = Field(default=None, description="Failure message (verbatim) when failed.")
     collection_id: str | None = Field(
-        default=None, description="Export: source collection. Import: the new collection once done."
+        default=None,
+        description=(
+            "Export: source collection. Import: the new collection once the import is over "
+            "(done, or failed with the incomplete collection it kept)."
+        ),
     )
     collection_name: str | None = Field(
         default=None, description="Source or produced collection name."

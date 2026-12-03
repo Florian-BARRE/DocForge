@@ -2,7 +2,8 @@
 // Renders one import transfer's live state: a stage label + progress bar while it runs, an error
 // chip on failure, and — once done — a link straight to the freshly created collection, with the
 // provider keys the import brought in blank (a bundle never carries a key) listed for re-entry.
-// Polls via useTransfer; purely presentational otherwise.
+// A failed import that left an incomplete collection behind (kept, never deleted for the user) links
+// to it so it can be checked or deleted. Polls via useTransfer; purely presentational otherwise.
 
 import { useEffect, useRef } from "react";
 import { Button } from "../../../components/Button";
@@ -54,6 +55,20 @@ export function ImportProgress({ transferId }: ImportProgressProps) {
       )}
 
       {transfer.status === "failed" && <Chip tone="error">Import failed — {transfer.error ?? "unknown error"}</Chip>}
+
+      {transfer.status === "failed" && transfer.collection_id && (
+        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space.s, marginTop: theme.space.xs }}>
+          <span style={{ color: theme.color.dim, fontSize: theme.font.size.s }}>
+            The incomplete collection it created was kept: check it, and delete it if it is not wanted.
+          </span>
+          <Button
+            size="sm"
+            onClick={() => navigate({ name: "collection", collectionId: transfer.collection_id! })}
+          >
+            Open “{transfer.collection_name ?? "incomplete collection"}”
+          </Button>
+        </div>
+      )}
 
       {transfer.status === "done" && transfer.collection_id && (
         <div style={{ display: "flex", alignItems: "center", gap: theme.space.s, marginTop: theme.space.xs }}>

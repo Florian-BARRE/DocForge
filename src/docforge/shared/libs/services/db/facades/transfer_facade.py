@@ -28,7 +28,6 @@ from shared_libs.services.db.postgresql.apis import (
     DocumentApi,
     IRApi,
     TransferApi,
-    TransferLifecycleApi,
 )
 from shared_libs.services.db.postgresql.tables import (
     Blob,
@@ -344,37 +343,17 @@ class CollectionTransferFacade(LoggerClass):
         async with self._postgres.session() as session:
             await CollectionApi.update(session, collection_id, needs_reindex=True)
 
-    async def discard_import(self, collection_id: uuid.UUID, since: datetime | None) -> bool:
-        """
-        Roll back the collection of an import that did not finish, unless someone wrote to it.
-
-        The collection is listed as soon as it is created, so it may have been written to before
-        the import was found unfinished (a hard kill is noticed by the reaper hours later). Deleting
-        it would delete that work too: such a collection is kept (the caller reports it), and only
-        an untouched one is rolled back. See TransferLifecycleApi.collection_written_since.
-
-        Args:
-            collection_id (uuid.UUID): The collection the unfinished import created.
-            since (datetime | None): When the import was claimed.
-
-        Returns:
-            bool: True when it was rolled back (or is already gone); False when it was kept.
-        """
+    async def remove_tag(self, collection_id: uuid.UUID, tag: str) -> None:
+        """Drop one tag from a collection (an import clears its incomplete flag once DONE)."""
         async with self._postgres.session() as session:
-            written = await TransferLifecycleApi.collection_written_since(
-                session, collection_id, since
-            )
-        if written:
-            self.logger.error(
-                f"Kept collection {collection_id} of an unfinished import: it received writes "
-                f"after the restore began — delete it by hand if it is not wanted"
-            )
-            return False
-        await self.rollback_collection(collection_id)
-        return True
+            collection = await CollectionApi.get(session, collection_id)
+            if collection is None or tag not in (collection.tags or []):
+                return
+            remaining = [existing for existing in collection.tags if existing != tag]
+            await CollectionApi.update(session, collection_id, tags=remaining)
 
     async def rollback_collection(self, collection_id: uuid.UUID) -> None:
-        """Delete a half-imported collection everywhere (Qdrant drop → PG cascade → orphan blobs)."""
+        """Delete a collection whose import failed in process (Qdrant drop → PG cascade → orphan blobs)."""
         await self._collections.delete(collection_id)
 
 

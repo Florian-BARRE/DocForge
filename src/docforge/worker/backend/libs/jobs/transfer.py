@@ -5,16 +5,19 @@
 # (a crash mid-export leaves only a throwaway temp dir, never a partial published object); it stamps
 # the tracking row with the durable artifact reference the download endpoint reads. import_collection
 # downloads a bundle, VALIDATES it (manifest + per-file checksums) before any write, then restores it
-# as a BRAND-NEW collection with ids preserved (chunk id == Qdrant point id) — rolling the whole new
-# collection back on any failure. Both drive their `collection_transfer` row RUNNING → DONE/FAILED.
+# as a BRAND-NEW collection with ids preserved (chunk id == Qdrant point id). Both drive their
+# `collection_transfer` row RUNNING → DONE/FAILED.
 # Each task claims its row first (PENDING → RUNNING) and does nothing when the claim fails: an arq
 # re-delivery of a transfer already running, finished or reaped never re-runs it. Every later write is
 # conditional on RUNNING, so a row the reaper failed meanwhile is never turned back into DONE. An
-# import records its new collection on the row as soon as it exists (for the reaper, should the
-# worker be hard-killed); an import that does not reach DONE — failed, cancelled, timed out, or reaped
-# under it — is marked FAILED and its collection rolled back, unless someone wrote to it meanwhile
-# (then it is kept and the row says so). The counts list (``secrets_to_reenter``) the provider keys
-# the bundle carried masked and that were imported blank.
+# import records its new collection on the row and grants it to the creating key as soon as it
+# exists. What an unfinished import leaves: a failure inside the restore is rolled back by the
+# importer (as it always was); anything else — a cancellation, an arq timeout, a hard kill, a
+# failure after the restore, a row reaped under it — deletes NOTHING: the incomplete collection stays
+# tagged ``incomplete-import``, the FAILED row names it and says it was kept, and the user deletes
+# it. The FAILED write after a cancellation goes through ShieldedTerminalWrite. The tag is removed
+# once the row is DONE. The counts list (``secrets_to_reenter``) the provider keys the bundle carried
+# masked and that were imported blank.
 
 # ====== Standard Library Imports ======
 import asyncio
@@ -27,6 +30,7 @@ from typing import Any
 
 # ====== Internal Project Imports ======
 from collection_transfer import (
+    INCOMPLETE_IMPORT_TAG,
     BundleArchive,
     BundleReader,
     CollectionExporter,
@@ -35,6 +39,9 @@ from collection_transfer import (
 
 # ====== Internal Project Imports (worker) ======
 from backend.context import CONTEXT
+
+# ====== Local Project Imports ======
+from .shielded_write import ShieldedTerminalWrite
 
 _BUNDLE_CONTENT_TYPE = "application/x-dcexport"
 
@@ -71,51 +78,35 @@ async def _grant_imported_collection(granting_key_id: str, collection_id: uuid.U
         )
 
 
-def _interruption_message(exc: BaseException) -> str:
+def _interruption_message(exc: BaseException, created: bool) -> str:
     """The fixed public message of an import stopped by a cancellation (arq timeout, shutdown)."""
     reason = "cancelled" if isinstance(exc, asyncio.CancelledError) else type(exc).__name__
-    return f"import interrupted ({reason}); nothing was kept"
+    if created:
+        return f"import interrupted ({reason})"  # the tracker adds that the collection was kept
+    return f"import interrupted ({reason}) before it created a collection; nothing was kept"
 
 
-async def _discard_import(tid: uuid.UUID, collection_id: uuid.UUID, started_at: datetime) -> None:
-    """Roll back the collection of an import that did not reach DONE, unless it was written to.
-
-    Best-effort, never raises: a collection left behind stays recorded on the row and is reported.
+async def _close_unfinished_import(tid: uuid.UUID, error: str, kept: bool) -> None:
     """
-    database = CONTEXT.database
-    try:
-        if not await database.transfer.discard_import(collection_id, started_at):
-            await database.transfer_tracker.mark_collection_kept(tid)
-    except Exception as exc:  # noqa: BLE001 — the import's own outcome must still propagate
-        CONTEXT.logger.error(
-            f"Could not roll back collection {collection_id} of import {tid}: {exc}"
-        )
+    Mark an import that did not reach DONE as FAILED — shielded, never raises, deletes nothing.
 
-
-async def _close_failed_import(
-    tid: uuid.UUID, error: str, built: uuid.UUID | None, started_at: datetime
-) -> None:
-    """
-    Mark an import that did not reach DONE as FAILED, then undo the collection it finished building.
-
-    Best-effort, never raises. The row is failed FIRST and conditionally: only an import that still
-    owns its RUNNING row rolls back. When the row is already DONE (``mark_done`` committed and the
-    cancellation landed after it), nothing is touched; when it was reaped, the reaper owns the
-    collection. ``built`` is None while the importer had not returned: it rolls back on its own.
+    The write is conditional: a row already DONE (``mark_done`` committed before the cancellation
+    surfaced) or already reaped is left as it is. It runs through ShieldedTerminalWrite, so a second
+    cancellation (a shutdown) cannot abandon it; if it still fails, the row stays RUNNING and the
+    reaper fails it (and reports the kept collection) later.
 
     Args:
         tid (uuid.UUID): The transfer row.
         error (str): The failure message to store.
-        built (uuid.UUID | None): The complete collection the importer returned, if it had.
-        started_at (datetime): When the import was claimed (writes after it are someone else's).
+        kept (bool): Whether the import left a collection behind (the row then says it was kept).
     """
-    try:
-        failed = await CONTEXT.database.transfer_tracker.mark_failed(tid, error, datetime.now(UTC))
-    except Exception as exc:  # noqa: BLE001 — the row stays RUNNING: the reaper settles it
-        CONTEXT.logger.warning(f"Could not mark import {tid} failed: {exc}")
-        return
-    if failed and built is not None:
-        await _discard_import(tid, built, started_at)
+
+    async def _write() -> None:
+        await CONTEXT.database.transfer_tracker.mark_failed(
+            tid, error, datetime.now(UTC), collection_kept=kept
+        )
+
+    await ShieldedTerminalWrite.drive(_write, CONTEXT.logger, f"import {tid}")
 
 
 async def export_collection(
@@ -218,23 +209,25 @@ async def import_collection(
         transfer_id (str): The pre-created ``collection_transfer`` row driving status.
         target_name (str | None): Optional name for the new collection (collision → renamed).
         granting_key_id (str | None): The creating key's id (UUID as string) to grant ownership of
-            the imported collection, or None for a full-access / keyless caller. Applied once the
-            collection exists (best-effort) so a list-scoped CREATE key can reach what it imported.
+            the imported collection, or None for a full-access / keyless caller. Applied as soon as
+            the collection exists (best-effort), so a list-scoped CREATE key can reach what it
+            imported — or delete the incomplete collection an unfinished import left.
 
     Returns:
         dict: ``{collection_id, collection_name, counts}`` — also stamped on the tracking row.
     """
     database = CONTEXT.database
-    tid, started_at = uuid.UUID(transfer_id), datetime.now(UTC)
-    if not await database.transfer_tracker.mark_running(tid, started_at):
+    tid = uuid.UUID(transfer_id)
+    if not await database.transfer_tracker.mark_running(tid, datetime.now(UTC)):
         CONTEXT.logger.warning(f"Import {tid} is no longer pending (re-delivered?): not run again")
         return {}
 
     workspace = pathlib.Path(tempfile.mkdtemp(prefix="dcimport-"))
     archive_path, extract_dir = workspace / "bundle.dcexport", workspace / "extracted"
-    # The complete collection once the importer returns, and whether the row reached DONE: together
-    # they say what an interruption at any point must undo.
-    built: uuid.UUID | None = None
+    # The collection once created, whether the importer returned, and whether the row reached DONE:
+    # together they say what an unfinished import leaves (nothing is ever deleted for the user).
+    created: uuid.UUID | None = None
+    built = False
     done = False
     try:
         # 1. Download + extract, then VALIDATE (manifest + per-file checksums) BEFORE any write.
@@ -255,12 +248,17 @@ async def import_collection(
         manifest = reader.validate()
         await database.transfer_tracker.report_progress(tid, "restore", 10)
 
-        # 2. Version-dispatched, transactional restore (rolls the new collection back on any failure).
-        #    The new collection's id is recorded on the row the moment it exists (reaper rollback).
-        #    A row reaped meanwhile refuses it, and the importer then rolls its collection back.
+        # 2. Version-dispatched restore (the importer rolls back on an in-process failure only).
+        #    The new collection's id is recorded on the row, and granted to the creating key, the
+        #    moment it exists. A row reaped meanwhile refuses it: the importer then rolls back the
+        #    collection it has just created (nothing was restored into it yet).
         async def _record_created(collection_id: uuid.UUID) -> None:
+            nonlocal created
             if not await database.transfer_tracker.attach_collection(tid, collection_id):
                 raise RuntimeError("the transfer was reaped while the import was running")
+            created = collection_id
+            if granting_key_id is not None:
+                await _grant_imported_collection(granting_key_id, collection_id)
 
         importer = get_importer(
             manifest.format_version,
@@ -270,7 +268,7 @@ async def import_collection(
             on_created=_record_created,
         )
         result = await importer.run(target_name)
-        built = result.collection_id
+        built = True
 
         # The counts snapshot also names the provider keys imported blank (only when there are any).
         counts: dict[str, Any] = dict(result.counts)
@@ -284,17 +282,22 @@ async def import_collection(
             counts=counts,
         )
         if not done:
-            # Reaped while restoring: the row is FAILED, so the collection must not stay as if done.
-            CONTEXT.logger.error(f"Import {tid} was reaped before it finished; undoing it")
-            await _discard_import(tid, result.collection_id, started_at)
+            # Reaped while restoring: the reaper failed the row and reported the kept collection.
+            CONTEXT.logger.error(
+                f"Import {tid} was reaped before it finished; its collection "
+                f"{result.collection_id} is kept, tagged {INCOMPLETE_IMPORT_TAG}"
+            )
             return {}
 
-        # 3. Grant the creating key ownership of the imported collection (list-scoped CREATE keys;
-        #    the façade no-ops on a wildcard / full-access key). Best-effort AFTER the transfer is
-        #    DONE: the collection already exists, so a grant failure must NOT fail an otherwise
-        #    successful import — it is logged and root can repair the scope.
-        if granting_key_id is not None:
-            await _grant_imported_collection(granting_key_id, result.collection_id)
+        # 3. DONE: the collection is complete, so its incomplete flag goes (best-effort: a stale tag
+        #    on a DONE import is cosmetic, the user can remove it).
+        try:
+            await database.transfer.remove_tag(result.collection_id, INCOMPLETE_IMPORT_TAG)
+        except Exception as tag_exc:  # noqa: BLE001 — must not fail a DONE import
+            CONTEXT.logger.warning(
+                f"Could not clear the {INCOMPLETE_IMPORT_TAG} tag of {result.collection_id}: "
+                f"{tag_exc}"
+            )
 
         # 4. The staged bundle is fully consumed — reclaim it so it does not leak in S3 forever (the
         #    transfer GC sweeps only EXPORT artifacts). Best-effort: a failed cleanup must never fail
@@ -316,14 +319,18 @@ async def import_collection(
         }
     except Exception as exc:
         CONTEXT.logger.exception(f"Import failed for bundle {s3_key}: {exc}")
+        # A failure inside the restore was rolled back by the importer; one after it keeps the
+        # complete collection.
         if not done:
-            await _close_failed_import(tid, f"{type(exc).__name__}: {exc}", built, started_at)
+            await _close_unfinished_import(tid, f"{type(exc).__name__}: {exc}", kept=built)
         raise
     except BaseException as exc:
-        # A cancellation after DONE (during the grant or the cleanup) leaves the import as it is.
+        # A cancellation after DONE (during the cleanup) leaves the import as it is; before DONE,
+        # whatever collection was created is kept (the importer no longer rolls back on it).
         CONTEXT.logger.warning(f"Import of bundle {s3_key} interrupted: {type(exc).__name__}")
         if not done:
-            await _close_failed_import(tid, _interruption_message(exc), built, started_at)
+            kept = created is not None
+            await _close_unfinished_import(tid, _interruption_message(exc, kept), kept=kept)
         raise
     finally:
         shutil.rmtree(workspace, ignore_errors=True)

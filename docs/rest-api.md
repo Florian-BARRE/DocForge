@@ -1956,13 +1956,20 @@ A bundle never carries a provider key: the export replaces each one with the red
 import stores those keys **empty** and lists them in the done transfer's
 `counts.secrets_to_reenter` (`["pipeline.<node>.<field>", "search.<node>.<field>", …]`, present only
 when there are some): enter them again on the new collection (`PATCH`) before ingesting or searching.
-An import that fails, is cancelled or times out leaves no collection behind: the half-built one is
-rolled back, and the stuck-transfer reaper rolls back that of a worker killed outright. The new
-collection is listed as soon as it is created, so a hard kill is only noticed by the reaper later
-(`WORKER_TRANSFER_REAP_STALE_SECONDS`): if anyone wrote to the collection after the import began
-(an upload, a config change, any successful mutating call on it), it is **kept** rather than deleted
-with that work, and the failed transfer's `error` says so — check it and delete it if it is not
-wanted. A transfer is run once: a re-delivered task whose transfer is no longer pending does nothing.
+**An import that does not finish deletes nothing on its own.** The new collection is listed (and
+granted to a scoped importing key) as soon as it is created, tagged `incomplete-import`; the tag is
+removed once the transfer is `done`. What an unfinished import leaves:
+
+| What stopped it | What happens to the new collection |
+|---|---|
+| An error **inside the restore** (a bad row, a store failure, a count mismatch) | Rolled back by the importer, as it always was before this rule: the transfer's `error` says `import failed and was rolled back: …` |
+| A cancellation or an arq timeout, a worker killed outright (then failed by the stuck-transfer reaper after `WORKER_TRANSFER_REAP_STALE_SECONDS`), or an error after the restore | **Kept**, still tagged `incomplete-import`. The failed transfer's `error` says it was kept and its `collection_id` names it |
+
+A kept collection shows the `incomplete-import` tag (a warning chip on the collection list, the
+`tags` field of `GET /api/v1/collections`), and the failed import links to it on screen: check it,
+and delete it (`DELETE /api/v1/collections/{id}`, or from the screen) if it is not wanted. Nothing
+deletes it automatically, because someone may already be using it. A transfer is run once: a
+re-delivered task whose transfer is no longer pending does nothing.
 
 ### Poll a transfer
 
@@ -1974,14 +1981,14 @@ wanted. A transfer is run once: a re-delivered task whose transfer is no longer 
 | `progress` / `stage` | Coarse 0–100 percentage and the current engine stage label |
 | `counts` | Per-table snapshot (`{"documents": n, "chunks": m, …}`); a done import adds `secrets_to_reenter` when keys must be entered again |
 | `error` | The failure message, verbatim with its credentials redacted, when `failed` |
-| `collection_id` / `collection_name` | Export → the source collection; import → the **new** collection once done |
+| `collection_id` / `collection_name` | Export → the source collection; import → the **new** collection once the import is over (done, or failed with the incomplete collection it kept) |
 | `size_bytes` / `format_version` / `dense_dim` | The produced bundle's facts (done export only) |
 | `expires_at` | When a produced bundle may be garbage-collected |
 | `started_at` / `finished_at` / `created_at` / `updated_at` | Lifecycle timestamps |
 
-Scope follows the transfer's collection: an export is scoped to its source, a completed import to the
-collection it produced. An import still in flight has no collection yet, so its unguessable transfer
-id gates it until the produced id lands. `404` when the id is unknown.
+Scope follows the transfer's collection: an export is scoped to its source, a finished import (done,
+or failed with a kept collection) to the collection it produced. An import still in flight shows no
+collection yet, so its unguessable transfer id gates it until it ends. `404` when the id is unknown.
 
 ### Download a bundle
 

@@ -9,7 +9,8 @@
 # nothing), only a RUNNING row is finished, and the reaper fails stale RUNNING rows in one statement,
 # so the worker, a re-delivery and the reaper can never overwrite each other's committed outcome. An
 # IMPORT records its new collection's id as soon as the collection exists (``attach_collection``), so
-# the reaper can name the half-imported collection a hard-killed import left behind.
+# a reaped import names the incomplete collection it left: nothing is deleted, the row says it was
+# kept, and the user decides.
 
 # ====== Standard Library Imports ======
 import uuid
@@ -29,25 +30,23 @@ from shared_libs.services.db.postgresql.tables import (
 )
 
 _RUNNING = (TransferStatus.RUNNING,)
-# The message of a failed import whose collection was not rolled back (no id: it is not served yet).
-_KEPT_COLLECTION = (
-    "import did not finish; its collection was kept because it received writes after the restore "
-    "began — check it, and delete it if it is not wanted"
+# The message of an import that did not finish and left its collection behind (never deleted for
+# the user: it is tagged ``incomplete-import``, its id is on the transfer, and the user decides).
+KEPT_COLLECTION_NOTE = (
+    "the incomplete collection it created was kept (tagged 'incomplete-import') — check it, and "
+    "delete it if it is not wanted"
 )
+KEPT_COLLECTION_MESSAGE = f"import did not finish (its worker stopped); {KEPT_COLLECTION_NOTE}"
 # A failure may close a transfer that never started (PENDING) or one in flight, never a terminal one.
 _OPEN = (TransferStatus.PENDING, TransferStatus.RUNNING)
 
 
 @dataclass(frozen=True, slots=True)
 class ReapedTransfer:
-    """A transfer the reaper failed, and the half-imported collection it left (None if none).
-
-    ``started_at`` is when the worker claimed it: a write on the orphan after that is someone else's.
-    """
+    """A transfer the reaper failed, and the incomplete collection an import left (None if none)."""
 
     transfer_id: uuid.UUID
-    orphan_collection_id: uuid.UUID | None
-    started_at: datetime | None = None
+    incomplete_collection_id: uuid.UUID | None
 
 
 class TransferTrackerFacade(LoggerClass):
@@ -181,19 +180,30 @@ class TransferTrackerFacade(LoggerClass):
                 values[key] = value
         return await self._transition(transfer_id, _RUNNING, **values)
 
-    async def mark_failed(self, transfer_id: uuid.UUID, error: str, finished_at: datetime) -> bool:
+    async def mark_failed(
+        self,
+        transfer_id: uuid.UUID,
+        error: str,
+        finished_at: datetime,
+        *,
+        collection_kept: bool = False,
+    ) -> bool:
         """Terminal failure of a PENDING or RUNNING row — FAILED with the error in clear.
+
+        ``collection_kept`` adds that the import left its (incomplete) collection behind, kept for
+        the user to check or delete.
 
         Returns:
             bool: False when the row was already terminal (DONE, FAILED or reaped): nothing changed.
         """
+        message = f"{error}; {KEPT_COLLECTION_NOTE}" if collection_kept else error
         return await self._transition(
-            transfer_id, _OPEN, status=TransferStatus.FAILED, error=error, finished_at=finished_at
+            transfer_id, _OPEN, status=TransferStatus.FAILED, error=message, finished_at=finished_at
         )
 
     async def mark_collection_kept(self, transfer_id: uuid.UUID) -> None:
-        """Explain on a FAILED import that its collection was kept (it received writes meanwhile)."""
-        await self._transition(transfer_id, (TransferStatus.FAILED,), error=_KEPT_COLLECTION)
+        """Explain on a FAILED import that the incomplete collection it created was kept."""
+        await self._transition(transfer_id, (TransferStatus.FAILED,), error=KEPT_COLLECTION_MESSAGE)
 
     async def reap_stale(self, older_than_seconds: float) -> list[ReapedTransfer]:
         """
@@ -205,16 +215,17 @@ class TransferTrackerFacade(LoggerClass):
         conditional statement, so a row the worker finished meanwhile is left alone and two reapers
         never claim the same row.
 
-        An IMPORT killed mid-restore leaves a half-imported collection: the import records its id on
-        the row as soon as it exists (``attach_collection``), so each reaped IMPORT that carries one is
-        returned with it as ``orphan_collection_id``, for the caller to decide its fate.
+        An IMPORT killed mid-restore leaves an incomplete collection: the import records its id on the
+        row as soon as it exists (``attach_collection``), so each reaped IMPORT that carries one is
+        returned with it as ``incomplete_collection_id``. It is never deleted here: the caller states
+        on the row that it was kept, and the user decides.
 
         Args:
             older_than_seconds (float): The staleness horizon; MUST exceed arq's hard job_timeout
                 ceiling so a healthy long transfer is never reaped.
 
         Returns:
-            list[ReapedTransfer]: The reaped transfers and their orphan collections (empty when
+            list[ReapedTransfer]: The reaped transfers and their incomplete collections (empty when
             nothing was stale).
         """
         minutes = int(older_than_seconds // 60)
@@ -229,8 +240,9 @@ class TransferTrackerFacade(LoggerClass):
         reaped = [
             ReapedTransfer(
                 transfer_id=row.id,
-                orphan_collection_id=row.collection_id if row.kind == TransferKind.IMPORT else None,
-                started_at=row.started_at,
+                incomplete_collection_id=(
+                    row.collection_id if row.kind == TransferKind.IMPORT else None
+                ),
             )
             for row in rows
         ]
@@ -239,4 +251,9 @@ class TransferTrackerFacade(LoggerClass):
         return reaped
 
 
-__all__ = ["ReapedTransfer", "TransferTrackerFacade"]
+__all__ = [
+    "KEPT_COLLECTION_MESSAGE",
+    "KEPT_COLLECTION_NOTE",
+    "ReapedTransfer",
+    "TransferTrackerFacade",
+]

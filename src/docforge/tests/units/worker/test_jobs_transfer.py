@@ -11,7 +11,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
-from transfer_context_fake import fake_transfer_context, patch_import_run
+from transfer_context_fake import fake_transfer_context, import_result, patch_import_run
 
 
 async def test_export_collection_returns_reference_and_marks_done(jobs_transfer, monkeypatch):
@@ -87,25 +87,13 @@ async def test_import_collection_returns_new_collection_and_marks_done(jobs_tran
 
 
 def _patch_import_engine(jobs_transfer, monkeypatch, new_id):
-    """Stub the download/unpack/reader/importer chain so import_collection reaches its grant step."""
-    monkeypatch.setattr(
-        jobs_transfer,
-        "BundleReader",
-        lambda _root: SimpleNamespace(validate=lambda: SimpleNamespace(format_version=1)),
-    )
+    """Stub the import chain: the importer reports its new collection, then returns it."""
 
-    monkeypatch.setattr(jobs_transfer.BundleArchive, "unpack", staticmethod(lambda *a, **k: None))
-    import_result = SimpleNamespace(
-        collection_id=new_id,
-        collection_name="Imported",
-        counts={"documents": 1},
-        secrets_to_reenter=[],
-    )
-    monkeypatch.setattr(
-        jobs_transfer,
-        "get_importer",
-        lambda *a, **k: SimpleNamespace(run=AsyncMock(return_value=import_result)),
-    )
+    async def _run(on_created):
+        await on_created(new_id)
+        return import_result(new_id)
+
+    patch_import_run(jobs_transfer, monkeypatch, _run)
 
 
 async def test_import_grants_ownership_when_key_provided(jobs_transfer, monkeypatch):
@@ -118,7 +106,8 @@ async def test_import_grants_ownership_when_key_provided(jobs_transfer, monkeypa
         {}, "col-exports/x.dcexport", str(uuid.uuid4()), None, key_id
     )
 
-    # The creating key is granted ownership of the imported collection (id as string).
+    # The creating key is granted ownership of the imported collection (id as string) as soon as it
+    # exists, so it can also reach (and delete) the incomplete collection of an unfinished import.
     context.database.auth.grant_collection_to_key.assert_awaited_once_with(
         uuid.UUID(key_id), str(new_id)
     )
@@ -210,7 +199,8 @@ async def test_cancelled_import_is_marked_failed_and_the_cancellation_propagates
     tracker.mark_failed.assert_awaited_once()
     assert tracker.mark_failed.await_args.args[0] == transfer_id
     assert (
-        tracker.mark_failed.await_args.args[1] == "import interrupted (cancelled); nothing was kept"
+        tracker.mark_failed.await_args.args[1]
+        == "import interrupted (cancelled) before it created a collection; nothing was kept"
     )
     tracker.mark_done.assert_not_awaited()
 

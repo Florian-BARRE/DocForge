@@ -10,11 +10,11 @@
 # id is REGENERATED and every foreign key rewritten
 # consistently, so a bundle restores anywhere — including back onto its origin server (id preservation
 # would collide on the global primary keys). The chunk's new UUID is reused as its Qdrant point id, so
-# chunk.id == point.id still holds. Any failure — a cancellation or an arq timeout included — ROLLS
-# BACK the whole new collection (Qdrant drop → PG cascade → orphan-only blob purge), leaving
-# pre-existing collections and shared blobs untouched; the new id is reported the moment it exists
-# (``on_created``) so a hard kill leaves a collection the reaper can roll back. Provider secrets arrive
-# masked and are imported blank, each named in the result for re-entry (ImportedSecrets). The
+# chunk.id == point.id still holds. An in-process failure (an ``Exception``) ROLLS BACK the new
+# collection (Qdrant drop → PG cascade → orphan-only blob purge), as the importer always did. An
+# interruption (cancellation, arq timeout, hard kill) deletes nothing: the collection is created tagged
+# INCOMPLETE_IMPORT_TAG and its id reported at once (``on_created``), for the user to decide. Masked
+# provider secrets are imported blank and named in the result for re-entry (ImportedSecrets). The
 # row and blob writes live in RowRestorer, the point upserts in PointRestorer, and the importer
 # registry keyed on format_version (importer_registry.py) is the seam a future V2 migrator slots into.
 
@@ -41,7 +41,13 @@ from ..bundle import BundleReader
 from ..manifest import CollectionContractModel, TransferCounts
 from ..paths import BundlePaths
 from .content_sparse import ImportContentSparse
-from .import_result import CollectionImportError, CreatedFn, ImportResult, ProgressFn
+from .import_result import (
+    INCOMPLETE_IMPORT_TAG,
+    CollectionImportError,
+    CreatedFn,
+    ImportResult,
+    ProgressFn,
+)
 from .imported_secrets import ImportedSecrets
 from .point_restorer import PointRestorer
 from .remap import RemapBuilder, RemapContext
@@ -71,7 +77,7 @@ class CollectionImporterV1:
             reader (BundleReader): The validated bundle reader (call ``validate`` first).
             progress (ProgressFn | None): Optional ``(stage, percent)`` callback.
             on_created (CreatedFn | None): Optional hook awaited with the new collection's id right
-                after it is created (the caller records it for a crash-time rollback).
+                after it is created (the caller records it, so an unfinished import names it).
             point_batch (int): How many points to accumulate before an upsert (bounds memory).
             blob_batch_bytes (int): Byte budget for the blob restore — accumulate blob bytes only up
                 to this many, then flush to S3 and release. Bounds peak resident memory to roughly one
@@ -157,16 +163,14 @@ class CollectionImporterV1:
             #    checksums it) streams as an empty table while the manifest still claims a non-zero
             #    count — fail loudly here instead of reporting a false success with phantom counts.
             self._reconcile_counts(manifest.counts, restored)
-        except BaseException as exc:
-            # BaseException: an arq timeout or a shutdown cancels the task (CancelledError), and the
-            # half-built collection must go then too; such an interruption propagates unchanged.
+        except Exception as exc:
+            # Only an in-process failure rolls back. A cancellation (an arq timeout, a shutdown) is a
+            # BaseException that passes through: the collection stays, tagged as incomplete.
             if created is not None:
                 self.logger.exception(
                     f"Import failed for new collection {created.id}; rolling back"
                 )
                 await self._facade.rollback_collection(created.id)
-            if not isinstance(exc, Exception):
-                raise
             raise CollectionImportError(
                 f"import failed and was rolled back: {ValidationMessage.describe(exc)}"
             ) from exc
@@ -240,7 +244,7 @@ class CollectionImporterV1:
         return Collection(
             name=name,
             supported_formats=list(contract.supported_formats),
-            tags=list(contract.tags),
+            tags=[*contract.tags, INCOMPLETE_IMPORT_TAG],  # flagged until the transfer is DONE
             max_file_size_bytes=contract.max_file_size_bytes,
             job_timeout_seconds=contract.job_timeout_seconds,
             trace_verbosity=contract.trace_verbosity,

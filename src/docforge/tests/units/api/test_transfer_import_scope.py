@@ -1,9 +1,9 @@
 # ====== Code Summary ======
 # GET /transfers/{id} for an IMPORT: the import records the collection it is building on its row as
-# soon as that collection exists (so a hard-killed import can be rolled back by the reaper). That id
-# must stay invisible until the import is DONE — not served, and not used for scope, so a list-scoped
-# key (not yet granted the new collection) keeps polling its import as before — and a done import
-# serves it and is scoped by it, as always.
+# soon as that collection exists. That id stays invisible while the import is in flight (PENDING or
+# RUNNING) — not served, and not used for scope, so a key keeps polling its import as before — and
+# once the import is over it is served and scopes the row: a DONE import's collection, or the
+# incomplete collection a FAILED import kept, which the user must be able to find and delete.
 
 import uuid
 from datetime import UTC, datetime
@@ -61,8 +61,8 @@ def _serve(monkeypatch, row) -> None:
     monkeypatch.setattr(CONTEXT, "database", SimpleNamespace(transfer_tracker=tracker))
 
 
-@pytest.mark.parametrize("status", [TransferStatus.RUNNING, TransferStatus.FAILED])
-async def test_unfinished_import_hides_its_collection_and_skips_scope(
+@pytest.mark.parametrize("status", [TransferStatus.PENDING, TransferStatus.RUNNING])
+async def test_in_flight_import_hides_its_collection_and_skips_scope(
     fastapi_app, monkeypatch, status
 ) -> None:
     row = _import_row(status)
@@ -74,10 +74,11 @@ async def test_unfinished_import_hides_its_collection_and_skips_scope(
     assert result.status == str(status)
 
 
-async def test_done_import_serves_its_collection_and_is_scoped_by_it(
-    fastapi_app, monkeypatch
+@pytest.mark.parametrize("status", [TransferStatus.DONE, TransferStatus.FAILED])
+async def test_finished_import_is_scoped_by_its_collection(
+    fastapi_app, monkeypatch, status
 ) -> None:
-    row = _import_row(TransferStatus.DONE)
+    row = _import_row(status)
     _serve(monkeypatch, row)
 
     with pytest.raises(HTTPException) as exc:
@@ -94,3 +95,21 @@ async def test_download_of_an_unfinished_import_is_404_not_403(fastapi_app, monk
         await download_transfer(transfer_id=row.id, principal=_scoped_elsewhere())
 
     assert exc.value.status_code == 404
+
+
+async def test_failed_import_serves_the_collection_it_kept(fastapi_app, monkeypatch) -> None:
+    row = _import_row(TransferStatus.FAILED)
+    _serve(monkeypatch, row)
+    owner = AuthPrincipal(
+        user=SimpleNamespace(is_active=True),
+        key=SimpleNamespace(
+            permissions={"capabilities": ["read"], "collections": [str(row.collection_id)]},
+            revoked_at=None,
+            user_id="user-1",
+        ),
+        is_full_access=False,
+    )
+
+    result = await get_transfer(transfer_id=row.id, principal=owner)
+
+    assert result.collection_id == str(row.collection_id)
