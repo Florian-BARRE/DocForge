@@ -2,7 +2,9 @@
 # The bge_server provider — DocForge's own model host (BGE-M3, TEI-compatible routes): dense via
 # /embed, sparse (learned weights, no IDF modifier) via /embed_sparse, and BOTH in one forward pass via
 # /embed_all — the combined route the embed node uses when its dense AND sparse slots point at the
-# same bge_server. An older server without /embed_all answers 404 → None (the node falls back).
+# same bge_server. An older server without /embed_all answers 404 → None (the node falls back). It is
+# a model server: an ingest call that meets it STARTING waits for it (``startup()``, bounded by
+# ``cold_start_wait_seconds``); the search query path never waits.
 
 # ====== Standard Library Imports ======
 from typing import Literal
@@ -13,6 +15,7 @@ from pydantic import Field
 
 # ====== Internal Project Imports ======
 from shared_libs.pipelines.nodes.http_pool import HttpClientPool
+from shared_libs.pipelines.nodes.model_server import ModelServerStartup, ModelServerStartupConfig
 from shared_libs.pipelines.nodes.openai_compat import EndpointReachability
 from shared_libs.public_models import SparseVector
 
@@ -21,7 +24,7 @@ from .base import EmbedAxis, EmbedProvider, EmbedRole, RemoteEmbedProviderConfig
 from .registry import EmbedProviderRegistry
 
 
-class BgeServerProviderConfig(RemoteEmbedProviderConfig):
+class BgeServerProviderConfig(RemoteEmbedProviderConfig, ModelServerStartupConfig):
     """bge_server endpoint (the model is fixed server-side — the field is provenance)."""
 
     kind: Literal["bge_server"] = Field(default="bge_server", description="Provider kind.")
@@ -74,6 +77,17 @@ class BgeServerProvider(EmbedProvider):
             base_url=config.base_url,
             api_key=config.api_key,
             timeout_seconds=config.preflight_timeout_seconds,
+        )
+
+    def startup(self) -> ModelServerStartup:
+        """The bounded wait for this bge_server while it starts (the embed retry frame uses it)."""
+        config: BgeServerProviderConfig = self.config  # type: ignore[assignment]
+        return ModelServerStartup(
+            node_kind=self.KIND,
+            base_url=config.base_url,
+            api_key=config.api_key,
+            wait_seconds=config.cold_start_wait_seconds,
+            probe_timeout_seconds=config.preflight_timeout_seconds,
         )
 
     async def embed_dense(self, texts: list[str]) -> list[list[float]]:

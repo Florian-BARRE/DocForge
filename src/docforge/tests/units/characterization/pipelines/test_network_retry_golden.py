@@ -43,13 +43,14 @@ from .support.sidecar_cases import CASES
 
 RETRY_GOLDEN = GoldenFile("network_retry.json")
 
-# The timeout / retry knobs a node Config may declare (inherited from TimeoutConfig/TimeoutRetryConfig
-# or re-declared per family).
+# The timeout / retry knobs a node Config may declare (inherited from TimeoutConfig/TimeoutRetryConfig,
+# ModelServerStartupConfig, or re-declared per family).
 RETRY_KNOBS = (
     "timeout_seconds",
     "preflight_timeout_seconds",
     "max_retries",
     "retry_backoff_seconds",
+    "cold_start_wait_seconds",
 )
 
 _HTTPX_REQUEST = httpx.Request("POST", "http://provider.invalid/route")

@@ -10,7 +10,8 @@
 # ScoreBelow escalation head after standard docling, never in the default/light blob: the sidecars
 # are heavy, slow and optional. dots_ocr, mineru and paddleocr_vl build their model lazily on the
 # first request; pp_structure is built by paddle_server at startup, in the background: its port is
-# open meanwhile and /health answers 503 "loading" until the pipeline can serve.
+# open meanwhile and /health answers 503 "loading" until the pipeline can serve. A call that meets a
+# STARTING sidecar (refused, or 503 "loading") waits for it, bounded by ``cold_start_wait_seconds``.
 
 # ====== Standard Library Imports ======
 from abc import abstractmethod
@@ -20,6 +21,7 @@ import httpx
 
 # ====== Internal Project Imports ======
 from shared_libs.pipelines.nodes.http_pool import HttpClientPool
+from shared_libs.pipelines.nodes.model_server import ModelServerStartup
 from shared_libs.pipelines.nodes.openai_compat import EndpointReachability
 from shared_libs.pipelines.nodes.retry import NetworkRetry
 from shared_libs.public_models import DocumentIR, IntakeResult
@@ -59,6 +61,7 @@ class SidecarParserNode(BaseParserNode):
         builds pp_structure (or after a failed build) /health answers 503, which fails here as "not
         ready" instead of letting the job spend its earlier stages. dots_ocr, mineru and paddleocr_vl
         build their model lazily on the first parse request, so their /health is 200 before it.
+        The worker's preflight sweep may wait out a "loading" answer (``startup_wait_seconds``).
         """
         config: SidecarParserConfig = self.config
         await EndpointReachability.check_ready(
@@ -67,6 +70,11 @@ class SidecarParserNode(BaseParserNode):
             api_key=config.api_key,
             timeout_seconds=config.preflight_timeout_seconds,
         )
+
+    def startup_wait_seconds(self) -> float:
+        """The bound of the wait for this sidecar while it starts (the worker's preflight reads it)."""
+        config: SidecarParserConfig = self.config
+        return config.cold_start_wait_seconds
 
     async def _parse(self, source: IntakeResult) -> DocumentIR:
         """POST the PDF bytes to the sidecar and map its response into the canonical IR.
@@ -96,13 +104,24 @@ class SidecarParserNode(BaseParserNode):
 
         # 2. The pooled client keeps the connection alive across retries (headers ride per-request)
         #    and self-heals a dead socket left by a sidecar restart; non-transient errors re-raise.
-        payload = await NetworkRetry.run(
-            lambda: HttpClientPool.run(
-                _post, base_url=config.base_url, timeout=config.timeout_seconds
-            ),
-            max_retries=config.max_retries,
-            retry_backoff_seconds=config.retry_backoff_seconds,
-            label=f"parser '{self.KIND}'",
+        #    A sidecar still STARTING outlasts those seconds of retries: the call then waits for it
+        #    (bounded by cold_start_wait_seconds) and is made once more.
+        startup = ModelServerStartup(
+            node_kind=self.KIND,
+            base_url=config.base_url,
+            api_key=config.api_key,
+            wait_seconds=config.cold_start_wait_seconds,
+            probe_timeout_seconds=config.preflight_timeout_seconds,
+        )
+        payload = await startup.run(
+            lambda: NetworkRetry.run(
+                lambda: HttpClientPool.run(
+                    _post, base_url=config.base_url, timeout=config.timeout_seconds
+                ),
+                max_retries=config.max_retries,
+                retry_backoff_seconds=config.retry_backoff_seconds,
+                label=f"parser '{self.KIND}'",
+            )
         )
 
         # 3. Map the sidecar's clean per-page block contract into the canonical IR.

@@ -118,19 +118,29 @@ def _source(name: str = "r.pdf") -> SourceDocument:
     return SourceDocument(filename=name, content=b"x", declared_meta={})
 
 
-def _ok_sweep(calls: list[int]):
-    """An async sweep stub that counts invocations and returns a clean (all-pass) result set."""
+def _ok_sweep(calls: list[bool]):
+    """An async sweep stub that records each call's ``wait_for_startup`` and passes every leaf."""
 
-    async def _sweep(group, side, egress_policy):  # noqa: ANN001 — test stub
-        calls.append(1)
+    async def _sweep(group, side, egress_policy, *, wait_for_startup):  # noqa: ANN001 — test stub
+        calls.append(wait_for_startup)
         return []  # no non-passing leaves → preflight passes
 
     return _sweep
 
 
+async def test_the_worker_preflight_waits_for_a_starting_model_server(
+    runner, contract, monkeypatch
+) -> None:
+    """The ingest preflight opts in to the bounded wait (the on-demand health call does not)."""
+    calls: list[bool] = []
+    monkeypatch.setattr(runner._sweep, "sweep", _ok_sweep(calls))
+    await runner.run(_blob(), _source("a.pdf"), contract, timeout_seconds=30)
+    assert calls == [True]
+
+
 async def test_second_document_within_ttl_skips_the_probe(runner, contract, monkeypatch) -> None:
     """The cold doc probes once; the next doc on the same warm collection+blob SKIPS the probe."""
-    calls: list[int] = []
+    calls: list[bool] = []
     monkeypatch.setattr(runner._sweep, "sweep", _ok_sweep(calls))
     blob = _blob()
     await runner.run(
@@ -144,7 +154,7 @@ async def test_second_document_within_ttl_skips_the_probe(runner, contract, monk
 
 async def test_zero_ttl_disables_the_cache(runner, contract, monkeypatch) -> None:
     """A 0 TTL re-probes every document (the cache is off) — the before-this-fix behaviour."""
-    calls: list[int] = []
+    calls: list[bool] = []
     monkeypatch.setattr(runner._sweep, "sweep", _ok_sweep(calls))
     blob = _blob()
     await runner.run(
@@ -158,9 +168,9 @@ async def test_zero_ttl_disables_the_cache(runner, contract, monkeypatch) -> Non
 
 async def test_a_failure_is_not_cached_and_re_probes(runner, contract, monkeypatch) -> None:
     """A failed preflight is NEVER cached: the next document re-probes (a recovered endpoint heals)."""
-    calls: list[int] = []
+    calls: list[bool] = []
 
-    async def _flaky_sweep(group, side, egress_policy):  # noqa: ANN001 — test stub
+    async def _flaky_sweep(group, side, egress_policy, *, wait_for_startup):  # noqa: ANN001 — test stub
         calls.append(1)
         if len(calls) == 1:  # first doc: an endpoint is down → fail fast, do NOT cache
             return [
@@ -188,7 +198,7 @@ async def test_a_failure_is_not_cached_and_re_probes(runner, contract, monkeypat
 
 async def test_a_blob_change_re_probes(runner, contract, monkeypatch) -> None:
     """A different pipeline blob re-probes even within the TTL (the blob hash keys the cache)."""
-    calls: list[int] = []
+    calls: list[bool] = []
     monkeypatch.setattr(runner._sweep, "sweep", _ok_sweep(calls))
     await runner.run(
         _blob("v1"), _source("a.pdf"), contract, timeout_seconds=30, preflight_cache_ttl_seconds=300

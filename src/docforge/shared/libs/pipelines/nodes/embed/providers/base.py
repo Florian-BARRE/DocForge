@@ -17,6 +17,7 @@ from pydantic import Field, field_validator
 
 # ====== Internal Project Imports ======
 from shared_libs.pipelines.base import NodeConfig, NodeUsage
+from shared_libs.pipelines.nodes.model_server import ModelServerStartup
 from shared_libs.public_models import SparseVector, TimeoutRetryConfig
 
 
@@ -104,6 +105,10 @@ class EmbedProvider(ABC):
 
     async def preflight(self) -> None:
         """Verify the endpoint is usable before spend — a no-op for an in-process provider."""
+        return None
+
+    def startup(self) -> ModelServerStartup | None:
+        """The bounded wait for this endpoint while it starts — None unless it is a model server."""
         return None
 
     async def embed_dense(self, texts: list[str]) -> list[list[float]]:

@@ -147,12 +147,13 @@ class PipelineRunner(LoggerClass):
             )
             return
 
-        # 2. Structured per-leaf outcomes from the shared sweep (probes run concurrently, capped).
-        if scope is None:
-            results = await self._sweep.sweep(group, _INGEST_SIDE, egress_policy)
-        else:
-            scoped = Group(f"{group.id}.replay", [c for c in group.children if c.id in scope])
-            results = await self._sweep.sweep(scoped, _INGEST_SIDE, egress_policy)
+        # 2. Structured per-leaf outcomes from the shared sweep (probes run concurrently, capped). A
+        #    job WAITS for a model server that is still loading (bounded per node by its
+        #    cold_start_wait_seconds) instead of failing; a refused or unhealthy one still fails fast.
+        swept = group
+        if scope is not None:
+            swept = Group(f"{group.id}.replay", [c for c in group.children if c.id in scope])
+        results = await self._sweep.sweep(swept, _INGEST_SIDE, egress_policy, wait_for_startup=True)
 
         # 3. The worker's policy: anything that is not ok/skipped aborts BEFORE spend, named.
         failures = [

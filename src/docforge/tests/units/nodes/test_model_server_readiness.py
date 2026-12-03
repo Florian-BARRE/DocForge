@@ -27,6 +27,7 @@ from shared_libs.pipelines.nodes.openai_compat.preflight import (
     EndpointAuthError,
     EndpointNotReadyError,
     EndpointReachability,
+    EndpointStartingError,
     EndpointUnreachableError,
 )
 from shared_libs.pipelines.search.nodes.rerank.cross_encoder.core import RerankCrossEncoderNode
@@ -38,9 +39,10 @@ _UNHEALTHY = {"status": "unhealthy", "ready": False, "load": {"state": "failed"}
 class _HealthResponse:
     """A /health answer: a status code and an optional JSON body."""
 
-    def __init__(self, status_code: int, body: object = None) -> None:
+    def __init__(self, status_code: int, body: object = None, headers: dict | None = None) -> None:
         self.status_code = status_code
         self._body = body
+        self.headers = httpx.Headers(headers or {})
 
     def json(self) -> object:
         if self._body is None:
@@ -48,7 +50,13 @@ class _HealthResponse:
         return self._body
 
 
-def _health_client(*, status_code: int, body: object = None, calls: list[str] | None = None):
+def _health_client(
+    *,
+    status_code: int,
+    body: object = None,
+    calls: list[str] | None = None,
+    response_headers: dict | None = None,
+):
     """A stand-in for httpx.AsyncClient whose GET answers the given /health."""
 
     class _Client:
@@ -62,7 +70,7 @@ def _health_client(*, status_code: int, body: object = None, calls: list[str] | 
         async def get(self, url: str, headers: dict | None = None) -> _HealthResponse:
             if calls is not None:
                 calls.append(url)
-            return _HealthResponse(status_code, body)
+            return _HealthResponse(status_code, body, response_headers)
 
     return _Client
 
@@ -95,6 +103,49 @@ def test_a_503_is_not_ready_and_names_the_servers_status(
 
     with pytest.raises(EndpointNotReadyError, match=rf"not ready .*HTTP 503, {reason}\)"):
         _check_ready()
+
+
+def test_loading_is_the_starting_state_with_the_servers_retry_after(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # "loading" is the one not-ready state worth waiting for: a named subclass carrying the hint.
+    monkeypatch.setattr(
+        httpx,
+        "AsyncClient",
+        _health_client(status_code=503, body=_LOADING, response_headers={"Retry-After": "7"}),
+    )
+
+    with pytest.raises(EndpointStartingError) as raised:
+        _check_ready()
+
+    assert raised.value.retry_after_seconds == 7.0
+
+
+@pytest.mark.parametrize("value", ["", "soon", "-3", "Wed, 21 Oct 2026 07:28:00 GMT"])
+def test_a_missing_or_unusable_retry_after_reads_as_none(
+    monkeypatch: pytest.MonkeyPatch, value: str
+) -> None:
+    headers = {"Retry-After": value} if value else None
+    monkeypatch.setattr(
+        httpx,
+        "AsyncClient",
+        _health_client(status_code=503, body=_LOADING, response_headers=headers),
+    )
+
+    with pytest.raises(EndpointStartingError) as raised:
+        _check_ready()
+
+    assert raised.value.retry_after_seconds is None
+
+
+def test_unhealthy_is_not_a_start(monkeypatch: pytest.MonkeyPatch) -> None:
+    # A failed build never recovers by itself: it must not be mistaken for a start and waited for.
+    monkeypatch.setattr(httpx, "AsyncClient", _health_client(status_code=503, body=_UNHEALTHY))
+
+    with pytest.raises(EndpointNotReadyError) as raised:
+        _check_ready()
+
+    assert not isinstance(raised.value, EndpointStartingError)
 
 
 def test_not_ready_is_an_unreachable_endpoint_for_its_handlers(
