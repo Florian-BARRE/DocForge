@@ -43,8 +43,9 @@ class IdempotencyKey(Base, CreatedAtMixin):
     __tablename__ = "idempotency_key"
     __table_args__ = (
         # THE dedup key AND the lookup index AND the concurrency guard. Scoped by ``actor_scope`` so
-        # one tenant's key never dedups against another's; by ``method`` + ``path`` (the ROUTE
-        # TEMPLATE) so the same client key on two different endpoints does not collide. Because it is a
+        # one tenant's key never dedups against another's; by ``method`` + ``path`` (the CONCRETE
+        # request path, ids included) so the same client key on two endpoints, or on the same
+        # endpoint of two collections, does not collide. Because it is a
         # real UNIQUE constraint, two concurrent first-requests race to INSERT and the loser gets an
         # IntegrityError the middleware catches (→ "in progress", 409). Named explicitly and stably so
         # the backend can match the violation by constraint name.
@@ -76,8 +77,9 @@ class IdempotencyKey(Base, CreatedAtMixin):
     # The client-supplied ``Idempotency-Key`` header value, verbatim.
     idempotency_key: Mapped[str] = mapped_column(String(255), nullable=False)
 
-    # The endpoint scope: HTTP method + the low-cardinality ROUTE TEMPLATE
-    # ("/api/v1/collections/{id}/reingest"), so the same key on two endpoints stays distinct.
+    # The resource scope: HTTP method + the CONCRETE request path ("/api/v1/collections/<uuid>/export"),
+    # so the same key on two endpoints, or on two collections, stays distinct. Rows written before
+    # this scope stored the route template; they simply stop matching and age out through the GC.
     method: Mapped[str] = mapped_column(String(10), nullable=False)
     path: Mapped[str] = mapped_column(String(512), nullable=False)
 
@@ -99,8 +101,10 @@ class IdempotencyKey(Base, CreatedAtMixin):
     response_body: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
     response_media_type: Mapped[str | None] = mapped_column(String(128), nullable=True)
 
-    # ``created_at`` comes from CreatedAtMixin (server default now). ``completed_at`` is stamped when
-    # the handler finishes; ``expires_at`` is the TTL horizon the prune cron deletes past.
+    # ``created_at`` (CreatedAtMixin) is the in-progress CLAIM CLOCK: set by the owner at insert, reset
+    # by a reclaim, bumped by the owner's renewals; complete/renew/delete match on it so only the
+    # current owner touches the record. ``completed_at`` is stamped when the handler finishes;
+    # ``expires_at`` is the TTL horizon the prune cron deletes past.
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 

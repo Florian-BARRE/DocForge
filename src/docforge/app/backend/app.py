@@ -100,7 +100,7 @@ def create_app(
     app.add_middleware(AuditMiddleware, settings=audit_settings, rate_limit=rate_limit_settings)
 
     # 2. Idempotency (added → inner of RateLimit, OUTER of Audit). On an eligible mutating request that
-    #    carries an `Idempotency-Key`, it dedups by (actor, route, key): first request runs once + the
+    #    carries an `Idempotency-Key`, it dedups by (actor, path, key): first request runs once + the
     #    response is cached; retries replay it. It needs the principal (actor scope) so it sits inner to
     #    Auth; it sits INNER to RateLimit so a replay still costs the caller budget (no replay-spam
     #    bypass); it sits OUTER to Audit so a replay is not re-audited (see above). ON by default but

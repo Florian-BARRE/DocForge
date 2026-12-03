@@ -133,12 +133,13 @@ FACADE_SURFACE: dict[str, tuple[str, tuple[str, ...]]] = {
     "idempotency": (
         "IdempotencyFacade",
         (
-            "async begin(*, actor_scope: str, method: str, path: str, idempotency_key: str, request_fingerprint: str, expires_at: datetime) -> IdempotencyBegin",
-            "async complete(*, actor_scope: str, method: str, path: str, idempotency_key: str, response_status: int, response_body: bytes, response_media_type: str | None, completed_at: datetime) -> None",
-            "async delete(*, actor_scope: str, method: str, path: str, idempotency_key: str) -> None",
+            "async begin(*, actor_scope: str, method: str, path: str, idempotency_key: str, request_fingerprint: str, expires_at: datetime, claimed_at: datetime) -> IdempotencyBegin",
+            "async complete(*, actor_scope: str, method: str, path: str, idempotency_key: str, response_status: int, response_body: bytes, response_media_type: str | None, completed_at: datetime, claimed_at: datetime) -> bool",
+            "async delete(*, actor_scope: str, method: str, path: str, idempotency_key: str, claimed_at: datetime) -> None",
             "async get(*, actor_scope: str, method: str, path: str, idempotency_key: str) -> IdempotencyRecord | None",
             "async prune(cutoff: datetime) -> int",
             "async reclaim_stale(*, actor_scope: str, method: str, path: str, idempotency_key: str, request_fingerprint: str, expires_at: datetime, claimed_at: datetime, stale_before: datetime) -> bool",
+            "async renew(*, actor_scope: str, method: str, path: str, idempotency_key: str, claimed_at: datetime, renewed_at: datetime) -> bool",
         ),
     ),
     "index_rebuild": (
