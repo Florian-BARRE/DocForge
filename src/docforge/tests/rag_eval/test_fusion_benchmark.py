@@ -17,9 +17,9 @@ from tests.rag_eval.harness import DocForgeClient
 from tests.rag_eval.support.fake_api import FakeApi
 
 
-def _benchmark(api: FakeApi) -> FusionBenchmark:
+def _benchmark(api: FakeApi, keep_collection: bool = False) -> FusionBenchmark:
     http = httpx.Client(transport=httpx.MockTransport(api.handle), base_url="http://api/api/v1")
-    return FusionBenchmark(DocForgeClient("", "", http=http))
+    return FusionBenchmark(DocForgeClient("", "", http=http), keep_collection=keep_collection)
 
 
 def test_the_collection_takes_both_formats_the_rerank_preset_and_the_branch_knob() -> None:
@@ -93,3 +93,26 @@ def test_the_table_has_one_row_per_strategy_and_flags_an_incomplete_ingestion() 
 
     incomplete = type(report)(report.collection_id, report.documents, 1, report.strategies)
     assert "INCOMPLETE INGESTION" in FusionReportFormatter().render(incomplete)
+
+
+def test_the_run_deletes_only_its_own_collection() -> None:
+    api = FakeApi()
+    _benchmark(api).run((FusionStrategy.RRF,))
+
+    assert api.deleted == ["c1"]
+    assert not api.listed  # no listing, so no purge of other bench collections
+
+
+def test_keep_leaves_the_collection_for_inspection() -> None:
+    api = FakeApi()
+    _benchmark(api, keep_collection=True).run((FusionStrategy.RRF,))
+
+    assert api.deleted == []
+
+
+def test_a_failed_run_still_deletes_its_collection() -> None:
+    api = FakeApi(upload_fails=True)
+
+    with pytest.raises(httpx.HTTPStatusError):
+        _benchmark(api).run((FusionStrategy.RRF,))
+    assert api.deleted == ["c1"]

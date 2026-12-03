@@ -3,9 +3,11 @@
 # a RUNNING stack under rrf, dbsf, rrf+rerank and dbsf+rerank and prints one Markdown table (hit@k
 # and MRR overall and per answer location, PDF-first on slide questions, branch shares). It measures
 # only: no product default changes. Without a reachable, authenticated stack it says so and exits 2;
-# an incomplete ingestion or a degraded rerank is printed as such, never as a ranking result. Usage:
+# an incomplete ingestion or a degraded rerank is printed as such, never as a ranking result. It
+# deletes only the collection it created (kept with --keep), never other bench collections. Usage:
 #
 #   DOCFORGE_TOKEN=... uv run python -m tests.rag_eval.fusion_runner [--limit 10] [--no-branches]
+#                                                                    [--keep]
 
 # ====== Standard Library Imports ======
 import argparse
@@ -14,7 +16,7 @@ import sys
 # ====== Local Project Imports ======
 from tests.rag_eval.fusion_benchmark import KS, FusionBenchmark, FusionReport, StrategyReport
 from tests.rag_eval.fusion_corpus import FusionCorpus, GoldKind
-from tests.rag_eval.harness import BENCH_PREFIX, client_from_env
+from tests.rag_eval.harness import client_from_env
 
 
 class FusionReportFormatter:
@@ -90,6 +92,11 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Leave measure_branch_contribution off (no extra probe queries, no /metrics read).",
     )
+    parser.add_argument(
+        "--keep",
+        action="store_true",
+        help="Leave the run's collection for inspection (deleted at the end by default).",
+    )
     args = parser.parse_args(argv)
     if args.limit < max(KS):
         parser.error(f"--limit must be at least {max(KS)} (the deepest hit@k reported)")
@@ -103,9 +110,11 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 2
     try:
-        client.purge_by_prefix(BENCH_PREFIX)
         report = FusionBenchmark(
-            client, limit=args.limit, measure_branches=not args.no_branches
+            client,
+            limit=args.limit,
+            measure_branches=not args.no_branches,
+            keep_collection=args.keep,
         ).run()
     finally:
         client.close()

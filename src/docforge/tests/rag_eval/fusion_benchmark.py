@@ -97,22 +97,34 @@ class FusionReport:
 class FusionBenchmark(LoggerClass):
     """Ingests the slides + PDF corpus once and scores every judged query under each strategy."""
 
-    def __init__(self, client: DocForgeClient, limit: int = 10, measure_branches: bool = True):
+    def __init__(
+        self,
+        client: DocForgeClient,
+        limit: int = 10,
+        measure_branches: bool = True,
+        keep_collection: bool = False,
+    ):
         """
         Args:
             client (DocForgeClient): The API client.
             limit (int): Hits retrieved per query.
             measure_branches (bool): Switch the collection's ``measure_branch_contribution`` on and
                 read the branch shares from /metrics.
+            keep_collection (bool): Leave the run's collection for inspection instead of deleting
+                it at the end.
         """
         LoggerClass.__init__(self)
         self._client = client
         self._limit = limit
         self._measure_branches = measure_branches
+        self._keep_collection = keep_collection
 
     def run(self, strategies: tuple[FusionStrategy, ...] = tuple(FusionStrategy)) -> FusionReport:
         """
         Build the collection, ingest the corpus and score each strategy.
+
+        The run deletes only the collection it created, at the end and also on failure (unless
+        ``keep_collection``); it never touches any other collection of the target.
 
         Args:
             strategies (tuple[FusionStrategy, ...]): The strategies to compare, in order.
@@ -123,12 +135,21 @@ class FusionBenchmark(LoggerClass):
         # 1. One collection, the corpus ingested once (every strategy ranks the same chunks).
         self.logger.info(f"START fusion comparison (strategies={len(strategies)})")
         collection_id = self.__create_collection()
-        ingested = self.__ingest(collection_id)
-        documents = len(FusionCorpus.filenames())
-        self.logger.info(f"Ingested {ingested}/{documents} documents into {collection_id}")
-        # 2. The same queries under each strategy.
-        reports = tuple(self.__score(collection_id, strategy) for strategy in strategies)
-        self.logger.info(f"END fusion comparison (collection={collection_id})")
+        try:
+            if self._measure_branches:
+                self.__enable_branch_measure(collection_id)
+            ingested = self.__ingest(collection_id)
+            documents = len(FusionCorpus.filenames())
+            self.logger.info(f"Ingested {ingested}/{documents} documents into {collection_id}")
+            # 2. The same queries under each strategy.
+            reports = tuple(self.__score(collection_id, strategy) for strategy in strategies)
+        finally:
+            # 3. Only this run's collection is removed; any other bench collection stays.
+            if not self._keep_collection:
+                self._client.delete_collection(collection_id)
+        self.logger.info(
+            f"END fusion comparison (collection={collection_id}, kept={self._keep_collection})"
+        )
         return FusionReport(collection_id, documents, ingested, reports)
 
     @staticmethod
@@ -168,10 +189,12 @@ class FusionBenchmark(LoggerClass):
             supported_formats=("pptx", "pdf"),
             search_preset="hybrid_rerank",
         )
-        if self._measure_branches:
-            search = self._client.get_collection(collection_id)["search"]
-            self._client.update_search(collection_id, self.with_branch_measure(search))
         return collection_id
+
+    def __enable_branch_measure(self, collection_id: str) -> None:
+        """Switch ``measure_branch_contribution`` on in the collection's own search blob."""
+        search = self._client.get_collection(collection_id)["search"]
+        self._client.update_search(collection_id, self.with_branch_measure(search))
 
     def __ingest(self, collection_id: str) -> int:
         """Upload every deck and report, then wait for the whole batch."""

@@ -103,7 +103,8 @@ or the cross-encoder rerank change that? `fusion_runner.py` measures it; it chan
 
 It needs a **running stack** (parse, embed, Qdrant and the reranker): nothing here simulates one.
 ```bash
-export DOCFORGE_TOKEN=$(docker compose -f compose/compose.dev-cpu.yml   exec -T docforge_app printenv AUTH_ROOT_TOKEN | tr -d '')
+export DOCFORGE_TOKEN=$(docker compose -f compose/compose.dev-cpu.yml \
+  exec -T docforge_app printenv AUTH_ROOT_TOKEN | tr -d '\r')
 cd src/docforge && uv run python -m tests.rag_eval.fusion_runner
 ```
 
@@ -112,7 +113,8 @@ It prints one Markdown table: hit@1/5/10 and MRR overall, the same split by wher
 observed defect), the branch shares, and notes. A rerank strategy whose answers were not scored by the
 cross-encoder is flagged `rerank degraded`; a search that keeps failing is counted and scored as a
 miss; an incomplete ingestion is printed as such and exits 1. Exit 2 = no reachable stack. The
-collection is left for inspection (prefix `🔬 BENCH · `, purged by the next run). 24 queries is a
+run deletes only the collection it created, at the end (even on failure); `--keep` leaves it for
+inspection. It never purges the other `🔬 BENCH · ` collections. 24 queries is a
 small sample: one query moves hit@k by about 0.04, so read differences below that as noise. Changing
 the default fusion or turning the rerank on by default is a behaviour change, decided from this table
 and shipped separately.

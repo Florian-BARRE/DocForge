@@ -21,12 +21,15 @@ _METRIC = "docforge_search_branch_contribution_ratio"
 class FakeApi:
     """The routes the benchmark calls, with scripted rankings; records every request body."""
 
-    def __init__(self, rerank_works: bool = True) -> None:
+    def __init__(self, rerank_works: bool = True, upload_fails: bool = False) -> None:
         self.created: dict = {}
+        self.deleted: list[str] = []
+        self.listed = False
         self.patched: dict = {}
         self.uploads: list[str] = []
         self.searches: list[dict] = []
         self._rerank_works = rerank_works
+        self._upload_fails = upload_fails
 
     def handle(self, request: httpx.Request) -> httpx.Response:
         path, method = request.url.path, request.method
@@ -47,10 +50,18 @@ class FakeApi:
         if path == "/api/v1/collections/c1" and method == "GET":
             retrieve = {"id": "retrieve", "family": "retrieve", "kind": "hybrid"}
             return httpx.Response(200, json={"search": {"nodes": [retrieve]}})
+        if path == "/api/v1/collections" and method == "GET":
+            self.listed = True
+            return httpx.Response(200, json=[{"id": "other", "name": "🔬 BENCH · x"}])
+        if path.startswith("/api/v1/collections/") and method == "DELETE":
+            self.deleted.append(path.rsplit("/", 1)[-1])
+            return httpx.Response(204)
         if path == "/api/v1/collections/c1" and method == "PATCH":
             self.patched = body
             return httpx.Response(200, json={})
         if path == "/api/v1/documents":
+            if self._upload_fails:
+                return httpx.Response(503, json={"detail": "storage down"})
             self.uploads.append(request.content.decode("latin-1"))
             return httpx.Response(202, json={"job_id": f"j{len(self.uploads)}"})
         if path.startswith("/api/v1/jobs/"):
