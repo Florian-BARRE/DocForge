@@ -8,7 +8,8 @@
 # positives: a connection failure (DNS/refused/timeout) is fatal, a 401/403 is fatal, and ANY other
 # HTTP status means the host answered — reachable — so it passes. A model server is stricter
 # (`check_ready`): it opens its port before its model is built, so only a 200 on its /health means it
-# can serve; a 503 there ("loading", "unhealthy") fails the preflight before any spend.
+# can serve; a 503 there ("loading", "unhealthy") fails the preflight before any spend — "loading" as
+# the named EndpointStartingError, which a caller that opted in may wait out (ModelServerStartup).
 
 # ====== Standard Library Imports ======
 import base64
@@ -47,6 +48,18 @@ class EndpointNotReadyError(EndpointUnreachableError):
     build failed ("unhealthy"). For the caller it is as unusable as an unreachable host, hence the
     subclass: every handler of an unreachable endpoint covers it.
     """
+
+
+class EndpointStartingError(EndpointNotReadyError):
+    """The model server answered /health 503 "loading": it is building its model and will serve soon.
+
+    The one not-ready state worth waiting for (a failed build, "unhealthy", never recovers by itself).
+    Carries the server's ``Retry-After`` delay in seconds when it sent one, else None.
+    """
+
+    def __init__(self, message: str, retry_after_seconds: float | None = None) -> None:
+        super().__init__(message)
+        self.retry_after_seconds = retry_after_seconds
 
 
 class EndpointAuthError(PreflightError):
@@ -146,7 +159,8 @@ class EndpointReachability:
         Raises:
             EndpointUnreachableError: The host did not answer (DNS/refused/timeout, after retries).
             EndpointAuthError: The credentials were rejected (HTTP 401/403).
-            EndpointNotReadyError: The host answered without a 200 (model loading, or unhealthy).
+            EndpointStartingError: The model server answered 503 "loading" (still building its model).
+            EndpointNotReadyError: The host answered without a 200 for any other reason (unhealthy).
         """
         response = await cls.__probe(
             node_kind=node_kind,
@@ -158,10 +172,26 @@ class EndpointReachability:
         )
         if response.status_code != 200:
             reason = cls.__health_status(response)
-            raise EndpointNotReadyError(
+            message = (
                 f"{node_kind}: not ready at {base_url} (HTTP {response.status_code}"
                 f"{f', {reason}' if reason else ''}) — the model server cannot serve yet"
             )
+            if reason == "loading":
+                raise EndpointStartingError(message, cls.retry_after_seconds(response))
+            raise EndpointNotReadyError(message)
+
+    @staticmethod
+    def retry_after_seconds(response: httpx.Response) -> float | None:
+        """The response's ``Retry-After`` delay in seconds (delta form only), else None.
+
+        The HTTP-date form and any malformed or negative value read as None: the caller then falls
+        back to its own poll interval, and caps whatever it honours.
+        """
+        try:
+            delay = float(response.headers.get("Retry-After", ""))
+        except ValueError:
+            return None
+        return delay if delay >= 0 else None
 
     @staticmethod
     def __health_status(response: httpx.Response) -> str | None:
@@ -287,6 +317,7 @@ __all__ = [
     "PreflightError",
     "EndpointUnreachableError",
     "EndpointNotReadyError",
+    "EndpointStartingError",
     "EndpointAuthError",
     "EndpointIncompatibleError",
 ]

@@ -10,13 +10,16 @@ from pydantic import Field, field_validator
 
 # ====== Internal Project Imports ======
 from shared_libs.pipelines.base import TimeoutRetryConfig
+from shared_libs.pipelines.nodes.model_server import ModelServerStartupConfig
 
 
-class SidecarParserConfig(TimeoutRetryConfig):
+class SidecarParserConfig(TimeoutRetryConfig, ModelServerStartupConfig):
     """Endpoint config shared by the sidecar parsers.
 
     Timeout/retry come from ``TimeoutRetryConfig``; retry runs through the shared ``NetworkRetry``
-    loop in the node. Subclasses override ``base_url`` and ``timeout_seconds`` with their defaults.
+    loop in the node. ``cold_start_wait_seconds`` (``ModelServerStartupConfig``) bounds the wait for
+    a sidecar that is still starting. Subclasses override ``base_url`` and ``timeout_seconds`` with
+    their defaults.
     """
 
     base_url: str = Field(description="Sidecar endpoint.")
