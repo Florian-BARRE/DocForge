@@ -11,11 +11,11 @@ decision for the maintainer.
   background (capped at 60 s, one at a time per collection, never failing the write), and each
   on-demand `GET /collections/{id}/health` also records its result. The row keeps the last outcome
   (`reachable`, `degraded`, `down`), its date and a fingerprint of the probed blobs (column
-  `collection.health_probe`), never a provider message or an address. The list verdict reads it:
-  `unchecked` when the current blobs were never probed, `down`/`degraded` from the probe, and
-  `empty`/`operational` only after a probe found every provider reachable; `checked_at` gives its age.
-  The structural list used to say `empty` ("ready to ingest") for a collection whose services were
-  unreachable.
+  `collection.health_probe`), never a provider message or an address, and the list serves it as the
+  additive `health.probe` (`null` = never probed). `health.verdict` keeps its released structural
+  values, because released SDKs (0.31.x) parse it as a closed enum: new reachability states there
+  would make their `collections.list()` fail. The SDK's list enums now parse an unknown value as
+  `UNKNOWN`, so a later addition does not break clients.
 
 ## 02/12/2026
 

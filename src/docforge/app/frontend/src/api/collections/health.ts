@@ -65,16 +65,25 @@ export interface CollectionHealth {
   search: SearchHealth;
 }
 
-/** Mirrors the backend's `CollectionListVerdict` — the fleet LIST's verdict, read from the last probe
- *  RECORDED for the collection's current blobs (the server probes after each blob write and on each
- *  on-demand check). `unchecked` = never probed: the list never says "ready" without a probe. */
-export type CollectionListVerdictValue = "empty" | "operational" | "cannot_ingest" | "unchecked" | "degraded" | "down";
+/** Mirrors the backend's `CollectionListVerdict` — the list's STRUCTURAL verdict (buildability + chunk
+ *  count, no probe). `empty` is not a readiness claim: reachability is `CollectionHealthSummary.probe`. */
+export type CollectionListVerdictValue = "empty" | "operational" | "cannot_ingest";
+
+/** Provider reachability at a collection's last recorded probe. */
+export type ProbeOutcomeValue = "reachable" | "degraded" | "down";
+
+/** The last probe the server recorded for a collection's CURRENT blobs (after each blob write and
+ *  each on-demand check). */
+export interface RecordedProbe {
+  outcome: ProbeOutcomeValue;
+  checked_at: string;
+}
 
 /** The compact health a fleet-list row carries (`GET /collections` → `health`). */
 export interface CollectionHealthSummary {
   verdict: CollectionListVerdictValue;
-  /** When the recorded probe behind `verdict` ran; `null` when the current blobs were never probed. */
-  checked_at: string | null;
+  /** `null` when the current blobs were never probed — "Not checked", never "ready". */
+  probe: RecordedProbe | null;
   doc_count: number;
   chunk_count: number;
   last_ingest_at: string | null;

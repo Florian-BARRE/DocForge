@@ -39,7 +39,7 @@ import type {
   PageInfo,
 } from "./explorer";
 import type {
-  AssumptionOverrides, Collection, CollectionHealthSummary, CollectionListItem, EstimateOverrides, FieldSpec, ModelRateOverride, RateOverrides,
+  AssumptionOverrides, Collection, CollectionHealthSummary, CollectionListItem, EstimateOverrides, RecordedProbe, FieldSpec, ModelRateOverride, RateOverrides,
   SchemaDiff, SchemaDiffModifiedField, SchemaDiffRename, UpdateCollectionResponse,
 } from "./collections";
 import type { CollectionAlias, SetCollectionAliasResponse } from "./collectionAliases";
@@ -175,6 +175,7 @@ export type _CollectionParity = Expect<
 >;
 
 // The fleet-list row = the same contract + the health summary (the recorded probe, with its date).
+export type _RecordedProbeParity = Expect<Equal<Normalize<RecordedProbe>, Normalize<Schemas["RecordedProbe"]>>>;
 export type _CollectionHealthSummaryParity = Expect<
   Equal<Normalize<CollectionHealthSummary>, Normalize<Schemas["CollectionHealthSummary"]>>
 >;

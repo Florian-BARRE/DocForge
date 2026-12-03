@@ -3555,17 +3555,12 @@ export interface components {
         };
         /**
          * CollectionHealthSummary
-         * @description The compact per-collection health the fleet LIST carries — a verdict plus fresh DB counters,
-         *     computed server-side ONCE per list load (batched, no N+1, no provider probe, no Qdrant
-         *     round-trip). Provider reachability comes from the last RECORDED probe, served with its date
-         *     (``checked_at``) so a reader can judge its age; the live sweep stays on the detail probe.
+         * @description The compact per-collection health the fleet LIST carries — the structural verdict, the last
+         *     RECORDED probe of the current blobs (with its date) and fresh DB counters, computed server-side
+         *     ONCE per list load (batched, no N+1, no provider probe, no Qdrant round-trip). A collection is
+         *     ready only when ``probe.outcome`` is ``reachable``; ``probe`` is ``null`` until a probe ran.
          */
         CollectionHealthSummary: {
-            /**
-             * Checked At
-             * @description When the probe behind the verdict ran (None when the blobs were never probed).
-             */
-            checked_at?: string | null;
             /**
              * Chunk Count
              * @description Number of chunks indexed for the collection, read from Postgres (0 when none).
@@ -3581,16 +3576,18 @@ export interface components {
              * @description Finish time of the most recent successful ingest (None when there is none).
              */
             last_ingest_at?: string | null;
-            /** @description cannot_ingest / unchecked / down / degraded / empty / operational — reachability from the last recorded probe of the current blobs (unchecked when there is none). */
+            /** @description The last probe of the collection's current blobs (outcome + date); null when they were never probed, i.e. unchecked. */
+            probe?: components["schemas"]["RecordedProbe"] | null;
+            /** @description The structural verdict: empty / operational / cannot_ingest (never the network-dependent reachability — that is the probe field). */
             verdict: components["schemas"]["CollectionListVerdict"];
         };
         /**
          * CollectionListItem
          * @description One fleet-list row: the full collection contract PLUS its server-computed health summary.
          *
-         *     The list endpoint attaches ``health``: fresh doc/chunk counts and last ingest, plus the verdict
-         *     of the last probe RECORDED for the collection's current blobs (``unchecked`` when there is none),
-         *     with its date — the list itself never probes a provider.
+         *     The list endpoint attaches ``health``: fresh doc/chunk counts and last ingest, the structural
+         *     verdict, and the last probe RECORDED for the collection's current blobs (``probe``, null when there
+         *     is none) with its date — the list itself never probes a provider.
          */
         CollectionListItem: {
             /**
@@ -3610,7 +3607,7 @@ export interface components {
              * @description The metadata schema.
              */
             fields?: components["schemas"]["FieldSpecModel"][];
-            /** @description The collection's health from its last recorded probe (with its date) + index/doc stats; unchecked when its current blobs were never probed. */
+            /** @description The collection's structural verdict, its last recorded probe (outcome + date; null when never probed) and index/doc stats. */
             health: components["schemas"]["CollectionHealthSummary"];
             /**
              * Id
@@ -3681,19 +3678,17 @@ export interface components {
         };
         /**
          * CollectionListVerdict
-         * @description The verdict the fleet LIST carries — computed WITHOUT probing anything on the list request: the
-         *     stored pipeline's buildability, cheap DB counters, and the LAST recorded probe of the collection's
-         *     current blobs (run after each blob write and each on-demand health check). The list never calls a
-         *     collection ready without such a probe: no probe of the current blobs reads ``unchecked``.
+         * @description The STRUCTURAL verdict the fleet LIST carries — three states, derived from the stored pipeline's
+         *     buildability + cheap DB counters, WITHOUT any provider-reachability probe. Its values are frozen:
+         *     released SDKs parse it as a closed enum, so provider reachability is carried by the summary's
+         *     separate ``probe`` field (``null`` = never probed), never by a new value here.
          *
          *     Members:
-         *         EMPTY: The last probe found every provider reachable, and nothing is chunked yet — NEUTRAL.
-         *         OPERATIONAL: The last probe found every provider reachable, and content is indexed.
+         *         EMPTY: The ingest pipeline builds, but nothing is chunked yet. NOT a readiness claim: whether
+         *             the providers answer is ``probe``'s job (``null`` = unchecked).
+         *         OPERATIONAL: The ingest pipeline builds and the collection has indexed content.
          *         CANNOT_INGEST: The stored ingest pipeline is structurally invalid — new documents cannot be
          *             ingested (the structural counterpart of the detail's ``ingest_unavailable``).
-         *         UNCHECKED: The current blobs were never probed (or the last probe was of older blobs).
-         *         DEGRADED: The last probe found an unreachable provider; search still serves.
-         *         DOWN: The last probe found that search cannot be served.
          * @enum {string}
          */
         CollectionListVerdict: CollectionListVerdict;
@@ -7258,6 +7253,19 @@ export interface components {
             status: string;
         };
         /**
+         * ProbeOutcome
+         * @description The provider-reachability outcome of one probe, recorded on the collection so the fleet LIST can
+         *     show it later without probing again. A closed category only: never a provider message or address.
+         *
+         *     Members:
+         *         REACHABLE: Every provider the collection uses answered.
+         *         DEGRADED: A provider is unreachable, but a query can still be served (an ingest provider or
+         *             the reranker).
+         *         DOWN: Search cannot be served (broken search graph, or the query embedder is unreachable).
+         * @enum {string}
+         */
+        ProbeOutcome: ProbeOutcome;
+        /**
          * ProbeStatus
          * @description The outcome of probing one provider-hosted node for reachability.
          *
@@ -7472,6 +7480,20 @@ export interface components {
              * @description The tracked rebuild_index job — poll GET /jobs/{job_id}.
              */
             job_id: string;
+        };
+        /**
+         * RecordedProbe
+         * @description The last probe recorded for a collection's CURRENT blobs, as the fleet list serves it.
+         */
+        RecordedProbe: {
+            /**
+             * Checked At
+             * Format: date-time
+             * @description When the probe ran (server time, UTC).
+             */
+            checked_at: string;
+            /** @description reachable / degraded / down — provider reachability at that probe. */
+            outcome: components["schemas"]["ProbeOutcome"];
         };
         /**
          * ReingestJobHandle
@@ -12305,10 +12327,7 @@ export enum CollectionListItemTrace_verbosity {
 export enum CollectionListVerdict {
     empty = "empty",
     operational = "operational",
-    cannot_ingest = "cannot_ingest",
-    unchecked = "unchecked",
-    degraded = "degraded",
-    down = "down"
+    cannot_ingest = "cannot_ingest"
 }
 export enum CollectionModelTrace_verbosity {
     shape = "shape",
@@ -12451,6 +12470,11 @@ export enum PreviewJobResultStatus {
     running = "running",
     done = "done",
     failed = "failed"
+}
+export enum ProbeOutcome {
+    reachable = "reachable",
+    degraded = "degraded",
+    down = "down"
 }
 export enum ProbeStatus {
     ok = "ok",

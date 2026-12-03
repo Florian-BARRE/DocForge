@@ -20,7 +20,7 @@ const COLLECTION: CollectionListItem = {
   job_timeout_seconds: null, needs_reindex: false, created_at: "2026-01-01T00:00:00Z",
   pipeline: {}, search: {}, estimate_overrides: null, trace_verbosity: "shape", title_field: null, tags: [],
   fields: [],
-  health: { verdict: "unchecked", checked_at: null, doc_count: 0, chunk_count: 0, last_ingest_at: null },
+  health: { verdict: "empty", probe: null, doc_count: 0, chunk_count: 0, last_ingest_at: null },
 };
 
 describe("collection alias chips", () => {
