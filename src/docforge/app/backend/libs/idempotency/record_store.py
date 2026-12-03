@@ -175,11 +175,14 @@ class IdempotencyRecordStore:
         except Exception as error:
             logger.warning(f"Idempotency complete failed (swallowed) for {method} {path}: {error}")
             return
-        # 2. The claim was lost (another request reclaimed the record): its outcome is the one kept.
+        # 2. The claim is no longer held: another request reclaimed the record (its outcome is the one
+        #    kept), or a renewal committed without its answer reaching us, leaving the row in progress
+        #    under a clock nobody holds — a same-body retry re-runs it after the in-progress TTL, as
+        #    for a request that died.
         if not owned:
             logger.warning(
-                f"Idempotency record of {method} {path} is no longer ours (reclaimed); "
-                f"its response was not cached."
+                f"Idempotency record of {method} {path} is no longer held (completed, reclaimed "
+                f"or renewal out of step); its response was not cached."
             )
 
     async def renew(
@@ -197,8 +200,9 @@ class IdempotencyRecordStore:
 
         Returns:
             datetime | None: The new claim clock when renewed; the current one when the store failed
-                (the next renewal retries); None when the claim was lost (the record completed,
-                vanished or was reclaimed).
+                (the next renewal retries); None when the claim is no longer held (the record
+                completed, vanished or was reclaimed, or a renewal committed without its answer
+                reaching us, leaving the clocks out of step).
         """
         # 1. Best-effort conditional renewal: a store error keeps the current clock.
         renewed_at = datetime.now(UTC)

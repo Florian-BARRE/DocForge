@@ -88,11 +88,12 @@ class IdempotencyHeartbeat:
             except TimeoutError:
                 pass
 
-            # 2. Renew; a lost claim (the record completed, vanished or was reclaimed) ends the loop.
+            # 2. Renew; a claim no longer held (reclaimed, vanished, or out of step) ends the loop.
             renewed = await self._store.renew(actor_scope, method, path, key, self._claimed_at)
             if renewed is None:
                 logger.warning(
-                    f"Idempotency claim lost while running {method} {path}; renewals stopped."
+                    f"Idempotency claim no longer held while running {method} {path} (reclaimed "
+                    f"or renewal out of step); renewals stopped."
                 )
                 return
             self._claimed_at = renewed

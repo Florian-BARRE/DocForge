@@ -29,7 +29,7 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 
 # ====== Internal Project Imports ======
 from shared_libs.services.db.facades import IdempotencyRecord
-from shared_libs.services.db.postgresql.tables import IdempotencyState
+from shared_libs.services.db.postgresql.tables import IdempotencyKey, IdempotencyState
 
 # ====== Local Project Imports ======
 from ..metrics import SCOPE_ROUTE_TEMPLATE
@@ -53,8 +53,9 @@ _KEY_HEADER = b"idempotency-key"
 # Responses at or above this status are transient (server-side) → never cached (a retry must re-run).
 _SERVER_ERROR_FLOOR = 500
 
-# The store's ``path`` column width: a longer concrete path cannot be a record's scope.
-_MAX_PATH_CHARS = 512
+# The store's ``path`` column width, read from the table: a longer concrete path cannot be a record's
+# scope.
+_MAX_PATH_CHARS: int = IdempotencyKey.__table__.c.path.type.length
 
 
 class _RecordId(NamedTuple):
