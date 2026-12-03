@@ -9,7 +9,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from shared_libs.services.db.facades import documents_facade as documents_module
+from shared_libs.services.db.facades import document_object_store as object_store_module
 from shared_libs.services.db.facades import transfer_facade as transfer_module
 from shared_libs.services.db.facades.documents_facade import DocumentsFacade
 from shared_libs.services.db.facades.transfer_facade import CollectionTransferFacade
@@ -32,7 +32,7 @@ def _s3() -> tuple[MagicMock, object]:
 async def test_read_source_bytes_gets_the_object_keyed_by_the_source_hash(monkeypatch) -> None:
     s3, raw_client = _s3()
     get = AsyncMock(return_value=b"original")
-    monkeypatch.setattr(documents_module.S3ObjectApi, "get", get)
+    monkeypatch.setattr(object_store_module.S3ObjectApi, "get", get)
 
     result = await DocumentsFacade(MagicMock(), MagicMock(), s3).read_source_bytes("sha256-abc")
 
