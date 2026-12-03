@@ -753,7 +753,10 @@ Response (`202`):
 - On an exact **duplicate** (same content + same pipeline config in this collection), the
   existing document is returned with `job_id: ""` and `duplicate: true` — nothing is re-run.
 - `404` when the collection is unknown; `422` for a stale-unmigratable pipeline blob, invalid
-  `metadata` JSON, or an unknown metadata field name. Types/required-ness are validated inside
+  `metadata` JSON, `metadata` that is not a JSON object, a file over the collection's
+  `max_file_size_bytes` or over the deployment's `DOCUMENT_UPLOAD_MAX_BYTES`, or an unknown metadata
+  field name. A body over `DOCUMENT_UPLOAD_MAX_BYTES` (plus the multipart framing) is cut while it
+  arrives, before it is parsed or written to disk. Types/required-ness are validated inside
   the pipeline (surfaced via the job's error), not at admission.
 - `409 rebuild_index_active` while the collection's index is being rebuilt; `409
   rebuild_index_required` (extra keys `missing_vectors`, `missing_fields`) when the schema has a
@@ -905,7 +908,7 @@ curl -s http://localhost:10040/api/v1/documents/d4c3...
 ```
 
 A `DocumentListItem` carries `id, filename, format, status` (`pending`/`processing`/`done`/
-`failed`), `page_count`, `file_size`, `created_at`, `title`, `language`, `enabled`, `chunk_count`
+`failed`/`cancelled`), `page_count`, `file_size`, `created_at`, `title`, `language`, `enabled`, `chunk_count`
 (chunks persisted at ingestion — `0` = empty, `null` = unknown/legacy), and `warning_reason` (a
 non-fatal warning on a `done` document — e.g. a run that completed but produced `0` chunks, or a
 failed replay, named by its stage only: the cause stays on the replay job; `null` when none). A
@@ -1945,7 +1948,8 @@ enqueued, so the id is pollable the instant the call returns.
 
 **Import** is `multipart/form-data`: `file` (the `.dcexport` bundle, required) and an optional
 `target_name` for the new collection. The upload is streamed straight to staging without being
-buffered in memory, so a multi-GB bundle imports with flat RAM. A **scoped** `create` key is
+buffered in memory, so a multi-GB bundle imports with flat RAM. A body over `IMPORT_MAX_BUNDLE_BYTES`
+(plus the multipart framing) is a `413`, cut while it arrives, before it is written to disk. A **scoped** `create` key is
 auto-granted ownership of the collection its import produces.
 
 ### Poll a transfer
@@ -2059,10 +2063,15 @@ Behaviour:
   stamped with `Idempotency-Replayed: true`. A replay is *not* re-audited, but it still passes the
   auth + rate-limit gates (a retry still costs budget).
 - **In progress** (`409`) — a second request arrives while the first with that key is still running.
+  A running request keeps its key alive however long it takes; only a request that died without an
+  answer (its process stopped) frees the key, after `IDEMPOTENCY_INPROGRESS_TTL_SECONDS` (default
+  `300`), and a retry with the **same body** then runs the operation again.
 - **Body mismatch** (`422`) — the same key is reused with a **different** request body (a client
   bug: the key was meant to identify one specific operation).
 - **Scope** — a key is scoped to its actor (per API key, per user, or `anon` when auth is off), so
-  one tenant's key never collides with another's.
+  one tenant's key never collides with another's, and to the concrete request: the method and the
+  path with its ids. The same key sent to two collections (for example one
+  `export-nightly-<date>` key for every export) names two distinct operations; both run.
 - **TTL** — a cached record lives for `IDEMPOTENCY_TTL_HOURS` (default `24`), after which the key is
   forgotten and a GC cron prunes it.
 - **Body cap** — a request body over `IDEMPOTENCY_MAX_BODY_BYTES` (default `262144` = 256 KiB) skips

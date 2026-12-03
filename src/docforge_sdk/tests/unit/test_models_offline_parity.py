@@ -3,7 +3,8 @@
 # live API's OpenAPI schema (committed as tests/openapi_snapshot.json) on property names and required
 # fields. The mapping is keyed by the OpenAPI schema name (which differs from a few SDK class names,
 # e.g. FieldSpec ↔ FieldSpecModel). Models with no 1:1 API schema (list wrappers, opaque-blob
-# envelopes rendered as raw bytes, SDK-only wrappers) are skipped with an explicit reason.
+# envelopes rendered as raw bytes, SDK-only wrappers) are skipped with an explicit reason. The enum
+# schemas are compared on their values (tests/enum_parity_map.py).
 
 # ====== Standard Library Imports ======
 import json
@@ -14,6 +15,7 @@ from typing import Any
 import pytest
 
 # ====== Local Project Imports ======
+from tests.enum_parity_map import EnumParityChecker
 from tests.parity_map import MODELS as _MODELS
 from tests.parity_map import SKIPPED as _SKIPPED
 
@@ -62,3 +64,14 @@ def test_every_snapshot_schema_is_tracked() -> None:
         "untracked OpenAPI schemas — add an SDK model to MODELS, or an exemption with a reason to "
         f"SKIPPED, in tests/parity_map.py: {sorted(untracked)}"
     )
+
+
+def test_enum_values_match_api() -> None:
+    """
+    Every enum the API declares carries exactly the values of the SDK enum mirroring it.
+
+    The property checks above never see a value added to a served enum, which made every SDK fail to
+    parse it (DocumentStatus "cancelled", ProbeStatus "blocked").
+    """
+    problems = EnumParityChecker().problems(_schemas())
+    assert not problems, problems

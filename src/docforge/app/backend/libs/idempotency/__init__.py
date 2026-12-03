@@ -11,8 +11,9 @@ from .response_buffer import IdempotencyResponseBuffer
 # ---------------------- Injected configuration ---------------------- #
 from .settings import IdempotencySettings
 
-# ---------------------- Record store + duplicate answers ---------------------- #
+# ---------------------- Record store, claim heartbeat + duplicate answers ---------------------- #
 from .record_store import IdempotencyRecordStore
+from .heartbeat import IdempotencyHeartbeat
 from .replay import IdempotencyReplay
 
 # ---------------------- The idempotency ASGI middleware ---------------------- #
@@ -26,6 +27,7 @@ __all__ = [
     "IdempotencyResponseBuffer",
     "IdempotencySettings",
     "IdempotencyRecordStore",
+    "IdempotencyHeartbeat",
     "IdempotencyReplay",
     "IdempotencyMiddleware",
 ]

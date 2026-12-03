@@ -82,7 +82,11 @@ coherent or CI's `sdk-parity` job goes red:
    module (`resources/<name>/async_<name>.py`): the sync twin (`sync_<name>.py`) and
    `_transport_sync.py` are generated from the async source, never edited by hand. Regenerate them
    with `cd src/docforge_sdk && uv run python scripts/generate_sync.py` (a drift test fails when a
-   committed sync file differs from the generator output).
+   committed sync file differs from the generator output). A value added to an enum the API serves
+   goes into the SDK enum too (`sdk-parity` compares enum values through
+   `src/docforge_sdk/tests/enum_parity_map.py`), and the SDK releases with it: an SDK already
+   installed fails to parse the new value unless its enum is tolerant (`TolerantStrEnum`, an unknown
+   value parsed as `UNKNOWN`), as the document-status and health enums are.
 3. `cd src/docforge_sdk && uv run pytest -q -m "not live"` (and `-m live` against a running stack if you can).
 
 ## Commit & PR conventions

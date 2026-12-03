@@ -2,13 +2,17 @@
 # Vocabulary shared across resources, mirrored from the DocForge backend (never imported from it, to
 # keep the SDK standalone). Holds the authorization enum + per-key permission scope, the metadata
 # contract enums (FieldType/FieldOrigin/FieldScope), the document lifecycle enums (DocumentStatus/
-# SourceKind) and the IR enrichment enums (EnrichmentKind/EnrichmentStatus).
+# SourceKind) and the IR enrichment enums (EnrichmentKind/EnrichmentStatus). DocumentStatus is
+# tolerant (an unknown value parses as UNKNOWN), so a status a newer server adds never fails a list.
 
 # ====== Standard Library Imports ======
 from enum import StrEnum
 
 # ====== Third-Party Library Imports ======
 from pydantic import BaseModel, Field
+
+# ====== Local Project Imports ======
+from ._tolerant_enum import TolerantStrEnum
 
 
 class Capability(StrEnum):
@@ -76,13 +80,28 @@ class SourceKind(StrEnum):
     MIXED = "mixed"
 
 
-class DocumentStatus(StrEnum):
-    """A document's ingestion lifecycle state."""
+class DocumentStatus(TolerantStrEnum):
+    """
+    A document's ingestion lifecycle state.
+
+    Tolerant: a value a newer server adds parses as ``UNKNOWN`` instead of failing the whole page.
+
+    Members:
+        PENDING: Queued, not started yet.
+        PROCESSING: Being ingested.
+        DONE: Ingested and indexed.
+        FAILED: The ingestion failed.
+        CANCELLED: The ingestion was stopped on purpose (a forced cancel or the job reaper); the
+            document can be re-ingested.
+        UNKNOWN: A value this SDK does not know (sent by a newer server); never sent by the server.
+    """
 
     PENDING = "pending"
     PROCESSING = "processing"
     DONE = "done"
     FAILED = "failed"
+    CANCELLED = "cancelled"
+    UNKNOWN = "unknown"
 
 
 class EnrichmentKind(StrEnum):
