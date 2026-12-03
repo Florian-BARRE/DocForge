@@ -12,14 +12,10 @@
 from typing import Any
 
 # ====== Local Project Imports ======
-from persistence import RunTranslator  # noqa: F401 - LEGACY-SEAM: patched through this module by tests
 from runner.cache import StageCacheHook
 
 # ====== Internal Project Imports (worker) ======
 from backend.context import CONTEXT
-
-# ====== Internal Project Imports ======
-from shared_libs.pipelines.ingest import BlobNormalizer  # noqa: F401 - LEGACY-SEAM: test patch seam
 
 # ====== Local Project Imports ======
 from .ingest import IngestJob, IngestServices

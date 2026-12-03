@@ -12,9 +12,12 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+from jobs_settings_fake import ingest_settings
+from persistence import RunTranslator
 
 from shared_libs.pipelines.base import ErrorInfo, NodeExecutionRecord, NodeStatus
 from shared_libs.pipelines.engine import ProgressEvent, ProgressPhase, TraceLevel
+from shared_libs.pipelines.ingest import BlobNormalizer
 from shared_libs.services.db.postgresql.tables import JobStatus
 
 
@@ -68,26 +71,18 @@ def _fake_context(database: SimpleNamespace) -> SimpleNamespace:
         runner=SimpleNamespace(run=AsyncMock(return_value=(MagicMock(), MagicMock()))),
         worker_id="w1",
         job_timeout_seconds=30.0,
-        RUNTIME_CONFIG=SimpleNamespace(
-            WORKER_PREFLIGHT_ENABLED=True,
-            WORKER_PREFLIGHT_CACHE_TTL_SECONDS=0.0,
-            WORKER_JOB_TIMEOUT_MAX_SECONDS=7200.0,
-            WORKER_CACHE_ENABLED=True,
-            PROVIDER_EGRESS_ALLOWLIST="",
-            WORKER_TRACE_MAX_VERBOSITY="shape",
-            WORKER_TRACE_PAYLOAD_MAX_BYTES=1048576,
-        ),
+        jobs_settings=SimpleNamespace(ingest=ingest_settings()),
         logger=MagicMock(),
     )
 
 
 def _wire(jobs_core, monkeypatch, database: SimpleNamespace, points, job_timeout_seconds=None):
-    """Patch CONTEXT + the module-level RunTranslator seam for one run."""
+    """Patch CONTEXT, the blob normalizer and the RunTranslator for one run."""
     context = _fake_context(database)
     monkeypatch.setattr(jobs_core, "CONTEXT", context)
     # Blob normalization is covered on its own (tests/units/stages/test_blob_normalization.py);
     # these tests exercise the job lifecycle + sync hooks, so pass the stub blob through as-is.
-    monkeypatch.setattr(jobs_core.BlobNormalizer, "normalize", lambda blob: dict(blob))
+    monkeypatch.setattr(BlobNormalizer, "normalize", lambda blob: dict(blob))
 
     document_id = uuid.uuid4()
     collection_id = uuid.uuid4()
@@ -113,7 +108,7 @@ def _wire(jobs_core, monkeypatch, database: SimpleNamespace, points, job_timeout
     translated = SimpleNamespace(
         objects=[], blob_rows=[], payload=MagicMock(), points=points, dense_dim=4
     )
-    monkeypatch.setattr(jobs_core.RunTranslator, "translate", MagicMock(return_value=translated))
+    monkeypatch.setattr(RunTranslator, "translate", MagicMock(return_value=translated))
     return document_id, context
 
 
@@ -519,7 +514,7 @@ async def test_cooperative_cancel_at_boundary_terminates_without_failing(
     monkeypatch.setattr(sys.modules["jobs.cancellation"], "CONTEXT", context)
     # Give the blob a single root node so the guard has a stage boundary to probe.
     monkeypatch.setattr(
-        jobs_core.BlobNormalizer,
+        BlobNormalizer,
         "normalize",
         lambda blob: {"nodes": [{"id": "n1", "kind": "intake", "family": "intake"}]},
     )

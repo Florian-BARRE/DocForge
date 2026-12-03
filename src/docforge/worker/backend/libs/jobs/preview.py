@@ -111,12 +111,12 @@ async def preview_pipeline(
         dict: The ``PreviewResponse`` as a JSON-mode dict. A failed node / bad blob / bad input is
             DATA (ok=false) in the result, never a raised exception.
     """
-    config = CONTEXT.RUNTIME_CONFIG
+    settings = CONTEXT.jobs_settings.preview
     cid = uuid.UUID(collection_id)
     declared = declared_meta or {}
-    ceiling = config.WORKER_PREVIEW_MAX_CHUNKS
+    ceiling = settings.max_chunks
     effective_max_chunks = ceiling if max_chunks is None else max(0, min(max_chunks, ceiling))
-    max_bytes = config.WORKER_PREVIEW_MAX_BYTES
+    max_bytes = settings.max_bytes
 
     # 1. Load the collection + schema (reads only). An unknown collection is DATA, not a crash.
     collection = await CONTEXT.database.collections.get(cid)
@@ -144,7 +144,7 @@ async def preview_pipeline(
             blob,
             source,
             contract,
-            timeout_seconds=config.WORKER_PREVIEW_RUN_TIMEOUT_SECONDS,
+            timeout_seconds=settings.run_timeout_seconds,
         )
     except PreviewGraphError as exc:
         CONTEXT.logger.info(f"Preview {preview_id} graph failure: {exc}")
@@ -159,7 +159,7 @@ async def preview_pipeline(
         rates,
         source_filename=source_filename,
         max_chunks=effective_max_chunks,
-        text_max_chars=config.WORKER_PREVIEW_CHUNK_TEXT_MAX_CHARS,
+        text_max_chars=settings.chunk_text_max_chars,
     )
     CONTEXT.logger.info(
         f"Preview {preview_id} complete for '{source_filename}' "

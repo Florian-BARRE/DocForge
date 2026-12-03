@@ -35,13 +35,15 @@ def _context(monkeypatch, jobs_transfer):
     auth = SimpleNamespace(grant_collection_to_key=AsyncMock(return_value=True))
     context = SimpleNamespace(
         database=SimpleNamespace(transfer=transfer, transfer_tracker=tracker, auth=auth),
-        RUNTIME_CONFIG=SimpleNamespace(
-            DOCFORGE_VERSION="test",
-            EXPORT_COMPRESSION="none",
-            EXPORT_BUNDLE_PREFIX="col-exports",
-            EXPORT_TTL_SECONDS=3600,
-            IMPORT_MAX_DECOMPRESSION_RATIO=100,
-            IMPORT_MAX_MEMBERS=500_000,
+        jobs_settings=SimpleNamespace(
+            transfer=SimpleNamespace(
+                docforge_version="test",
+                export_compression="none",
+                export_bundle_prefix="col-exports",
+                export_ttl_seconds=3600,
+                import_max_decompression_ratio=100,
+                import_max_members=500_000,
+            )
         ),
         logger=SimpleNamespace(
             debug=lambda *a, **k: None,

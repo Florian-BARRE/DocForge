@@ -298,7 +298,9 @@ Dependencies point one way, and a test guards each edge (§6):
   `shared/libs/services/db/facades/`; the cross-store rules (write PG first, delete Qdrant first,
   reference-filtered blob purge) live once, inside them. The worker's job handlers
   (`worker/backend/libs/jobs/`) and the pipeline runner persist through these façades (for example
-  `JobsFacade`); the arq entry modules read the worker context once and inject it.
+  `JobsFacade`); the arq entry modules read the worker context once and inject it. Their settings
+  (`JobsSettings`, one dataclass per job family) are built once by the worker lifespan from the
+  runtime configuration: no job reads it itself.
 - **Frontend** — imports flow `features` → `shell` → `components` → `hooks` / `utils` / `api`; `components/`
   and `shell/` never import a feature. Navigation goes through the typed route table (`routes.tsx`) and
   `useNavigate()` (`shell/navigation.tsx`); the `onNavigate` prop survives only at that table's boundary.

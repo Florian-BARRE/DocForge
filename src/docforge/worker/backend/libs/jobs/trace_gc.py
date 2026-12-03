@@ -25,19 +25,17 @@ async def gc_trace_payloads(ctx: dict[str, Any]) -> int:
     Returns:
         int: The number of jobs whose payloads were purged (0 when disabled or nothing was old enough).
     """
-    config = CONTEXT.RUNTIME_CONFIG
+    settings = CONTEXT.jobs_settings.retention
     # Belt-and-suspenders: the cron is not registered at retention 0 (see app.py), but a direct or
     # scheduled call must still be a no-op rather than purging behind the keep-forever setting.
-    if config.WORKER_TRACE_RETENTION_DAYS <= 0:
+    if settings.trace_retention_days <= 0:
         return 0
-    cutoff = datetime.now(UTC) - timedelta(days=config.WORKER_TRACE_RETENTION_DAYS)
-    purged = await CONTEXT.database.trace_payloads.gc_before(
-        cutoff, config.WORKER_TRACE_GC_BATCH_SIZE
-    )
+    cutoff = datetime.now(UTC) - timedelta(days=settings.trace_retention_days)
+    purged = await CONTEXT.database.trace_payloads.gc_before(cutoff, settings.trace_gc_batch_size)
     if purged:
         CONTEXT.logger.info(
             f"Trace retention purged {purged} job(s)' payloads older than "
-            f"{config.WORKER_TRACE_RETENTION_DAYS}d (cutoff {cutoff.isoformat()})"
+            f"{settings.trace_retention_days}d (cutoff {cutoff.isoformat()})"
         )
     return purged
 

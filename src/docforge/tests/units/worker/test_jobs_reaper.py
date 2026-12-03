@@ -17,6 +17,7 @@ from contextlib import asynccontextmanager
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
+from jobs_settings_fake import reaper_settings
 from sqlalchemy.dialects import postgresql
 
 from shared_libs.services.db.facades import JobsFacade
@@ -351,14 +352,7 @@ def _fake_context(
     prune: AsyncMock | None = None,
 ) -> SimpleNamespace:
     return SimpleNamespace(
-        RUNTIME_CONFIG=SimpleNamespace(
-            WORKER_REAP_ENABLED=enabled,
-            WORKER_REAP_STALE_SECONDS=1200,
-            WORKER_PRUNE_STALE_SECONDS=180,
-            WORKER_JOB_TIMEOUT_SECONDS=1800.0,
-            WORKER_JOB_TIMEOUT_MAX_SECONDS=7200.0,
-            WORKER_OVER_JOB_TIMEOUT_GRACE_SECONDS=300.0,
-        ),
+        jobs_settings=SimpleNamespace(reaper=reaper_settings(enabled=enabled)),
         database=SimpleNamespace(
             jobs=SimpleNamespace(
                 reap_stale=reap_stale,

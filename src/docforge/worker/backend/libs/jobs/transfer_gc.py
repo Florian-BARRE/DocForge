@@ -24,10 +24,10 @@ async def gc_expired_transfers(ctx: dict[str, Any]) -> list[str]:
     Returns:
         list[str]: The reclaimed transfer ids (empty when disabled or nothing had expired).
     """
-    config = CONTEXT.RUNTIME_CONFIG
+    settings = CONTEXT.jobs_settings.retention
     # Belt-and-suspenders: the cron is not even registered when GC is disabled (see app.py), but a
     # direct/scheduled call must still be a no-op rather than reclaiming behind the flag.
-    if not config.WORKER_TRANSFER_GC_ENABLED:
+    if not settings.transfer_gc_enabled:
         return []
     reclaimed = await CONTEXT.database.transfer.gc_expired_bundles(datetime.now(UTC))
     if reclaimed:

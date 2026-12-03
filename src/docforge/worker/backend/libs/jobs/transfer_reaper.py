@@ -26,16 +26,14 @@ async def reap_stuck_transfers(ctx: dict[str, Any]) -> list[str]:
     Returns:
         list[str]: The reaped transfer ids (empty when reaping is disabled or nothing was stale).
     """
-    config = CONTEXT.RUNTIME_CONFIG
+    settings = CONTEXT.jobs_settings.reaper
     # Belt-and-suspenders: the cron is not even registered when reaping is disabled (see app.py),
     # but a direct/scheduled call must still be a no-op rather than reaping behind the flag.
-    if not config.WORKER_REAP_ENABLED:
+    if not settings.enabled:
         return []
-    reaped = await CONTEXT.database.transfer_tracker.reap_stale(
-        config.WORKER_TRANSFER_REAP_STALE_SECONDS
-    )
+    reaped = await CONTEXT.database.transfer_tracker.reap_stale(settings.transfer_stale_seconds)
     if reaped:
-        minutes = config.WORKER_TRANSFER_REAP_STALE_SECONDS // 60
+        minutes = settings.transfer_stale_seconds // 60
         CONTEXT.logger.warning(
             f"Reaped {len(reaped)} stuck transfer(s) idle >{minutes}m "
             f"(presumed orphaned by a worker crash/hard-kill): "

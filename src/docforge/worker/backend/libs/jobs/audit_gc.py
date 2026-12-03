@@ -23,17 +23,17 @@ async def gc_audit_log(ctx: dict[str, Any]) -> int:
     Returns:
         int: The number of rows pruned (0 when disabled or nothing was old enough).
     """
-    config = CONTEXT.RUNTIME_CONFIG
+    settings = CONTEXT.jobs_settings.retention
     # Belt-and-suspenders: the cron is not registered when GC is off or retention is keep-forever
     # (see app.py), but a direct/scheduled call must still be a no-op rather than pruning behind it.
-    if not config.WORKER_AUDIT_GC_ENABLED or config.AUDIT_RETENTION_DAYS <= 0:
+    if not settings.audit_gc_enabled or settings.audit_retention_days <= 0:
         return 0
-    cutoff = datetime.now(UTC) - timedelta(days=config.AUDIT_RETENTION_DAYS)
+    cutoff = datetime.now(UTC) - timedelta(days=settings.audit_retention_days)
     pruned = await CONTEXT.database.audit.prune(cutoff)
     if pruned:
         CONTEXT.logger.info(
             f"Audit retention pruned {pruned} row(s) older than "
-            f"{config.AUDIT_RETENTION_DAYS}d (cutoff {cutoff.isoformat()})"
+            f"{settings.audit_retention_days}d (cutoff {cutoff.isoformat()})"
         )
     return pruned
 

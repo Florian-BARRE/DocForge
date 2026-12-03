@@ -246,8 +246,8 @@ def _gc_module(worker_jobs_modules):
 
 def _fake_context(*, retention_days: int, gc: AsyncMock) -> SimpleNamespace:
     return SimpleNamespace(
-        RUNTIME_CONFIG=SimpleNamespace(
-            WORKER_TRACE_RETENTION_DAYS=retention_days, WORKER_TRACE_GC_BATCH_SIZE=500
+        jobs_settings=SimpleNamespace(
+            retention=SimpleNamespace(trace_retention_days=retention_days, trace_gc_batch_size=500)
         ),
         database=SimpleNamespace(trace_payloads=SimpleNamespace(gc_before=gc)),
         logger=MagicMock(),

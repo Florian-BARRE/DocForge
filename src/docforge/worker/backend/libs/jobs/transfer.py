@@ -76,7 +76,7 @@ async def export_collection(
     Returns:
         dict: ``{s3_key, size_bytes, format_version, dense_dim, counts}`` — also stamped on the row.
     """
-    database, config = CONTEXT.database, CONTEXT.RUNTIME_CONFIG
+    database, settings = CONTEXT.database, CONTEXT.jobs_settings.transfer
     cid, tid = uuid.UUID(collection_id), uuid.UUID(transfer_id)
     await database.transfer_tracker.mark_running(tid, datetime.now(UTC))
 
@@ -86,24 +86,24 @@ async def export_collection(
         # 1. Stream the collection into the bundle tree, then archive it (temp only — nothing public).
         exporter = CollectionExporter(
             database.transfer,
-            docforge_version=config.DOCFORGE_VERSION,
+            docforge_version=settings.docforge_version,
             created_at=datetime.now(UTC).isoformat(),
-            compression=config.EXPORT_COMPRESSION,
+            compression=settings.export_compression,
             progress=_log_progress,
         )
         manifest = await exporter.build(cid, work_dir)
         await database.transfer_tracker.report_progress(tid, "archive", 90)
-        BundleArchive.pack(work_dir, archive_path, config.EXPORT_COMPRESSION)
+        BundleArchive.pack(work_dir, archive_path, settings.export_compression)
 
         # 2. Publish the finished object ATOMICALLY — the key becomes valid only once the PUT lands.
-        key = f"{config.EXPORT_BUNDLE_PREFIX}/{tid}.dcexport"
+        key = f"{settings.export_bundle_prefix}/{tid}.dcexport"
         size = await database.transfer.publish_bundle(key, archive_path, _BUNDLE_CONTENT_TYPE)
 
         # 3. Stamp the durable artifact reference + counts, then close the tracking row.
         counts = manifest.counts.model_dump()
         expires_at = (
-            datetime.now(UTC) + timedelta(seconds=config.EXPORT_TTL_SECONDS)
-            if config.EXPORT_TTL_SECONDS > 0
+            datetime.now(UTC) + timedelta(seconds=settings.export_ttl_seconds)
+            if settings.export_ttl_seconds > 0
             else None
         )
         await database.transfer_tracker.set_artifact(
@@ -174,13 +174,13 @@ async def import_collection(
         # Decompression-bomb guard: bound the extracted size to a multiple of the (already
         # upload-capped) compressed size, and cap the member count — a hostile high-ratio bundle is
         # refused mid-extraction instead of filling the worker's disk.
-        config = CONTEXT.RUNTIME_CONFIG
-        max_uncompressed = archive_path.stat().st_size * config.IMPORT_MAX_DECOMPRESSION_RATIO
+        settings = CONTEXT.jobs_settings.transfer
+        max_uncompressed = archive_path.stat().st_size * settings.import_max_decompression_ratio
         BundleArchive.unpack(
             archive_path,
             extract_dir,
             max_uncompressed_bytes=max_uncompressed,
-            max_members=config.IMPORT_MAX_MEMBERS,
+            max_members=settings.import_max_members,
         )
         reader = BundleReader(extract_dir)
         manifest = reader.validate()

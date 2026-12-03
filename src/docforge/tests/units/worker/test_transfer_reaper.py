@@ -20,8 +20,8 @@ def _reaper_module(worker_jobs_modules):
 
 def _fake_context(*, enabled: bool, reap: AsyncMock, horizon: int = 10800) -> SimpleNamespace:
     return SimpleNamespace(
-        RUNTIME_CONFIG=SimpleNamespace(
-            WORKER_REAP_ENABLED=enabled, WORKER_TRANSFER_REAP_STALE_SECONDS=horizon
+        jobs_settings=SimpleNamespace(
+            reaper=SimpleNamespace(enabled=enabled, transfer_stale_seconds=horizon)
         ),
         database=SimpleNamespace(transfer_tracker=SimpleNamespace(reap_stale=reap)),
         logger=MagicMock(),

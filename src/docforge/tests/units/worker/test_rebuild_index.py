@@ -52,8 +52,8 @@ def _context(
     return SimpleNamespace(
         worker_id="worker-1",
         logger=SimpleNamespace(info=lambda *a, **k: None, warning=lambda *a, **k: None),
-        RUNTIME_CONFIG=SimpleNamespace(
-            WORKER_REBUILD_INDEX_WAIT_SECONDS=30.0, WORKER_REBUILD_INDEX_BATCH_SIZE=64
+        jobs_settings=SimpleNamespace(
+            rebuild_index=SimpleNamespace(wait_seconds=30.0, batch_size=64)
         ),
         database=SimpleNamespace(
             jobs=SimpleNamespace(

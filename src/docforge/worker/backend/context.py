@@ -3,18 +3,27 @@
 # are accessed via CONTEXT (never passed around through arq's ctx dict); values are assigned at
 # startup in lifespan.py. Never instantiated.
 
+# ====== Standard Library Imports ======
+# CONTEXT holds type annotations only, so deferring their evaluation lets the jobs settings be imported
+# under TYPE_CHECKING: the jobs package itself imports this module (an import cycle at runtime).
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
 # ====== Third-Party Library Imports ======
 from loggerplusplus import LoggerPlusPlus
 from redis.asyncio import Redis
 
 # ====== Internal Project Imports ======
-from config import RUNTIME_CONFIG
 from shared_libs.services.db import Database
 from shared_libs.services.db.s3 import S3Client
 
 # ====== Local Project Imports ======
 from .libs.heartbeat import HeartbeatWriter
 from .libs.runner import PipelineRunner
+
+if TYPE_CHECKING:
+    from .libs.jobs import JobsSettings
 
 
 class CONTEXT:
@@ -27,7 +36,6 @@ class CONTEXT:
 
     # ── Core infrastructure ──
     logger: LoggerPlusPlus
-    RUNTIME_CONFIG: type[RUNTIME_CONFIG]
 
     # ── Stores (the single contact point + the raw S3 client for original bytes) ──
     database: Database
@@ -38,6 +46,8 @@ class CONTEXT:
     worker_id: str
     worker_name: str
     job_timeout_seconds: float
+    # The arq jobs' settings, built once from the runtime configuration (the jobs never read it).
+    jobs_settings: JobsSettings
     # Dedicated Redis client of the shared-embedder limiter (absent when the guard is disabled).
     limiter_redis: Redis
 
