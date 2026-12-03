@@ -7,7 +7,10 @@
 #     which clears the current wait but keeps the wait history;
 #   * a wait past its ceiling fails (job and document FAILED, provider_quota_wait_expired);
 #   * a WAITING job keeps the document's active-job lock (a second active job is refused) and is
-#     cancelled at once by the queued-only cancel.
+#     cancelled at once by the queued-only cancel;
+#   * a cooperative cancel is never lost across a wait, in either order (flag then park: the job is
+#     not parked; park then flag: the claim refuses it and the resumer cancels it);
+#   * the claim records ``force`` and the correlation id, and the due read hands them back.
 # Each test seeds its own collection, document and job, so the tests are order-independent.
 
 # ====== Standard Library Imports ======
@@ -237,3 +240,52 @@ async def test_a_waiting_job_is_cancelled_at_once(engine: AsyncEngine, facades) 
     assert cancelled is not None
     assert (await _job(engine, job_id)).status == JobStatus.CANCELLED
     assert await _doc_status(engine, document_id) == DocumentStatus.CANCELLED
+
+
+async def test_a_job_asked_to_stop_is_never_parked(engine: AsyncEngine, facades) -> None:
+    _jobs, waits = facades
+    # Cancel flag first, then the worker tries to park: the worker must honour the cancel instead.
+    job_id, _doc = await _seed(
+        engine, JobStatus.RUNNING, DocumentStatus.PROCESSING, cancel_requested=True
+    )
+    now = datetime.now(UTC)
+
+    assert await waits.mark_waiting(job_id, reason="q", resume_at=now, now=now) is None
+    assert (await _job(engine, job_id)).status == JobStatus.RUNNING
+
+
+async def test_a_cancel_raised_on_a_parked_job_is_never_wiped_by_its_resume(
+    engine: AsyncEngine, facades
+) -> None:
+    jobs, waits = facades
+    # The job parked first, then the cancel flag landed: no claim may run it again.
+    job_id, document_id = await _seed_waiting(engine, since=_LONG_AGO)
+    async with AsyncSession(engine) as session:
+        job = await session.get(Job, job_id)
+        assert job is not None
+        job.cancel_requested = True
+        await session.commit()
+
+    assert await jobs.mark_running(job_id, "worker-2", 1, datetime.now(UTC)) is False
+    due = await waits.list_due(datetime.now(UTC), 10_000)
+    assert job_id not in {entry.job_id for entry in due}
+
+    assert job_id in await waits.cancel_requested(10_000)
+    assert (await _job(engine, job_id)).status == JobStatus.CANCELLED
+    assert await _doc_status(engine, document_id) == DocumentStatus.CANCELLED
+
+
+async def test_the_claim_records_the_arguments_the_resume_replays(
+    engine: AsyncEngine, facades
+) -> None:
+    jobs, waits = facades
+    job_id, _doc = await _seed(engine, JobStatus.PENDING, DocumentStatus.PENDING)
+
+    assert await jobs.mark_running(
+        job_id, "worker-1", 1, datetime.now(UTC), force=True, correlation_id="req-9"
+    )
+    now = datetime.now(UTC)
+    assert await waits.mark_waiting(job_id, reason="q", resume_at=now, now=now) == 1
+
+    due = {entry.job_id: entry for entry in await waits.list_due(now, 10_000)}
+    assert (due[job_id].force, due[job_id].correlation_id) == (True, "req-9")

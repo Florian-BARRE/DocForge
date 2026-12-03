@@ -101,6 +101,7 @@ class JobApi:
     mark_waiting = staticmethod(JobWaitApi.mark_waiting)
     list_due_waiting = staticmethod(JobWaitApi.list_due_waiting)
     list_wait_expired = staticmethod(JobWaitApi.list_wait_expired)
+    list_waiting_cancel_requested = staticmethod(JobWaitApi.list_waiting_cancel_requested)
     # ---- JobListingApi
     _with_names_select = staticmethod(JobListingApi._with_names_select)
     _row_to_names = staticmethod(JobListingApi._row_to_names)

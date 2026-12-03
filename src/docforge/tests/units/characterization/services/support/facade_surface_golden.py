@@ -179,6 +179,7 @@ FACADE_SURFACE: dict[str, tuple[str, tuple[str, ...]]] = {
     "job_waits": (
         "JobWaitFacade",
         (
+            "async cancel_requested(limit: int) -> list[UUID]",
             "async expire(waiting_since_before: datetime, limit: int) -> list[UUID]",
             "async list_due(due_before: datetime, limit: int) -> list[WaitingJob]",
             "async mark_waiting(job_id: UUID, *, reason: str, resume_at: datetime, now: datetime, scope: dict[str, Any] | None = None, stage: str | None = None) -> int | None",
@@ -220,7 +221,7 @@ FACADE_SURFACE: dict[str, tuple[str, tuple[str, ...]]] = {
             "async list_pending_older_than(older_than_seconds: float, limit: int) -> list[UUID]",
             "async mark_done(job_id: UUID, finished_at: datetime) -> None",
             "async mark_failed(job_id: UUID, error: str, finished_at: datetime, failed_node_id: str | None = None, failed_node_kind: str | None = None, failed_item_index: int | None = None, error_type: str | None = None) -> None",
-            "async mark_running(job_id: UUID, worker_id: str, attempt: int, started_at: datetime) -> bool",
+            "async mark_running(job_id: UUID, worker_id: str, attempt: int, started_at: datetime, *, force: bool = False, correlation_id: str | None = None) -> bool",
             "async persist_execution_tree(job_id: UUID, record: NodeExecutionRecord, refs: dict[str, TraceRefs] | None = None) -> None",
             "async prune_history(cutoff: datetime) -> int",
             "async prune_stale_heartbeats(older_than_seconds: float) -> list[str]",

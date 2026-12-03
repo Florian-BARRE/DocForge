@@ -83,7 +83,7 @@ async def test_success_claims_the_job_with_the_worker_id_and_first_attempt(make_
     await harness.run_ingest()
 
     claim = harness.kwargs_of("jobs.mark_running")
-    assert (claim["worker_id"], claim["attempt"]) == ("w1", 1)
+    assert (claim["worker_id"], claim["attempt"], claim["force"]) == ("w1", 1, False)
     assert harness.args_of("jobs.mark_running") == (harness.job_id,)
 
 

@@ -164,6 +164,9 @@ JOB_SPECS: tuple[CallSpec, ...] = (
     CallSpec("list_due_waiting", "", lambda s: JobApi.list_due_waiting(s, WHEN, 200)),
     CallSpec("list_wait_expired", "", lambda s: JobApi.list_wait_expired(s, WHEN, 200)),
     CallSpec(
+        "list_waiting_cancel_requested", "", lambda s: JobApi.list_waiting_cancel_requested(s, 200)
+    ),
+    CallSpec(
         "list_terminal_job_ids_for_collection",
         "",
         lambda s: JobApi.list_terminal_job_ids_for_collection(s, COLLECTION_ID),
@@ -197,6 +200,13 @@ JOB_SPECS: tuple[CallSpec, ...] = (
         lambda s: JobApi.mark_failed(s, JOB_ID, "boom", WHEN, "node-1", "ocr", 3, "TimeoutError"),
     ),
     CallSpec("mark_running", "", lambda s: JobApi.mark_running(s, JOB_ID, "worker-1", 2, WHEN)),
+    CallSpec(
+        "mark_running",
+        "task-arguments",
+        lambda s: JobApi.mark_running(
+            s, JOB_ID, "worker-1", 1, WHEN, force=True, correlation_id="req-1"
+        ),
+    ),
     CallSpec(
         "mark_waiting",
         "",

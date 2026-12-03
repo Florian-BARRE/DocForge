@@ -10,7 +10,7 @@ import uuid
 from datetime import datetime
 
 # ====== Third-Party Library Imports ======
-from sqlalchemy import select, update
+from sqlalchemy import and_, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 # ====== Internal Project Imports ======
@@ -20,6 +20,13 @@ from ...tables import (
     Job,
     JobStageEvent,
     JobStatus,
+)
+
+# A claimable row: queued, or parked with no cancel requested (a WAITING row whose cancel was
+# requested is never run again: the quota resumer terminates it as CANCELLED).
+_CLAIMABLE = or_(
+    Job.status == JobStatus.PENDING,
+    and_(Job.status == JobStatus.WAITING, Job.cancel_requested.is_(False)),
 )
 
 
@@ -43,6 +50,9 @@ class JobLifecycleApi:
         worker_id: str,
         attempt: int,
         started_at: datetime,
+        *,
+        force: bool = False,
+        correlation_id: str | None = None,
     ) -> bool:
         """
         Claim an unclaimed job for a worker (PENDING or WAITING → RUNNING); report whether it took.
@@ -59,7 +69,8 @@ class JobLifecycleApi:
 
         Only an unclaimed row is claimable: PENDING (queued) or WAITING (parked until a provider
         quota opens again; its resume task claims it the same way, and a duplicate delivery of that
-        task loses the claim). A terminal row is never re-opened (a zombie re-delivery of a reaped
+        task loses the claim) whose cancel was not requested, so a cooperative cancel raised on a
+        job that then parked is never wiped by its resume. A terminal row is never re-opened (a zombie re-delivery of a reaped
         or cancelled job), and a RUNNING row already belongs to a worker (a duplicate delivery must not
         run it twice; a dead worker's row is recovered by the reaper, never silently re-run).
 
@@ -74,6 +85,8 @@ class JobLifecycleApi:
             worker_id (str): The claiming worker's id (the reaper's heartbeat key).
             attempt (int): arq's attempt counter.
             started_at (datetime): When the run starts.
+            force (bool): The task's ``force`` argument, recorded for a resume of this run.
+            correlation_id (str | None): The run's correlation id, recorded for a resume of it.
 
         Returns:
             bool: True when this call moved the job to RUNNING; False when the job is unknown or no
@@ -82,9 +95,11 @@ class JobLifecycleApi:
         """
         result = await session.execute(
             update(Job)
-            .where(Job.id == job_id, Job.status.in_(sorted(JobStatus.unclaimed())))
+            .where(Job.id == job_id, _CLAIMABLE)
             .values(
                 status=JobStatus.RUNNING,
+                force=force,
+                correlation_id=correlation_id,
                 worker_id=worker_id,
                 attempt=attempt,
                 started_at=started_at,

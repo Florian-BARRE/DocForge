@@ -63,6 +63,7 @@ FROZEN_PUBLIC_METHODS: frozenset[str] = frozenset(
         "list_with_names",
         "list_due_waiting",
         "list_wait_expired",
+        "list_waiting_cancel_requested",
         "mark_done",
         "mark_failed",
         "mark_running",

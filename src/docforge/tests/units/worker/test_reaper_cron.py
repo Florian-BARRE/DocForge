@@ -66,7 +66,9 @@ def _fake_context(
                 fail_lost_queued=fail_lost or AsyncMock(side_effect=lambda ids: list(ids)),
             ),
             job_waits=SimpleNamespace(
-                expire=AsyncMock(return_value=[]), list_due=AsyncMock(return_value=[])
+                expire=AsyncMock(return_value=[]),
+                cancel_requested=AsyncMock(return_value=[]),
+                list_due=AsyncMock(return_value=[]),
             ),
         ),
         logger=MagicMock(),

@@ -3,8 +3,10 @@
 # parks a running job whose provider quota is exhausted (``mark_waiting``); the quota resumer, in the
 # reaper's cron, lists the parked jobs that are due (``list_due``) and fails the ones that waited past
 # the ceiling (``expire``: job FAILED ``provider_quota_wait_expired``, its document FAILED, through
-# the shared terminate restricted to a still-WAITING row). The resume itself is the ordinary claim
-# (``JobsFacade.mark_running`` admits WAITING). Pure Postgres, via JobApi.
+# the shared terminate restricted to a still-WAITING row) and cancels the ones whose cooperative
+# cancel arrived after they parked (``cancel_requested``: job and document CANCELLED). The resume
+# itself is the ordinary claim (``JobsFacade.mark_running`` admits WAITING with no cancel requested).
+# Pure Postgres, via JobApi.
 
 # ====== Standard Library Imports ======
 import uuid
@@ -24,7 +26,9 @@ from .job_reaper_ops import JobReaperOps
 
 # The reason code stamped on a job whose wait lasted too long (a public failure category).
 WAIT_EXPIRED = "provider_quota_wait_expired"
-# The fixed message recorded on it: it names no provider, URL or key.
+# The fixed message recorded on a cancelled wait.
+_WAIT_CANCELLED_REASON = "cancelled while waiting for a provider quota"
+# The fixed message recorded on an expired one: it names no provider, URL or key.
 _WAIT_EXPIRED_REASON = (
     "the provider quota this job waited for did not open again within the longest allowed wait — "
     "re-run it once the quota is available"
@@ -104,23 +108,61 @@ class JobWaitFacade(LoggerClass):
         Returns:
             list[uuid.UUID]: The jobs failed as ``provider_quota_wait_expired``.
         """
-        failed: list[uuid.UUID] = []
         async with self._postgres.session() as session:
-            for job_id in await JobApi.list_wait_expired(session, waiting_since_before, limit):
-                job = await self._reaper.terminate(
-                    session,
-                    job_id,
-                    job_status=JobStatus.FAILED,
-                    doc_status=DocumentStatus.FAILED,
-                    reason=_WAIT_EXPIRED_REASON,
-                    error_type=WAIT_EXPIRED,
-                    from_statuses=(JobStatus.WAITING,),
-                )
-                if job is not None:
-                    failed.append(job_id)
+            job_ids = await JobApi.list_wait_expired(session, waiting_since_before, limit)
+        failed = await self._terminate(
+            job_ids, JobStatus.FAILED, DocumentStatus.FAILED, _WAIT_EXPIRED_REASON, WAIT_EXPIRED
+        )
         if failed:
             self.logger.warning(f"Failed {len(failed)} job(s) past the longest wait: {failed}")
         return failed
+
+    async def cancel_requested(self, limit: int) -> list[uuid.UUID]:
+        """
+        Cancel the WAITING jobs whose cooperative cancel was requested after they parked.
+
+        No worker holds a parked job to honour its flag, and the claim refuses it, so the cancel is
+        carried out here: job and document CANCELLED, restricted to a still-WAITING row.
+
+        Args:
+            limit (int): At most this many jobs per call.
+
+        Returns:
+            list[uuid.UUID]: The jobs cancelled.
+        """
+        async with self._postgres.session() as session:
+            job_ids = await JobApi.list_waiting_cancel_requested(session, limit)
+        cancelled = await self._terminate(
+            job_ids, JobStatus.CANCELLED, DocumentStatus.CANCELLED, _WAIT_CANCELLED_REASON, None
+        )
+        if cancelled:
+            self.logger.info(f"Cancelled {len(cancelled)} waiting job(s) on request: {cancelled}")
+        return cancelled
+
+    async def _terminate(
+        self,
+        job_ids: list[uuid.UUID],
+        job_status: JobStatus,
+        doc_status: DocumentStatus,
+        reason: str,
+        error_type: str | None,
+    ) -> list[uuid.UUID]:
+        """Terminate each still-WAITING job of ``job_ids`` (one transaction); return those that moved."""
+        ended: list[uuid.UUID] = []
+        async with self._postgres.session() as session:
+            for job_id in job_ids:
+                job = await self._reaper.terminate(
+                    session,
+                    job_id,
+                    job_status=job_status,
+                    doc_status=doc_status,
+                    reason=reason,
+                    error_type=error_type,
+                    from_statuses=(JobStatus.WAITING,),
+                )
+                if job is not None:
+                    ended.append(job_id)
+        return ended
 
 
 __all__ = ["JobWaitFacade", "WAIT_EXPIRED"]

@@ -2,8 +2,7 @@
 # JobsFacade — the ingestion-observability surface (job lifecycle, stage-event timeline, dashboard
 # queries, reaper), each call in its own transaction. A thin orchestrator: every public method
 # delegates to JobQueryOps (reads), JobLifecycleOps (writes), JobReaperOps (force-termination) or
-# JobLostQueueOps (queued jobs the queue lost);
-# the public names and signatures are the contract callers rely on. Pure Postgres, via JobApi.
+# JobLostQueueOps (lost queued jobs); its public names and signatures are the callers' contract.
 
 # ====== Standard Library Imports ======
 import uuid
@@ -216,10 +215,19 @@ class JobsFacade(LoggerClass):
         return await self._lifecycle.create_metadata_sync(document_id, collection_id)
 
     async def mark_running(
-        self, job_id: uuid.UUID, worker_id: str, attempt: int, started_at: datetime
+        self,
+        job_id: uuid.UUID,
+        worker_id: str,
+        attempt: int,
+        started_at: datetime,
+        *,
+        force: bool = False,
+        correlation_id: str | None = None,
     ) -> bool:
-        """Claim a PENDING job for a worker; False when it is no longer claimable (do not run it)."""
-        return await self._lifecycle.mark_running(job_id, worker_id, attempt, started_at)
+        """Claim an unclaimed job and record its task arguments; False: do not run it."""
+        return await self._lifecycle.mark_running(
+            job_id, worker_id, attempt, started_at, force=force, correlation_id=correlation_id
+        )
 
     async def set_progress(self, job_id: uuid.UUID, current_stage: str, progress: int) -> None:
         """Report the current stage and coarse progress."""
@@ -351,7 +359,7 @@ class JobsFacade(LoggerClass):
     async def force_terminate(
         self, job_id: uuid.UUID, reason: str, *, queued_only: bool = False
     ) -> Job | None:
-        """Immediately CANCEL a job and its document (only while PENDING with ``queued_only``)."""
+        """Immediately CANCEL a job and its document (only while unclaimed with ``queued_only``)."""
         return await self._reaper.force_terminate(job_id, reason, queued_only=queued_only)
 
     async def reap_stale(
@@ -368,12 +376,8 @@ class JobsFacade(LoggerClass):
         rebuild_job_timeout_seconds: float | None = None,
     ) -> list[uuid.UUID]:
         """Fail every RUNNING job on a LIVE worker whose age blew past its own job timeout — the watchdog."""
-        return await self._reaper.reap_over_job_timeout(
-            default_job_timeout_seconds,
-            grace_seconds,
-            heartbeat_stale_seconds,
-            rebuild_job_timeout_seconds,
-        )
+        timeouts = (default_job_timeout_seconds, grace_seconds, heartbeat_stale_seconds)
+        return await self._reaper.reap_over_job_timeout(*timeouts, rebuild_job_timeout_seconds)
 
     async def reclaim_worker_jobs(self, worker_id: str) -> list[uuid.UUID]:
         """Fail this worker id's own leftover RUNNING jobs — SAME-HOSTNAME restart hygiene only."""

@@ -115,6 +115,8 @@ async def test_mark_waiting_parks_only_a_running_ingest_job() -> None:
     assert wait == 2
     park, stage, document = statements
     assert "job.status = 'running'" in park and "job.kind = 'ingest'" in park
+    # A job whose cooperative cancel was requested is never parked: the worker honours the cancel.
+    assert "job.cancel_requested IS false" in park
     assert "status='waiting'" in park and "worker_id=NULL" in park
     # The first wait sets wait_since; a later wait keeps it (the ceiling counts from the first).
     assert "wait_since=coalesce(job.wait_since" in park
@@ -138,6 +140,7 @@ async def test_the_due_and_expired_reads_are_bounded_waiting_only() -> None:
 
     due, expired = (_compiled(statement) for statement in session.statements)
     assert "job.status = 'waiting'" in due and "job.wait_resume_at <=" in due
+    assert "job.cancel_requested IS false" in due and "job.force" in due
     assert "LIMIT 200" in due
     assert "job.status = 'waiting'" in expired and "job.wait_since <" in expired
     assert "LIMIT 200" in expired

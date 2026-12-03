@@ -11,14 +11,17 @@
 # ``uq_job_active_rebuild_per_collection``) are recreated with 'waiting' in their predicate, so a
 # document with a waiting job can never get a second active job. The wait itself is six new columns on
 # ``job``: ``wait_reason`` (a reason code), ``wait_resume_at``, ``wait_since`` (the start of the first
-# wait), ``wait_count`` (NOT NULL, server default 0), ``wait_scope`` (JSONB) and ``wait_stage``. The
+# wait), ``wait_count`` (NOT NULL, server default 0), ``wait_scope`` (JSONB) and ``wait_stage``; two
+# more keep the task arguments a resumed run replays (``force``, NOT NULL, server default false, and
+# ``correlation_id``), since a resume task is queued again from the row, not from the lost message. The
 # status values need no DDL: "waiting" (7 chars) fits ``job.status`` (VARCHAR(9)) and
 # ``document.status`` (VARCHAR(10)), and ``value_enum`` adds no CHECK constraint.
 #
 # Data safety: SAFE upgrade (nullable columns, one constant server default: no table rewrite on
 # PostgreSQL 11+; the three indexes are rebuilt, a short lock on ``job``). Before this revision no row
 # can be 'waiting', so the recreated indexes accept every existing row. The DOWNGRADE first fails every
-# WAITING job (its document FAILED, re-ingestable), since the previous code knows no such state and
+# WAITING job (its document FAILED, re-ingestable; ``error_type`` 'schema_downgraded', a generic
+# "must be run again" category, not the quota-expiry one), since the previous code knows no such state and
 # its indexes would leave a waiting job outside the active-job guard; then it restores the previous
 # predicates and drops the columns. Only the record of the waits is lost.
 
@@ -74,6 +77,12 @@ def upgrade() -> None:
         sa.Column("wait_scope", postgresql.JSONB(astext_type=sa.Text()), nullable=True),
     )
     op.add_column("job", sa.Column("wait_stage", sa.String(length=64), nullable=True))
+    # 1b. The task arguments a resumed run replays, written by the claim.
+    op.add_column(
+        "job",
+        sa.Column("force", sa.Boolean(), server_default=sa.text("false"), nullable=False),
+    )
+    op.add_column("job", sa.Column("correlation_id", sa.String(length=128), nullable=True))
     # 2. A waiting job stays live: it keeps its document (and a rebuild's collection) locked.
     _recreate_active_indexes(_NEW_ACTIVE)
 
@@ -84,13 +93,15 @@ def downgrade() -> None:
     op.execute("UPDATE document SET status = 'failed' WHERE status = 'waiting'")
     op.execute(
         "UPDATE job SET status = 'failed', finished_at = now(), "
-        "error_type = 'provider_quota_wait_expired', "
+        "error_type = 'schema_downgraded', "
         "error = 'the job was waiting for a provider quota when the schema was downgraded — re-run it' "
         "WHERE status = 'waiting'"
     )
     # 2. The previous predicates, then the previous ``job`` shape.
     _recreate_active_indexes(_OLD_ACTIVE)
     for column in (
+        "correlation_id",
+        "force",
         "wait_stage",
         "wait_scope",
         "wait_count",

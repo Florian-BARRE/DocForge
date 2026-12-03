@@ -100,7 +100,7 @@ async def reap_stuck_jobs(ctx: dict[str, Any]) -> list[str]:
     # 4. WAITING: fail the waits past their ceiling, queue again the due ones the queue lost.
     resumer = QuotaResumer(CONTEXT.database, ctx.get("redis"), _LOST_QUEUED_MAX_SCAN)
     outcome = await resumer.run(datetime.now(UTC))
-    reaped = reaped + outcome.expired
+    reaped = reaped + outcome.expired + outcome.cancelled
     return [str(job_id) for job_id in reaped]
 
 

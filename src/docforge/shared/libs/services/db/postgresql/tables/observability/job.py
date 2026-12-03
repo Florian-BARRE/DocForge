@@ -229,6 +229,14 @@ class Job(Base, UUIDPrimaryKey, TimestampedMixin):
     )
     wait_scope: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
     wait_stage: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # The task arguments a resumed run must replay (migration c4d8e2f6a9b1), written by the claim:
+    # ``force`` (the run bypasses the stage cache) and the run's ``correlation_id`` (its logs keep
+    # the id of the request that started it). A job only waits after a claim, so a parked job always
+    # carries them.
+    force: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default=text("false"), default=False
+    )
+    correlation_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
 
 
 __all__ = ["Job", "JobKind", "JobStatus"]

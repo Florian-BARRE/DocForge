@@ -28,3 +28,15 @@ async def test_refused_claim_stops_before_any_work(make_harness) -> None:
     # Only the dequeue read and the refused claim: the document is not flipped to PROCESSING, nothing
     # is rehydrated or run, and no terminal write (DONE, FAILED, CANCELLED) touches the cancelled row.
     assert harness.calls == ["jobs.get", "jobs.mark_running"]
+
+
+async def test_the_claim_records_the_task_arguments_a_resume_replays(make_harness) -> None:
+    harness = make_harness()
+
+    await harness.run_ingest(force=True)
+
+    # A parked job's resume task is rebuilt from the row: the claim writes the run's force flag and
+    # its correlation id (the one bound by with_correlation, None outside it).
+    claim = harness.kwargs_of("jobs.mark_running")
+    assert claim["force"] is True
+    assert "correlation_id" in claim
