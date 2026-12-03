@@ -6,6 +6,7 @@
 
 # ====== Standard Library Imports ======
 import asyncio
+from datetime import timedelta
 
 # ====== Third-Party Library Imports ======
 from arq import create_pool
@@ -17,6 +18,10 @@ from loggerplusplus import LoggerClass
 # ====== Internal Project Imports ======
 from shared_libs.observability import CorrelationContext
 
+# A preview message carries the uploaded bytes (up to PREVIEW_MAX_BYTES) and Redis runs without
+# eviction: it keeps arq's own 24h expiry, never the long one the tracked jobs get from the pool.
+_PREVIEW_EXPIRES = timedelta(hours=24)
+
 
 class QueueClient(LoggerClass):
     """Lazy arq pool + the typed enqueue calls the routers use."""
@@ -26,7 +31,7 @@ class QueueClient(LoggerClass):
         Args:
             redis_url (str): The Redis DSN the worker listens on.
             job_expires_seconds (int): How long a queued message may wait for a worker before arq
-                drops it unrun (applied to every enqueue through the pool).
+                drops it unrun (the pool default; a preview message overrides it with 24h).
         """
         LoggerClass.__init__(self)
         self._settings = RedisSettings.from_dsn(redis_url)
@@ -161,7 +166,8 @@ class QueueClient(LoggerClass):
         The uploaded bytes (already size-capped at the endpoint) ride THROUGH the queue so the general
         case works without any S3 staging or a transient DB table — the result lives only in Redis
         under ``preview_id`` with a short TTL. As with every enqueue call, no reserved arq control
-        kwarg rides as a task arg: ``_job_id`` sets the pollable id and is the sole control kwarg.
+        kwarg rides as a task arg: ``_job_id`` sets the pollable id and ``_expires`` keeps the message
+        (it carries the uploaded bytes) to arq's 24h default instead of the pool's long expiry.
 
         Args:
             preview_id (str): The pollable preview id — also the arq ``_job_id`` (keys the result).
@@ -185,6 +191,7 @@ class QueueClient(LoggerClass):
             blob_override,
             max_chunks,
             _job_id=preview_id,
+            _expires=_PREVIEW_EXPIRES,
             **self.__correlation_kwargs(),
         )
         self.logger.info(
@@ -301,12 +308,14 @@ class QueueClient(LoggerClass):
         """
         Return the arq queue backlog — jobs enqueued but not yet claimed by a worker.
 
-        arq holds queued job ids in a Redis sorted set (the default queue name); its cardinality is the
-        unclaimed backlog (a worker removes the id from this set the moment it claims the job). Read for
-        the /metrics ``docforge_arq_queue_depth`` gauge.
+        arq holds job ids in a Redis sorted set (the default queue name) from their enqueue until they
+        FINISH: a claimed, running or retry-deferred job keeps its member (arq 0.28 removes it in
+        ``finish_job``), so the cardinality counts the queued AND the in-flight jobs. The worker's
+        lost-queued reaper pass relies on exactly that. Read for the /metrics
+        ``docforge_arq_queue_depth`` gauge.
 
         Returns:
-            int: The number of queued, unclaimed jobs (0 when the queue is empty).
+            int: The number of queued or in-flight jobs (0 when the queue is empty).
         """
         # 1. One Redis round-trip: the queue sorted set's cardinality is the pending backlog.
         pool = await self.__get_pool()

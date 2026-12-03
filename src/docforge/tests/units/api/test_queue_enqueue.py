@@ -59,3 +59,37 @@ async def test_pool_carries_the_configured_message_expiry(fastapi_app, monkeypat
     await client.enqueue_ingest("doc-1", "job-1")
 
     assert created.await_args.kwargs["expires_extra_ms"] == 1209600 * 1000
+
+
+async def test_tracked_messages_get_the_long_expiry_and_previews_24h(
+    fastapi_app, monkeypatch
+) -> None:
+    # A preview message carries the uploaded bytes and Redis runs without eviction: only the tracked
+    # jobs (whose rows the reaper watches) may wait 14 days; a preview keeps arq's 24h.
+    import fakeredis  # noqa: PLC0415
+    from arq.connections import ArqRedis  # noqa: PLC0415
+    from arq.constants import job_key_prefix  # noqa: PLC0415
+
+    import backend.utils.queue as queue_module  # noqa: PLC0415
+
+    fake = fakeredis.FakeAsyncRedis()
+
+    async def _create_pool(_settings, *, expires_extra_ms):
+        return ArqRedis(connection_pool=fake.connection_pool, expires_extra_ms=expires_extra_ms)
+
+    monkeypatch.setattr(queue_module, "create_pool", _create_pool)
+    client = QueueClient("redis://localhost:6379", job_expires_seconds=1209600)
+    try:
+        await client.enqueue_ingest("doc-1", "job-1")
+        await client.enqueue_preview("preview-1", "coll-1", None, b"x", {}, "f.pdf", None, None)
+        ttls = {}
+        async for key in fake.scan_iter(job_key_prefix + "*"):
+            ttls[key.decode()] = await fake.pttl(key)
+    finally:
+        await fake.aclose()
+
+    day_ms = 86_400_000
+    preview_ttl = ttls.pop(job_key_prefix + "preview-1")
+    (ingest_ttl,) = ttls.values()
+    assert 13 * day_ms < ingest_ttl <= 14 * day_ms
+    assert 0 < preview_ttl <= day_ms

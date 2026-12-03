@@ -126,3 +126,9 @@ queue, or a message older than `QUEUE_JOB_EXPIRES_SECONDS`) is failed by the wor
 `lost_from_queue` once it is older than `WORKER_REAP_STALE_SECONDS`: its locks are released and its
 document is re-ingestable. Keep the reaper on (`WORKER_REAP_ENABLED=true`) outside debugging; with it
 off, only a manual cancel releases a lost or orphaned job.
+
+The lost-queued pass reads the queue with `ZCARD` and `ZRANGE` on `arq:queue`, then `STRLEN` (pipelined)
+and `MGET` on the `arq:job:*` definitions, in chunks of 200, skipping any definition over 16 KiB. A
+Redis that restricts commands (an ACL, a managed offering) must allow these four for the worker's user,
+on top of what arq itself needs. A queue deeper than 50 000 members, or a Redis error, skips the pass
+for that tick; the other reaper passes still run.

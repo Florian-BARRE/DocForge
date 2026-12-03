@@ -4,7 +4,7 @@
 # pass: old PENDING rows the arq queue no longer carries (Redis restarted, or an expired message) are
 # failed, a row the queue still carries is left alone, the queue is not read when no row is old
 # enough, and a queue that cannot be read skips only that pass. Every façade is mocked; the queue is a
-# fake Redis holding real arq job payloads.
+# fakeredis queue holding real arq job payloads.
 
 # ====== Standard Library Imports ======
 import sys
@@ -13,24 +13,21 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
 # ====== Third-Party Library Imports ======
+import fakeredis
+from arq.connections import ArqRedis
+from arq.constants import default_queue_name, job_key_prefix
 from arq.jobs import serialize_job
 from jobs_settings_fake import reaper_settings
 
 
-class _FakeQueueRedis:
-    """The few arq Redis reads the queue snapshot makes, over an in-memory queue."""
-
-    def __init__(self, payloads: dict[str, bytes | None]) -> None:
-        self._payloads = payloads
-
-    async def zcard(self, _name: str) -> int:
-        return len(self._payloads)
-
-    async def zrange(self, _name: str, _start: int, _end: int) -> list[bytes]:
-        return [member.encode() for member in self._payloads]
-
-    async def mget(self, keys: list[str]) -> list[bytes | None]:
-        return [self._payloads.get(key.removeprefix("arq:job:")) for key in keys]
+async def _queue_redis(payloads: dict[str, bytes | None]) -> ArqRedis:
+    """An arq Redis over fakeredis whose queue holds ``payloads`` (None: the definition expired)."""
+    redis = ArqRedis(connection_pool=fakeredis.FakeAsyncRedis().connection_pool)
+    for member, payload in payloads.items():
+        await redis.zadd(default_queue_name, {member: 0})
+        if payload is not None:
+            await redis.set(job_key_prefix + member, payload)
+    return redis
 
 
 def _queued(function: str, *args: str) -> bytes:
@@ -149,7 +146,7 @@ async def test_lost_queued_job_is_failed_and_a_carried_one_kept(
         fail_lost=fail_lost,
     )
     monkeypatch.setattr(reaper, "CONTEXT", context)
-    redis = _FakeQueueRedis(
+    redis = await _queue_redis(
         {
             "m1": _queued("ingest_document", "doc-1", str(carried)),
             "m2": _queued("rebuild_collection_index", "coll-1", str(rebuild)),
@@ -209,7 +206,7 @@ async def test_lost_queued_pass_ignores_untracked_and_undecodable_messages(
         enabled=True, reap_stale=AsyncMock(return_value=[]), pending=[row], fail_lost=fail_lost
     )
     monkeypatch.setattr(reaper, "CONTEXT", context)
-    redis = _FakeQueueRedis(
+    redis = await _queue_redis(
         {
             # An untracked task whose 2nd argument happens to be the row id, and garbage bytes.
             "m1": _queued("export_collection", "coll-1", str(row)),
