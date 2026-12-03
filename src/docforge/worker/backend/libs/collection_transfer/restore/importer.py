@@ -18,8 +18,6 @@
 from __future__ import annotations
 
 import uuid
-from collections.abc import Callable
-from dataclasses import dataclass
 from typing import Any
 
 # ====== Third-Party Library Imports ======
@@ -31,32 +29,19 @@ from shared_libs.pipelines.ingest import BlobNormalizationError, BlobNormalizer
 from shared_libs.pipelines.validation import BlobStructureValidator, BlobValidationError
 from shared_libs.public_models import FieldScope
 from shared_libs.services.db.facades import CollectionTransferFacade
-from shared_libs.services.db.postgresql.tables import Blob, Collection, MetadataField
-from shared_libs.services.db.qdrant import QdrantPoint, SparseVec, VectorNames
-from shared_libs.services.db.s3 import S3Object
+from shared_libs.services.db.postgresql.tables import Collection, MetadataField
+from shared_libs.services.db.qdrant import QdrantPoint, SparseVec
 
 # ====== Local Project Imports ======
 from ..bundle import BundleReader
-from ..manifest import CollectionContractModel, TransferCounts, is_supported_version
+from ..manifest import CollectionContractModel, TransferCounts
 from ..paths import BundlePaths
 from .content_sparse import ImportContentSparse
+from .import_result import CollectionImportError, ImportResult, ProgressFn
+from .point_restorer import PointRestorer
 from .remap import RemapBuilder, RemapContext
+from .row_restorer import RowRestorer
 from .rows import RowDeserializer
-
-ProgressFn = Callable[[str, int], None]
-
-
-@dataclass(slots=True)
-class ImportResult:
-    """The outcome of a successful import — the new collection and its restored counts."""
-
-    collection_id: uuid.UUID
-    collection_name: str
-    counts: dict[str, int]
-
-
-class CollectionImportError(Exception):
-    """Raised when a bundle cannot be imported (unsupported version, missing data, restore failure)."""
 
 
 class CollectionImporterV1:
@@ -90,9 +75,11 @@ class CollectionImporterV1:
         self._facade = facade
         self._reader = reader
         self._progress = progress or (lambda _stage, _pct: None)
-        self._point_batch = point_batch
-        self._blob_batch_bytes = blob_batch_bytes
         self._blob_validator = blob_validator or BlobStructureValidator()
+        self._rows = RowRestorer(facade, reader, blob_batch_bytes=blob_batch_bytes)
+        self._points = PointRestorer(
+            facade, reader, point_batch=point_batch, to_point=self._to_point
+        )
         # Whether the bundle's content sparse vectors must be re-encoded (set from its contract).
         self._content_sparse_needed = False
 
@@ -276,20 +263,18 @@ class CollectionImporterV1:
         self._progress("blobs", 20)
 
         # 2. The catalogue + document-scope metadata + pages.
-        counts["documents"] = await self._restore_table(
+        counts["documents"] = await self._rows.table(
             BundlePaths.DOCUMENTS, ctx, lambda d, c: RowDeserializer.document(d, collection_id, c)
         )
-        await self._restore_metadata(BundlePaths.DOCUMENT_METADATA, ctx, chunk_scope=False)
-        counts["pages"] = await self._restore_table(BundlePaths.PAGES, ctx, RowDeserializer.page)
+        await self._rows.metadata(BundlePaths.DOCUMENT_METADATA, ctx, chunk_scope=False)
+        counts["pages"] = await self._rows.table(BundlePaths.PAGES, ctx, RowDeserializer.page)
         self._progress("documents", 40)
 
         # 3. The IR — blocks, then their details, then enrichments (each a full-table tx).
-        counts["blocks"] = await self._restore_table(
-            BundlePaths.IR_BLOCKS, ctx, RowDeserializer.block
-        )
-        await self._restore_table(BundlePaths.IR_TABLES, ctx, RowDeserializer.block_table)
-        await self._restore_table(BundlePaths.IR_FIGURES, ctx, RowDeserializer.block_figure)
-        counts["enrichments"] = await self._restore_table(
+        counts["blocks"] = await self._rows.table(BundlePaths.IR_BLOCKS, ctx, RowDeserializer.block)
+        await self._rows.table(BundlePaths.IR_TABLES, ctx, RowDeserializer.block_table)
+        await self._rows.table(BundlePaths.IR_FIGURES, ctx, RowDeserializer.block_figure)
+        counts["enrichments"] = await self._rows.table(
             BundlePaths.IR_ENRICHMENTS, ctx, RowDeserializer.block_enrichment
         )
         self._progress("ir", 60)
@@ -298,14 +283,16 @@ class CollectionImporterV1:
         #    ir_enrichment_attempts / entity_mentions files (both write-dead tables, since removed);
         #    they are simply not restored — the reader never reads them, and the manifest's retained
         #    entity_mentions count stays 0, so reconciliation holds (0 == 0).
-        counts["chunks"] = await self._restore_table(BundlePaths.CHUNKS, ctx, RowDeserializer.chunk)
-        await self._restore_table(BundlePaths.CHUNK_BLOCKS, ctx, RowDeserializer.chunk_block)
-        await self._restore_metadata(BundlePaths.CHUNK_METADATA, ctx, chunk_scope=True)
+        counts["chunks"] = await self._rows.table(BundlePaths.CHUNKS, ctx, RowDeserializer.chunk)
+        await self._rows.table(BundlePaths.CHUNK_BLOCKS, ctx, RowDeserializer.chunk_block)
+        await self._rows.metadata(BundlePaths.CHUNK_METADATA, ctx, chunk_scope=True)
         self._progress("chunks", 80)
 
         # 5. The vectors — the point id is the chunk's NEW id (kept == chunk.id), and its payload
         #    document_id is remapped too, so search resolves back to the restored rows.
-        counts["points"] = await self._restore_points(collection_id, ctx, dense_dim)
+        counts["points"] = await self._points.restore(
+            collection_id, ctx, dense_dim, content_sparse_needed=self._content_sparse_needed
+        )
         self._progress("vectors", 98)
         return counts
 
@@ -338,136 +325,12 @@ class CollectionImporterV1:
             )
 
     async def _restore_blobs(self) -> int:
-        """Register the blob rows + upload their content-verified bytes, STREAMED in bounded batches.
-
-        The bundle can carry up to IMPORT_MAX_BUNDLE_BYTES of blob bytes; reading them all into memory
-        before a single store would make the whole bundle resident at once. Instead this accumulates
-        blob bytes only up to ``_blob_batch_bytes`` (one blob always fits, however large), flushes that
-        batch to S3 + the registry, releases it, and continues — so peak resident memory is bounded by
-        one batch, mirroring the exporter's one-blob-at-a-time streaming. Each ``store_blobs`` is
-        idempotent (dedup by content hash) and a partial-then-failed import is cleaned by the rollback.
+        """Restore the blobs, streamed in bounded byte-budget batches (see ``RowRestorer.blobs``).
 
         Returns:
             int: How many blob registry rows were restored (for the manifest reconciliation).
         """
-        objects: list[S3Object] = []
-        rows: list[Blob] = []
-        pending_bytes = 0
-        restored = 0
-        for data in self._reader.iter_rows(BundlePaths.BLOBS):
-            blob = RowDeserializer.blob(data)
-
-            # Content-addressing invariant: a blob's storage key IS its content hash (see the upload
-            # and cache paths). NEVER trust the bundle's own s3_key — a tampered bundle can set it to
-            # a VICTIM object's key while carrying attacker bytes, and read_blob only verifies the
-            # content_hash, not the key, so the put would overwrite that victim object. Pin both the
-            # uploaded object key and the registered row to the content hash: an import can then only
-            # ever write to its own content address. A legitimate bundle already has them equal.
-            if blob.s3_key != blob.content_hash:
-                self.logger.warning(
-                    f"Bundle blob s3_key '{blob.s3_key}' != content_hash '{blob.content_hash}' — "
-                    f"pinning to the content hash (content-addressing invariant)."
-                )
-                blob.s3_key = blob.content_hash
-
-            content = self._reader.read_blob(blob.content_hash)
-            rows.append(blob)
-            objects.append(
-                S3Object(key=blob.content_hash, data=content, content_type=blob.mime_type)
-            )
-            pending_bytes += len(content)
-            restored += 1
-
-            # Flush once the byte budget is reached, then release the batch so it can be reclaimed.
-            if pending_bytes >= self._blob_batch_bytes:
-                await self._facade.store_blobs(objects, rows)
-                objects, rows, pending_bytes = [], [], 0
-
-        if objects:
-            await self._facade.store_blobs(objects, rows)
-        return restored
-
-    async def _restore_table(
-        self, path: str, ctx: RemapContext, deserialize: Callable[[dict, RemapContext], Any]
-    ) -> int:
-        """Stream one table file, deserialize+remap every row, insert it in ONE tx; return the count."""
-        rows = [deserialize(data, ctx) for data in self._reader.iter_rows(path)]
-        await self._facade.restore_rows(rows)
-        return len(rows)
-
-    async def _restore_metadata(self, path: str, ctx: RemapContext, *, chunk_scope: bool) -> None:
-        """Restore metadata rows, remapping the owner id + field_name → new field id (dropping unknown)."""
-        rows = []
-        for data in self._reader.iter_rows(path):
-            row = (
-                RowDeserializer.chunk_metadata(data, ctx)
-                if chunk_scope
-                else RowDeserializer.document_metadata(data, ctx)
-            )
-            if row is not None:
-                rows.append(row)
-        await self._facade.restore_rows(rows)
-
-    async def _restore_points(
-        self, collection_id: uuid.UUID, ctx: RemapContext, dense_dim: int
-    ) -> int:
-        """Ensure the vector space and upsert every point under its REMAPPED id; return the count.
-
-        Every metadata sparse vector (``meta_*_bm25``) is DROPPED from the bundle points and
-        re-encoded through the imported collection's configured sparse provider once all points are
-        in: a bundle from an older engine may carry them in another encoding (e.g. local BM25 under a
-        bge_server sparse config), and copying them would mix encoders. Content and dense vectors
-        travel as they are — except the content sparse vector when the bundle cannot vouch for its
-        encoder (``ImportContentSparse``): it is re-encoded from the chunk text per batch. Both
-        re-encodes are best-effort (a down sparse provider leaves the meta vectors absent, repairable
-        with the meta-vector backfill, and keeps the bundle's content vectors with needs_reindex
-        raised) — they never fail an import already written.
-        """
-        content_sparse = ImportContentSparse(self._facade, collection_id)
-        batch: list[QdrantPoint] = []
-        ensured = False
-        dropped = False
-        restored = 0
-        for record in self._reader.iter_rows(BundlePaths.POINTS):
-            point = self._to_point(record, ctx)
-            if point is None:
-                continue
-            if not ensured:
-                await self._facade.ensure_vector_space(collection_id, dense_dim)
-                if self._content_sparse_needed:
-                    await content_sparse.prepare()
-                ensured = True
-            for vector in [name for name in point.sparse if VectorNames.is_field_sparse(name)]:
-                point.sparse.pop(vector)
-                dropped = True
-            batch.append(point)
-            restored += 1
-            if len(batch) >= self._point_batch:
-                await content_sparse.apply(batch)
-                await self._facade.upsert_points(collection_id, batch)
-                batch = []
-        if batch:
-            await content_sparse.apply(batch)
-            await self._facade.upsert_points(collection_id, batch)
-        await content_sparse.finish()
-        if dropped:
-            await self.__reencode_meta_lexical(collection_id)
-        return restored
-
-    async def __reencode_meta_lexical(self, collection_id: uuid.UUID) -> None:
-        """Re-encode the metadata lexical vectors through the sparse provider (best-effort)."""
-        try:
-            documents, points = await self._facade.reencode_meta_lexical_vectors(collection_id)
-            self.logger.info(
-                f"Re-encoded the metadata lexical vectors on {points} point(s) of {documents} "
-                f"document(s) through the configured sparse provider (bundle copies dropped)"
-            )
-        except Exception as exc:  # noqa: BLE001 — the import is written; this is a repairable gap.
-            self.logger.warning(
-                f"Metadata lexical re-encode failed after import of {collection_id} "
-                f"({ValidationMessage.describe(exc)}) — run "
-                f"the meta-vector backfill once the sparse provider is reachable"
-            )
+        return await self._rows.blobs()
 
     @classmethod
     def _to_point(cls, record: dict[str, Any], ctx: RemapContext) -> QdrantPoint | None:
@@ -506,40 +369,4 @@ class CollectionImporterV1:
         return QdrantPoint(point_id=str(new_chunk_id), payload=payload, dense=dense, sparse=sparse)
 
 
-# The importer registry — format_version → the class that reads it. A V2 adds its entry + migrator.
-_IMPORTERS: dict[int, type[CollectionImporterV1]] = {1: CollectionImporterV1}
-
-
-def get_importer(
-    format_version: int,
-    facade: CollectionTransferFacade,
-    reader: BundleReader,
-    *,
-    progress: ProgressFn | None = None,
-) -> CollectionImporterV1:
-    """
-    Resolve the importer for a bundle's format version (the version-dispatch seam).
-
-    Args:
-        format_version (int): The manifest's format version.
-        facade (CollectionTransferFacade): The store gateway.
-        reader (BundleReader): The validated bundle reader.
-        progress (ProgressFn | None): Optional progress callback.
-
-    Returns:
-        CollectionImporterV1: The importer that can read this version.
-
-    Raises:
-        CollectionImportError: When no importer is registered for the version.
-    """
-    if not is_supported_version(format_version) or format_version not in _IMPORTERS:
-        raise CollectionImportError(f"no importer for bundle format_version {format_version}")
-    return _IMPORTERS[format_version](facade, reader, progress=progress)
-
-
-__all__ = [
-    "CollectionImporterV1",
-    "CollectionImportError",
-    "ImportResult",
-    "get_importer",
-]
+__all__ = ["CollectionImporterV1"]
