@@ -35,14 +35,16 @@ class OcrPaddleNode(BaseOcrNode):
     Config = OcrPaddleConfig
 
     async def preflight(self) -> None:
-        """Verify the sidecar is reachable before any spend — probes its ``/health`` route."""
+        """Verify the sidecar can serve before any spend: its ``/health`` must answer 200.
+
+        paddle_server answers 503 while its pipelines build (or after a failed build).
+        """
         config: OcrPaddleConfig = self.config
-        await EndpointReachability.check(
+        await EndpointReachability.check_ready(
             node_kind=self.KIND,
             base_url=config.base_url,
             api_key=config.api_key,
             timeout_seconds=config.preflight_timeout_seconds,
-            path="/health",
         )
 
     async def _read(self, image: bytes, language: str) -> tuple[str, float]:

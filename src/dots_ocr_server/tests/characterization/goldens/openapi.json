@@ -1,9 +1,38 @@
 {
   "components": {
     "schemas": {
-      "HealthResponse": {
-        "description": "Response model of the GET /health liveness + readiness probe.\n\n`status` and `device` stay plain strings on the wire (the enumerations above give their values),\nso the OpenAPI document of a server does not change shape.\n\nAttributes:\n    status (str): \"ok\" when ready, \"loading\" during startup, \"unhealthy\" when unserviceable.\n    ready (bool): True only when the host can serve inference.\n    detail (str | None): Reason the service is not ready (diagnostics only); None on \"ok\".\n    device (str): Runtime compute device: \"cuda\" when a GPU is present, else \"cpu\".",
+      "ComponentHealth": {
+        "description": "One part of the hosted model in GET /health.\n\nAttributes:\n    name (str): The part's name (\"PP-StructureV3\", \"BGE-M3 embed model\").\n    state (str): One of the `ComponentState` values.",
         "properties": {
+          "name": {
+            "description": "Name of the model part.",
+            "title": "Name",
+            "type": "string"
+          },
+          "state": {
+            "description": "'pending', 'loading', 'ready', 'failed', or 'lazy' (built on first request).",
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "state"
+        ],
+        "title": "ComponentHealth",
+        "type": "object"
+      },
+      "HealthResponse": {
+        "description": "Response model of the GET /health liveness + readiness probe.\n\n`status` and `device` stay plain strings on the wire (the enumerations above give their values),\nso the OpenAPI document of a server does not change shape.\n\nAttributes:\n    status (str): \"ok\" when ready, \"loading\" during startup, \"unhealthy\" when unserviceable.\n    ready (bool): True only when the host can serve inference.\n    detail (str | None): Reason the service is not ready (diagnostics only); None on \"ok\".\n    device (str): Runtime compute device: \"cuda\" when a GPU is present, else \"cpu\".\n    load (LoadHealth | None): The background model build; None from a server that does not\n        report it.\n    components (list[ComponentHealth]): The state of each part of the hosted model, in build\n        order.",
+        "properties": {
+          "components": {
+            "description": "State of each part of the hosted model, in build order.",
+            "items": {
+              "$ref": "#/components/schemas/ComponentHealth"
+            },
+            "title": "Components",
+            "type": "array"
+          },
           "detail": {
             "anyOf": [
               {
@@ -20,6 +49,17 @@
             "description": "Runtime compute device: 'cuda' when a GPU is present, else 'cpu'.",
             "title": "Device",
             "type": "string"
+          },
+          "load": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LoadHealth"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The background model build."
           },
           "ready": {
             "description": "True when the host can serve inference.",
@@ -38,6 +78,33 @@
           "device"
         ],
         "title": "HealthResponse",
+        "type": "object"
+      },
+      "LoadHealth": {
+        "description": "The background model build in GET /health.\n\nAttributes:\n    state (str): One of the `LoadState` values: \"not_started\", \"loading\", \"loaded\", \"failed\".\n    elapsed_seconds (float | None): Seconds spent building so far, or the build's total once it\n        settled; None before it started.",
+        "properties": {
+          "elapsed_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Seconds spent building so far, or in total once settled.",
+            "title": "Elapsed Seconds"
+          },
+          "state": {
+            "description": "'not_started', 'loading', 'loaded' or 'failed'.",
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state"
+        ],
+        "title": "LoadHealth",
         "type": "object"
       },
       "ParseBlockResponse": {
@@ -208,7 +275,7 @@
   "paths": {
     "/health": {
       "get": {
-        "description": "Liveness + readiness probe.\n\nArgs:\n    response (Response): FastAPI response object used to set the HTTP status code.\n\nReturns:\n    HealthResponse: 200 \"ok\" when ready; 503 \"unhealthy\" or \"loading\" otherwise.",
+        "description": "Liveness + readiness probe.\n\nArgs:\n    response (Response): FastAPI response object used to set the HTTP status code.\n\nReturns:\n    HealthResponse: 200 \"ok\" when ready; 503 \"unhealthy\" (blocker, failed build) or\n        \"loading\" otherwise.",
         "operationId": "handle_health_get",
         "responses": {
           "200": {

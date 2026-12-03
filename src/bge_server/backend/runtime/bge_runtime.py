@@ -1,10 +1,14 @@
 # ====== Code Summary ======
-# BgeRuntime: the async half of the BGE service lifecycle. The core ModelServer lifespan validates the
-# config and loads the models (sync hooks); BgeRuntime then builds and starts the dynamic-batching
-# engine, runs the best-effort warmup and starts the keep-warm task, and on shutdown stops them in
+# BgeRuntime: the async half of the BGE service lifecycle. The core ModelServer validates the config
+# and loads the models in the background; BgeRuntime then (BgeServer.after_load) builds and starts the
+# dynamic-batching engine, runs the best-effort warmup off the event loop (GET /health keeps
+# answering) and starts the keep-warm task, and on shutdown stops them in
 # the order that keeps the models safe: keep-warm task first, then the engine (drains pending
 # futures), and only afterwards (back in the core lifespan) the model unload. The routes read the
 # engine and the model service from here; nothing is a global.
+
+# ====== Standard Library Imports ======
+import asyncio
 
 # ====== Third-Party Library Imports ======
 from loggerplusplus import LoggerClass
@@ -39,6 +43,7 @@ class BgeRuntime(LoggerClass):
     # Private attributes
     _engine: BatchingEngine | None
     _keep_warm: KeepWarm | None
+    _started: bool
 
     def __init__(self, config: type[BgeServerConfig], models: BgeModelsService) -> None:
         LoggerClass.__init__(self)
@@ -46,10 +51,16 @@ class BgeRuntime(LoggerClass):
         self.models = models
         self._engine = None
         self._keep_warm = None
+        self._started = False
 
     # =======================
     #   Properties
     # =======================
+    @property
+    def started(self) -> bool:
+        """True once `start()` completed (engine running, models warmed), until `stop()`."""
+        return self._started
+
     @property
     def engine(self) -> BatchingEngine:
         """The batching engine the routes submit to.
@@ -110,8 +121,9 @@ class BgeRuntime(LoggerClass):
         self._engine.start()
         self.logger.info(f"END batching engine (sub_batch={sub_batch})")
 
-        # 2. Warmup: one tiny dummy forward pass per inference path.
-        ModelWarmup(self.models, self.config.BGE_M3_MAX_LENGTH).run()
+        # 2. Warmup: one tiny dummy forward pass per inference path, off the event loop so the
+        #    port keeps answering GET /health meanwhile (the loading gate holds the work routes).
+        await asyncio.to_thread(ModelWarmup(self.models, self.config.BGE_M3_MAX_LENGTH).run)
 
         # 3. Keep-warm: periodic touch so an idle process's weights are never paged out.
         if self.config.BGE_KEEPWARM_SECONDS > 0:
@@ -125,6 +137,7 @@ class BgeRuntime(LoggerClass):
 
         # 4. Ready: structured boot summary.
         ReadySummary(self.config, self.models).log(sub_batch)
+        self._started = True
 
     async def stop(self) -> None:
         """Stop the keep-warm task, then the engine; safe after a partial startup.
@@ -132,6 +145,7 @@ class BgeRuntime(LoggerClass):
         Order matters: the engine is stopped BEFORE the models are unloaded (by the core lifespan,
         afterwards), or a scatter could call into an unloaded model.
         """
+        self._started = False
         if self._keep_warm is not None:
             await self._keep_warm.stop()
         if self._engine is not None:

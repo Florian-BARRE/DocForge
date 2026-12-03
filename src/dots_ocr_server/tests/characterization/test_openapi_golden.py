@@ -10,6 +10,9 @@
 # descriptions are generic; operationId and summary follow the core handler). The response body on the
 # wire is unchanged (it already carried `detail`). The typed 500 is not declared in OpenAPI.
 #
+# Model build in the background (port open first): GET /health gained `load` (the build's phase and
+# duration) and `components` (each model part's state); no other route changed.
+#
 # To regenerate after a REVIEWED, intended contract change (from src/dots_ocr_server):
 #   uv run --frozen python -c "import json; from backend import DotsOcrServer; \
 #     from config_loader import DotsOcrServerConfig; print(json.dumps( \

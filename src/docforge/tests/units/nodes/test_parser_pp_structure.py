@@ -442,7 +442,7 @@ def _preflight_client(*, status_code: int):
 
 
 def test_preflight_passes_when_health_answers(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Any answer on /health (even non-200) proves the sidecar is up — preflight passes."""
+    """A 200 on /health: the sidecar can serve, preflight passes (503: model_server_readiness)."""
     monkeypatch.setattr(httpx, "AsyncClient", _preflight_client(status_code=200))
     node = ParserPpStructureNode(
         id="p", config=ParserPpStructureConfig(base_url="http://paddle_server:80")

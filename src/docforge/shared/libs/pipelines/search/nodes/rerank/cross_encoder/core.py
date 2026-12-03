@@ -79,19 +79,19 @@ class RerankCrossEncoderNode(PortBackedNode):
         return RerankCrossEncoderProduces(candidates=candidates, score=1.0)
 
     async def preflight(self) -> None:
-        """Verify the reranker endpoint is reachable and its token accepted, before any spend.
+        """Verify the reranker endpoint can serve and its token is accepted, before any spend.
 
-        Probes the TEI-compatible ``/health`` route — any answer (even non-200) proves the host is
-        up; a 401/403 surfaces a rejected bearer token. Reads ``self.config`` only, so the app's
-        on-demand health sweep can call it without wiring the read port.
+        Probes the TEI-compatible ``/health`` route and requires a 200: bge_server (like TEI) answers
+        503 while its models load or after a failed load; a 401/403 surfaces a rejected bearer token.
+        Reads ``self.config`` only, so the app's on-demand health sweep can call it without wiring
+        the read port.
         """
         config: RerankCrossEncoderConfig = self.config
-        await EndpointReachability.check(
+        await EndpointReachability.check_ready(
             node_kind=self.KIND,
             base_url=config.base_url,
             api_key=config.api_key,
             timeout_seconds=config.preflight_timeout_seconds,
-            path="/health",
         )
 
     async def run(self, data: RerankCrossEncoderConsumes) -> RerankCrossEncoderProduces:

@@ -67,14 +67,13 @@ class BgeServerProvider(EmbedProvider):
         ]
 
     async def preflight(self) -> None:
-        """Probe /health — any answer proves the host is up; 401/403 surfaces a rejected token."""
+        """Probe /health and require a 200 (503 while the models load); 401/403 is a rejected token."""
         config: BgeServerProviderConfig = self.config  # type: ignore[assignment]
-        await EndpointReachability.check(
+        await EndpointReachability.check_ready(
             node_kind=self.KIND,
             base_url=config.base_url,
             api_key=config.api_key,
             timeout_seconds=config.preflight_timeout_seconds,
-            path="/health",
         )
 
     async def embed_dense(self, texts: list[str]) -> list[list[float]]:
