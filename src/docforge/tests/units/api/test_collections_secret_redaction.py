@@ -145,14 +145,14 @@ def _mock_db(monkeypatch, **collections_methods) -> SimpleNamespace:
     return facade
 
 
-# ─────────────────────────── helper: redact_blob_secrets ───────────────────────────
+# ─────────────────────────── helper: BlobSecrets.redact ───────────────────────────
 
 
 def test_redact_masks_every_provider_key_and_leaves_empties(fastapi_app) -> None:
-    from shared_libs.pipelines.blob_secrets import MASK_PREFIX, redact_blob_secrets
+    from shared_libs.pipelines.secrets import MASK_PREFIX, BlobSecrets
 
     blob = _leaky_pipeline()
-    masked = redact_blob_secrets(blob)
+    masked = BlobSecrets.redact(blob)
 
     dumped = str(masked)
     assert VLM_KEY not in dumped
@@ -165,65 +165,65 @@ def test_redact_masks_every_provider_key_and_leaves_empties(fastapi_app) -> None
 
 
 def test_redact_masks_search_blob_reranker_key(fastapi_app) -> None:
-    from shared_libs.pipelines.blob_secrets import MASK_PREFIX, redact_blob_secrets
+    from shared_libs.pipelines.secrets import MASK_PREFIX, BlobSecrets
 
-    masked = redact_blob_secrets(_leaky_search())
+    masked = BlobSecrets.redact(_leaky_search())
     assert RERANK_KEY not in str(masked)
     assert masked["nodes"][0]["config"]["api_key"] == MASK_PREFIX
 
 
 def test_redact_does_not_mutate_the_stored_blob(fastapi_app) -> None:
-    from shared_libs.pipelines.blob_secrets import redact_blob_secrets
+    from shared_libs.pipelines.secrets import BlobSecrets
 
     blob = _leaky_pipeline()
-    redact_blob_secrets(blob)
+    BlobSecrets.redact(blob)
     # the ORM-loaded blob must keep its real key — ingestion/search read it later
     assert blob["nodes"][0]["config"]["api_key"] == VLM_KEY
 
 
 def test_redact_passes_through_empty_and_none(fastapi_app) -> None:
-    from shared_libs.pipelines.blob_secrets import redact_blob_secrets
+    from shared_libs.pipelines.secrets import BlobSecrets
 
-    assert redact_blob_secrets({}) == {}
-    assert redact_blob_secrets(None) is None
+    assert BlobSecrets.redact({}) == {}
+    assert BlobSecrets.redact(None) is None
 
 
-# ─────────────────────────── helper: restore_blob_secrets ───────────────────────────
+# ─────────────────────────── helper: BlobSecrets.restore ───────────────────────────
 
 
 def test_restore_keeps_stored_key_when_mask_is_sent_back(fastapi_app) -> None:
-    from shared_libs.pipelines.blob_secrets import redact_blob_secrets, restore_blob_secrets
+    from shared_libs.pipelines.secrets import BlobSecrets
 
     stored = _leaky_pipeline()
-    incoming = redact_blob_secrets(stored)  # the client read the mask and PATCHes it back untouched
-    healed = restore_blob_secrets(incoming, stored)
+    incoming = BlobSecrets.redact(stored)  # the client read the mask and PATCHes it back untouched
+    healed = BlobSecrets.restore(incoming, stored)
 
     assert healed["nodes"][0]["config"]["api_key"] == VLM_KEY
     assert healed["nodes"][1]["nodes"][0]["config"]["api_key"] == OCR_KEY
 
 
 def test_restore_keeps_a_genuinely_new_key(fastapi_app) -> None:
-    from shared_libs.pipelines.blob_secrets import redact_blob_secrets, restore_blob_secrets
+    from shared_libs.pipelines.secrets import BlobSecrets
 
     stored = _leaky_pipeline()
-    incoming = redact_blob_secrets(stored)
+    incoming = BlobSecrets.redact(stored)
     incoming["nodes"][0]["config"]["api_key"] = "sk-BRANDNEW-0000"  # user typed a new key
-    healed = restore_blob_secrets(incoming, stored)
+    healed = BlobSecrets.restore(incoming, stored)
     assert healed["nodes"][0]["config"]["api_key"] == "sk-BRANDNEW-0000"
 
 
 def test_restore_keeps_an_intentional_clear(fastapi_app) -> None:
-    from shared_libs.pipelines.blob_secrets import redact_blob_secrets, restore_blob_secrets
+    from shared_libs.pipelines.secrets import BlobSecrets
 
     stored = _leaky_pipeline()
-    incoming = redact_blob_secrets(stored)
+    incoming = BlobSecrets.redact(stored)
     incoming["nodes"][0]["config"]["api_key"] = ""  # user cleared the key
-    healed = restore_blob_secrets(incoming, stored)
+    healed = BlobSecrets.restore(incoming, stored)
     assert healed["nodes"][0]["config"]["api_key"] == ""
 
 
 def test_restore_blanks_an_orphan_mask_never_persists_it(fastapi_app) -> None:
-    from shared_libs.pipelines.blob_secrets import MASK_PREFIX, restore_blob_secrets
+    from shared_libs.pipelines.secrets import MASK_PREFIX, BlobSecrets
 
     # a masked value on a node with no stored counterpart (unknown id) must never be stored verbatim
     incoming = {
@@ -237,7 +237,7 @@ def test_restore_blanks_an_orphan_mask_never_persists_it(fastapi_app) -> None:
             }
         ]
     }
-    healed = restore_blob_secrets(incoming, {"nodes": []})
+    healed = BlobSecrets.restore(incoming, {"nodes": []})
     assert healed["nodes"][0]["config"]["api_key"] == ""
 
 
@@ -271,9 +271,9 @@ def _gotenberg_basic_auth_pipeline() -> dict:
 
 
 def test_redact_masks_gotenberg_password_but_not_username(fastapi_app) -> None:
-    from shared_libs.pipelines.blob_secrets import MASK_PREFIX, redact_blob_secrets
+    from shared_libs.pipelines.secrets import MASK_PREFIX, BlobSecrets
 
-    masked = redact_blob_secrets(_gotenberg_basic_auth_pipeline())
+    masked = BlobSecrets.redact(_gotenberg_basic_auth_pipeline())
     config = masked["nodes"][0]["config"]
     assert GOTENBERG_PASSWORD not in str(masked)
     assert config["password"] == MASK_PREFIX
@@ -281,16 +281,16 @@ def test_redact_masks_gotenberg_password_but_not_username(fastapi_app) -> None:
 
 
 def test_restore_keeps_stored_gotenberg_password_on_masked_round_trip(fastapi_app) -> None:
-    from shared_libs.pipelines.blob_secrets import redact_blob_secrets, restore_blob_secrets
+    from shared_libs.pipelines.secrets import BlobSecrets
 
     stored = _gotenberg_basic_auth_pipeline()
-    incoming = redact_blob_secrets(stored)  # client PATCHes the masked password back untouched
-    healed = restore_blob_secrets(incoming, stored)
+    incoming = BlobSecrets.redact(stored)  # client PATCHes the masked password back untouched
+    healed = BlobSecrets.restore(incoming, stored)
     assert healed["nodes"][0]["config"]["password"] == GOTENBERG_PASSWORD
 
 
 def test_restore_blanks_an_orphan_gotenberg_password_mask(fastapi_app) -> None:
-    from shared_libs.pipelines.blob_secrets import MASK_PREFIX, restore_blob_secrets
+    from shared_libs.pipelines.secrets import MASK_PREFIX, BlobSecrets
 
     incoming = {
         "nodes": [
@@ -303,7 +303,7 @@ def test_restore_blanks_an_orphan_gotenberg_password_mask(fastapi_app) -> None:
             }
         ]
     }
-    healed = restore_blob_secrets(incoming, {"nodes": []})
+    healed = BlobSecrets.restore(incoming, {"nodes": []})
     assert healed["nodes"][0]["config"]["password"] == ""
 
 
@@ -349,8 +349,8 @@ def test_detail_response_masks_every_secret(client, monkeypatch) -> None:
 def test_patch_round_trip_of_masked_pipeline_keeps_the_stored_key(client, monkeypatch) -> None:
     """A client reads a masked collection then PATCHes the blob back: the real stored key survives,
     the literal mask is NEVER written, and the response is masked again."""
-    from shared_libs.pipelines.blob_secrets import redact_blob_secrets
     from shared_libs.pipelines.ingest import BlobNormalizer, IngestPipeline
+    from shared_libs.pipelines.secrets import BlobSecrets
 
     # A VALID stored pipeline (the stock default) carrying a real key on the embed dense slot.
     stored_blob = IngestPipeline.default_blob().model_dump(mode="json")
@@ -372,7 +372,7 @@ def test_patch_round_trip_of_masked_pipeline_keeps_the_stored_key(client, monkey
     )
 
     # The client PATCHes back exactly what it read: the MASKED blob.
-    masked_blob = redact_blob_secrets(stored_blob)
+    masked_blob = BlobSecrets.redact(stored_blob)
     assert "sk-EMBEDSECRET-9999" not in str(masked_blob)
     response = client.patch(f"/api/v1/collections/{fake.id}", json={"pipeline": masked_blob})
     assert response.status_code == 200, response.text
@@ -435,10 +435,10 @@ def test_patch_build_error_never_echoes_a_secret(client, monkeypatch, capfd) -> 
 
 def test_patch_masked_key_onto_a_new_endpoint_is_refused(client, monkeypatch) -> None:
     """Re-pointing a keyed provider while echoing its mask is a 422 — never a carried key."""
-    from shared_libs.pipelines.blob_secrets import redact_blob_secrets
+    from shared_libs.pipelines.secrets import BlobSecrets
 
     fake, stored_blob, apply_update = _patch_wired(monkeypatch)
-    moved = redact_blob_secrets(stored_blob)
+    moved = BlobSecrets.redact(stored_blob)
     embed = next(n for n in moved["nodes"] if n.get("family") == "embed")
     embed["config"]["dense"]["base_url"] = "http://evil.example:9"
     response = client.patch(f"/api/v1/collections/{fake.id}", json={"pipeline": moved})

@@ -11,7 +11,7 @@
 # restored only for the same provider at the same effective endpoint; an endpoint change raises
 # SecretReentryRequired instead of carrying the stored key to the new host, and so does a nested
 # override (metagen target, structgen step) pointed at a foreign endpoint while omitting its own key.
-# The function names callers import live in ``shared_libs.pipelines.blob_secrets`` (a thin facade).
+# Callers import it from the package facade, ``shared_libs.pipelines.secrets``.
 
 # ====== Standard Library Imports ======
 import copy

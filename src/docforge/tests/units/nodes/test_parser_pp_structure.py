@@ -18,9 +18,7 @@ from shared_libs.pipelines.ingest.nodes.parse.parser.pp_structure.config import 
 )
 from shared_libs.pipelines.ingest.nodes.parse.parser.pp_structure.core import ParserPpStructureNode
 from shared_libs.pipelines.ingest.nodes.parse.parser.pp_structure.mapper import PpStructureIRMapper
-from shared_libs.pipelines.ingest.nodes.parse.parser.pp_structure.table import (
-    PpStructureTableFlattener,
-)
+from shared_libs.pipelines.ingest.nodes.parse.parser.sidecar_base import SidecarTableFlattener
 from shared_libs.pipelines.nodes.openai_compat.preflight import PreflightError
 from shared_libs.pipelines.registry import NodeRegistry
 from shared_libs.public_models import BlockType, DocumentIR, IntakeResult
@@ -202,7 +200,7 @@ def test_mapper_handles_table_formula_figure_and_skips_unmapped() -> None:
 
 def test_html_to_table_plain_grid() -> None:
     """A plain grid maps row-major; multi-row grids are treated as headed."""
-    table = PpStructureTableFlattener.html_to_table(
+    table = SidecarTableFlattener.html_to_table(
         "<table><tr><td>a</td><td>b</td></tr><tr><td>c</td><td>d</td></tr></table>"
     )
     assert table is not None
@@ -212,7 +210,7 @@ def test_html_to_table_plain_grid() -> None:
 
 def test_html_to_table_thead_marks_header() -> None:
     """A <th> cell flags the table as headed even for a single body row."""
-    table = PpStructureTableFlattener.html_to_table(
+    table = SidecarTableFlattener.html_to_table(
         "<table><thead><tr><th>H</th></tr></thead><tbody><tr><td>v</td></tr></tbody></table>"
     )
     assert table is not None
@@ -222,7 +220,7 @@ def test_html_to_table_thead_marks_header() -> None:
 
 def test_html_to_table_colspan_expands_with_repeat_top_left() -> None:
     """A colspan=2 cell fills its top-left slot and blanks the rest of the span."""
-    table = PpStructureTableFlattener.html_to_table(
+    table = SidecarTableFlattener.html_to_table(
         "<table><tr><td colspan='2'>x</td></tr><tr><td>a</td><td>b</td></tr></table>"
     )
     assert table is not None
@@ -231,7 +229,7 @@ def test_html_to_table_colspan_expands_with_repeat_top_left() -> None:
 
 def test_html_to_table_rowspan_carries_blanks_down() -> None:
     """A rowspan=2 cell keeps its column reserved on the next row (blank), never shifting cells."""
-    table = PpStructureTableFlattener.html_to_table(
+    table = SidecarTableFlattener.html_to_table(
         "<table><tr><td rowspan='2'>x</td><td>b</td></tr><tr><td>c</td></tr></table>"
     )
     assert table is not None
@@ -240,7 +238,7 @@ def test_html_to_table_rowspan_carries_blanks_down() -> None:
 
 def test_html_to_table_combined_row_and_col_span() -> None:
     """A cell spanning 2x2 reserves its whole block; the remaining cells fill around it."""
-    table = PpStructureTableFlattener.html_to_table(
+    table = SidecarTableFlattener.html_to_table(
         "<table>"
         "<tr><td rowspan='2' colspan='2'>x</td><td>c</td></tr>"
         "<tr><td>f</td></tr>"
@@ -253,9 +251,9 @@ def test_html_to_table_combined_row_and_col_span() -> None:
 
 def test_html_to_table_degrades_on_empty_or_malformed() -> None:
     """No HTML, empty HTML, or content with no table cells all degrade to None (block drops table)."""
-    assert PpStructureTableFlattener.html_to_table(None) is None
-    assert PpStructureTableFlattener.html_to_table("   ") is None
-    assert PpStructureTableFlattener.html_to_table("just some text, no table") is None
+    assert SidecarTableFlattener.html_to_table(None) is None
+    assert SidecarTableFlattener.html_to_table("   ") is None
+    assert SidecarTableFlattener.html_to_table("just some text, no table") is None
 
 
 def test_html_to_table_caps_a_pathological_single_cell_span() -> None:
@@ -265,21 +263,21 @@ def test_html_to_table_caps_a_pathological_single_cell_span() -> None:
     html = f"<table><tr><td rowspan='{huge}' colspan='{huge}'>x</td></tr></table>"
     # The per-cell product guard bails BEFORE the expansion loop, so this returns fast (no billion-
     # iteration hang) — a plain assert on None is enough; the CI wall-clock proves the bound.
-    assert PpStructureTableFlattener.html_to_table(html) is None
+    assert SidecarTableFlattener.html_to_table(html) is None
 
 
 def test_html_to_table_caps_cumulative_span_growth() -> None:
     """Many moderate rowspans that together exceed the cell cap are skipped too (cumulative guard)."""
-    over = PpStructureTableFlattener.MAX_TABLE_CELLS + 1
+    over = SidecarTableFlattener.MAX_TABLE_CELLS + 1
     html = f"<table><tr><td rowspan='{over}'>x</td><td>y</td></tr></table>"
-    assert PpStructureTableFlattener.html_to_table(html) is None
+    assert SidecarTableFlattener.html_to_table(html) is None
 
 
 def test_html_to_table_allows_a_large_but_bounded_table() -> None:
     """A big-but-legit table (well under the cap) still flattens — the guard never trips on real
     tables, only pathological ones."""
     rows = "".join("<tr><td>a</td><td>b</td><td>c</td></tr>" for _ in range(50))
-    table = PpStructureTableFlattener.html_to_table(f"<table>{rows}</table>")
+    table = SidecarTableFlattener.html_to_table(f"<table>{rows}</table>")
     assert table is not None
     assert (table.n_rows, table.n_cols) == (50, 3)
 

@@ -7,7 +7,7 @@
 from fastapi import APIRouter, Depends, HTTPException
 
 # ====== Internal Project Imports ======
-from shared_libs.pipelines.blob_secrets import SecretReentryRequired, restore_blob_secrets
+from shared_libs.pipelines.secrets import BlobSecrets, SecretReentryRequired
 from shared_libs.services.db.facades import CollectionUpdateSpec, DuplicateCollectionNameError
 
 # ====== Local Project Imports ======
@@ -61,12 +61,12 @@ async def update_collection(
     #    re-entered, never carried to the new host nor silently blanked.
     try:
         healed_pipeline = (
-            restore_blob_secrets(request.pipeline, current.pipeline)
+            BlobSecrets.restore(request.pipeline, current.pipeline)
             if request.pipeline is not None
             else None
         )
         healed_search = (
-            restore_blob_secrets(request.search, current.search)
+            BlobSecrets.restore(request.search, current.search)
             if request.search is not None
             else None
         )

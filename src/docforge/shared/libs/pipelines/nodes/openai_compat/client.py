@@ -19,10 +19,10 @@ from loggerplusplus import loggerplusplus
 
 # ====== Internal Project Imports ======
 from shared_libs.pipelines.base import NodeUsage
+from shared_libs.public_models import OpenAICompatConfig
 
 # ====== Local Project Imports ======
 from .client_pool import LangChainClientPool
-from .config import OpenAICompatConfig
 
 # Local endpoints (vLLM, bge_server…) require a NON-EMPTY key even when they ignore it.
 _EMPTY_KEY_PLACEHOLDER = "unused"

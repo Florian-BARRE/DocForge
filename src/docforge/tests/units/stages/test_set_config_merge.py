@@ -3,7 +3,6 @@
 # deleting the key) on EVERY StageConfigHandler branch — intake (named node), convert, a chain head (embed) and
 # a single-config stage (chunk) — plus the chain-rebuild secret carry (same provider only).
 
-from shared_libs.pipelines.blob_secrets import MASK
 from shared_libs.pipelines.ingest import IngestPipeline
 from shared_libs.pipelines.ingest.stages import (
     EnableStage,
@@ -13,6 +12,7 @@ from shared_libs.pipelines.ingest.stages import (
     StateReader,
 )
 from shared_libs.pipelines.ingest.stages.models import ChainStep
+from shared_libs.pipelines.secrets import MASK
 
 
 def _apply(compiler, blob, action):

@@ -30,7 +30,6 @@ from shared_libs.services.db.postgresql.apis import (
     IRApi,
     JobApi,
 )
-from shared_libs.services.db.postgresql.apis.execution_tree import ExecutionTreeFlattener
 from shared_libs.services.db.postgresql.tables import DocumentStatus
 from shared_libs.services.db.qdrant import (
     DeclaredVectors,
@@ -42,6 +41,7 @@ from shared_libs.services.db.qdrant import (
 )
 from shared_libs.services.db.qdrant.apis import index_api
 from shared_libs.services.db.s3 import S3ObjectApi
+from shared_libs.services.db.trace import ExecutionTreeFlattener
 
 
 def _integrity_error(constraint_name: str) -> IntegrityError:

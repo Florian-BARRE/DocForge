@@ -21,9 +21,9 @@ from pydantic import Field
 from shared_libs.pipelines.base import ActionNode, NodeInput, NodeOutput, NodeUsage, TimeoutConfig
 from shared_libs.pipelines.nodes.openai_compat import (
     EndpointReachability,
-    OpenAICompatConfig,
     OpenAICompatHelpers,
 )
+from shared_libs.public_models import OpenAICompatConfig
 from shared_libs.public_models.search import QuerySpec
 
 # Provider-hosted defaults: the node is OFF by default (never in the stock blob), so these only fill

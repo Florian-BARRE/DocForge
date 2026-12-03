@@ -13,17 +13,15 @@ import copy
 import pytest
 
 # ====== Internal Project Imports ======
-from shared_libs.pipelines.blob_secrets import (
-    MASK,
-    MASK_PREFIX,
-    SECRET_FIELDS,
-    SecretReentryRequired,
-    has_blob_secrets,
-    is_masked,
-    redact_blob_secrets,
-    redact_config_snapshot,
-    restore_blob_secrets,
-)
+from shared_libs.pipelines.secret_identity import SECRET_FIELDS
+from shared_libs.pipelines.secrets import MASK, MASK_PREFIX, BlobSecrets, SecretReentryRequired
+
+# The pinned surface, bound to the BlobSecrets class it always delegated to (the facade is retired).
+has_blob_secrets = BlobSecrets.has_secrets
+is_masked = BlobSecrets.is_masked
+redact_blob_secrets = BlobSecrets.redact
+redact_config_snapshot = BlobSecrets.redact_snapshot
+restore_blob_secrets = BlobSecrets.restore
 
 NODE_URL = "https://llm.example/v1"
 ATTACKER = "https://attacker.example/v1"

@@ -10,7 +10,7 @@ from fastapi import HTTPException
 from loggerplusplus import loggerplusplus
 
 # ====== Internal Project Imports ======
-from shared_libs.pipelines.blob_secrets import redact_blob_secrets
+from shared_libs.pipelines.secrets import BlobSecrets
 from shared_libs.services.db.postgresql.tables import Collection, MetadataField
 
 # ====== Local Project Imports ======
@@ -56,9 +56,9 @@ class SnippetHelpers:
         """
         # 1. Build the kind-specific body (blobs masked via the shared secret walker).
         if kind == "pipeline":
-            body = redact_blob_secrets(CollectionHelpers.public_pipeline(collection.pipeline)) or {}
+            body = BlobSecrets.redact(CollectionHelpers.public_pipeline(collection.pipeline)) or {}
         elif kind == "search":
-            body = redact_blob_secrets(collection.search) or {}
+            body = BlobSecrets.redact(collection.search) or {}
         else:  # schema
             body = {
                 "fields": [

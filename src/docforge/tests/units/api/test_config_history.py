@@ -13,9 +13,9 @@ import pytest
 
 from backend.context import CONTEXT
 from backend.libs.config_history import ConfigAuthorResolver
-from shared_libs.pipelines.blob_secrets import MASK
 from shared_libs.pipelines.ingest import IngestPipeline
 from shared_libs.pipelines.ingest.stages import SetStageConfig, StageCompiler
+from shared_libs.pipelines.secrets import MASK
 from shared_libs.services.db.facades import (
     CollectionUpdateResult,
     ConfigVersionConflictError,

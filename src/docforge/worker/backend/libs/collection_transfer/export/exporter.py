@@ -19,7 +19,7 @@ import uuid
 from collections.abc import Callable
 
 # ====== Internal Project Imports ======
-from shared_libs.pipelines.blob_secrets import redact_blob_secrets, redact_config_snapshot
+from shared_libs.pipelines.secrets import BlobSecrets
 from shared_libs.services.db.facades import CollectionTransferFacade
 from shared_libs.services.db.postgresql.tables import Collection
 
@@ -143,12 +143,12 @@ class CollectionExporter:
             indexed_signature=collection.indexed_signature,
             indexed_embed_signature=getattr(collection, "indexed_embed_signature", None),
             title_field=collection.title_field,
-            pipeline=redact_blob_secrets(collection.pipeline) or {},
-            search=redact_blob_secrets(collection.search) or {},
+            pipeline=BlobSecrets.redact(collection.pipeline) or {},
+            search=BlobSecrets.redact(collection.search) or {},
             config_versions=[
                 ConfigVersionModel(
                     version=version.version,
-                    config=redact_config_snapshot(version.config),
+                    config=BlobSecrets.redact_snapshot(version.config),
                     note=version.note,
                     created_at=version.created_at.isoformat() if version.created_at else None,
                 )

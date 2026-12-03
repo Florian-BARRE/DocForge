@@ -12,7 +12,7 @@ import uuid
 from fastapi import HTTPException
 
 # ====== Internal Project Imports ======
-from shared_libs.pipelines.blob_secrets import redact_config_snapshot
+from shared_libs.pipelines.secrets import BlobSecrets
 from shared_libs.services.db.facades import ConfigAuthor, ConfigVersionConflictError
 from shared_libs.services.db.postgresql.tables import ConfigVersion
 
@@ -96,7 +96,7 @@ class ConfigHistoryService:
         )
         summary = cls._summary(row, previous)
         return ConfigVersionDetail(
-            **summary.model_dump(), config=redact_config_snapshot(row.config) or {}
+            **summary.model_dump(), config=BlobSecrets.redact_snapshot(row.config) or {}
         )
 
     @classmethod
