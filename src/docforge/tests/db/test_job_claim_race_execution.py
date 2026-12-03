@@ -13,7 +13,9 @@
 #   * the cancel holds the row lock when the claim arrives: the claim waits, the cancel commits, the
 #     claim is refused, and the job stays CANCELLED with its stop flag raised;
 #   * the claim commits first: the cancel that follows still wins (CANCELLED, flag raised);
-#   * a terminal or already-running row is never claimed, and a fresh PENDING row is.
+#   * a terminal or already-running row is never claimed, and a fresh PENDING row is;
+#   * the cancel of a QUEUED job (``from_statuses=(PENDING,)``) leaves a row claimed after its read
+#     RUNNING, untouched, and still cancels a row that is really queued.
 #
 # Each test seeds its own collection, document and job, so the tests are order-independent.
 
@@ -216,3 +218,46 @@ async def test_a_pending_row_is_claimed(engine: AsyncEngine) -> None:
     assert status == JobStatus.RUNNING
     assert cancel_requested is False
     assert worker_id == "worker-1"
+
+
+async def _cancel_queued(session: AsyncSession, job_id: uuid.UUID) -> Job | None:
+    """The API side of a cancel decided on a PENDING read: it admits only a still-PENDING row."""
+    return await JobApi.mark_terminal(
+        session,
+        job_id,
+        status=JobStatus.CANCELLED,
+        reason="cancelled while queued (before it ran)",
+        finished_at=datetime.now(UTC),
+        from_statuses=(JobStatus.PENDING,),
+    )
+
+
+async def test_a_queued_cancel_never_flips_a_row_claimed_after_its_read(
+    engine: AsyncEngine,
+) -> None:
+    """The route read PENDING, the worker claimed, then the queued-only cancel arrives: no-op."""
+    job_id = await _seed_job(engine, JobStatus.PENDING)
+
+    async with AsyncSession(engine) as worker_session:
+        assert await _claim(worker_session, job_id) is True
+    async with AsyncSession(engine) as cancel_session:
+        assert await _cancel_queued(cancel_session, job_id) is None
+        await cancel_session.commit()
+
+    status, cancel_requested, worker_id = await _row(engine, job_id)
+    assert status == JobStatus.RUNNING
+    assert cancel_requested is False
+    assert worker_id == "worker-1"
+
+
+async def test_a_queued_cancel_cancels_a_row_still_queued(engine: AsyncEngine) -> None:
+    """Control: a row that is really queued is cancelled by the queued-only transition."""
+    job_id = await _seed_job(engine, JobStatus.PENDING)
+
+    async with AsyncSession(engine) as cancel_session:
+        assert await _cancel_queued(cancel_session, job_id) is not None
+        await cancel_session.commit()
+
+    status, cancel_requested, _worker_id = await _row(engine, job_id)
+    assert status == JobStatus.CANCELLED
+    assert cancel_requested is True

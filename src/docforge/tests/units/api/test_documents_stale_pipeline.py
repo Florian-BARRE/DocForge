@@ -19,6 +19,8 @@ import zipfile
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
+import pytest
+
 from backend.context import CONTEXT
 from shared_libs.pipelines.ingest import IngestPipeline
 from shared_libs.services.db.facades import AdmissionResult
@@ -262,3 +264,25 @@ def test_upload_concurrent_duplicate_admission_is_idempotent_not_500(
     assert body["document_id"] == str(existing_id)
     assert body["job_id"] == ""
     queue.enqueue_ingest.assert_not_called()  # the loser never queues a second run
+
+
+@pytest.mark.parametrize("metadata", ["null", "5", "[[1]]", '"abc"', "true"])
+def test_upload_with_non_object_metadata_is_422_and_spends_nothing(
+    client, fastapi_app, monkeypatch, metadata
+) -> None:
+    """Valid JSON that is not an object has no field names to resolve: a clear 422 at the boundary
+    (never a 500 from iterating it, nor a misleading 'unknown field' list built from a string)."""
+
+    spies = _install_format_context(monkeypatch, fastapi_app, supported_formats=["pdf"])
+
+    response = client.post(
+        "/api/v1/documents",
+        data={"collection_id": str(uuid.uuid4()), "metadata": metadata},
+        files={"file": ("doc.pdf", b"%PDF-1.4 hello", "application/pdf")},
+    )
+
+    assert response.status_code == 422, response.text
+    assert response.json()["detail"] == "metadata must be a JSON object."
+    spies.ingestion.store_blobs.assert_not_called()
+    spies.ingestion.admit.assert_not_called()
+    spies.queue.enqueue_ingest.assert_not_called()

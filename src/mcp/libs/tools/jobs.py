@@ -8,11 +8,12 @@ from __future__ import annotations
 # ====== Standard Library Imports ======
 import asyncio
 import time
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 # ====== Third-Party Library Imports ======
 from docforge_sdk import AsyncClient
 from mcp.server.mcpserver import MCPServer
+from pydantic import Field
 
 # A job's status is one of these once it stops changing (see JobStatus.status docstring).
 _TERMINAL_JOB_STATUSES = frozenset({"done", "failed", "cancelled"})
@@ -148,7 +149,12 @@ def register_job_tools(mcp: MCPServer, sdk: AsyncClient) -> None:
         return job.model_dump(mode="json")
 
     @mcp.tool()
-    async def wait_for_job(job_id: str, timeout_s: float = 120.0) -> Any:
+    async def wait_for_job(
+        job_id: str,
+        # A finite number only: NaN would make the deadline NaN, never reached, and the loop would
+        # poll until the job ends — past the 240 s ceiling, even after the client went away.
+        timeout_s: Annotated[float, Field(allow_inf_nan=False)] = 120.0,
+    ) -> Any:
         """
         Block until a job reaches a terminal state (done/failed/cancelled) or timeout_s elapses,
         then return its current JobStatus either way — check the returned `status` field to tell

@@ -133,12 +133,13 @@ FACADE_SURFACE: dict[str, tuple[str, tuple[str, ...]]] = {
     "idempotency": (
         "IdempotencyFacade",
         (
-            "async begin(*, actor_scope: str, method: str, path: str, idempotency_key: str, request_fingerprint: str, expires_at: datetime) -> IdempotencyBegin",
-            "async complete(*, actor_scope: str, method: str, path: str, idempotency_key: str, response_status: int, response_body: bytes, response_media_type: str | None, completed_at: datetime) -> None",
-            "async delete(*, actor_scope: str, method: str, path: str, idempotency_key: str) -> None",
+            "async begin(*, actor_scope: str, method: str, path: str, idempotency_key: str, request_fingerprint: str, expires_at: datetime, claimed_at: datetime) -> IdempotencyBegin",
+            "async complete(*, actor_scope: str, method: str, path: str, idempotency_key: str, response_status: int, response_body: bytes, response_media_type: str | None, completed_at: datetime, claimed_at: datetime) -> bool",
+            "async delete(*, actor_scope: str, method: str, path: str, idempotency_key: str, claimed_at: datetime) -> None",
             "async get(*, actor_scope: str, method: str, path: str, idempotency_key: str) -> IdempotencyRecord | None",
             "async prune(cutoff: datetime) -> int",
             "async reclaim_stale(*, actor_scope: str, method: str, path: str, idempotency_key: str, request_fingerprint: str, expires_at: datetime, claimed_at: datetime, stale_before: datetime) -> bool",
+            "async renew(*, actor_scope: str, method: str, path: str, idempotency_key: str, claimed_at: datetime, renewed_at: datetime) -> bool",
         ),
     ),
     "index_rebuild": (
@@ -190,7 +191,7 @@ FACADE_SURFACE: dict[str, tuple[str, tuple[str, ...]]] = {
             "async delete_heartbeat(worker_id: str) -> None",
             "async failure_breakdown(since: datetime, collection_id: UUID | None = None, top_n: int = 25) -> FailureAggregates",
             "async finalize_event(event_id: UUID, status: str, finished_at: datetime, detail: str | None, prompt_tokens: int | None, completion_tokens: int | None, cost_usd: Decimal | None) -> None",
-            "async force_terminate(job_id: UUID, reason: str) -> Job | None",
+            "async force_terminate(job_id: UUID, reason: str, *, queued_only: bool = False) -> Job | None",
             "async get(job_id: UUID) -> Job | None",
             "async get_latest_for_document(document_id: UUID) -> Job | None",
             "async get_latest_successful_for_document(document_id: UUID) -> Job | None",

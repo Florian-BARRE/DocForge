@@ -273,6 +273,7 @@ class JobLifecycleApi:
         reason: str,
         finished_at: datetime,
         error_type: str | None = None,
+        from_statuses: tuple[JobStatus, ...] = (JobStatus.PENDING, JobStatus.RUNNING),
     ) -> Job | None:
         """
         Force a non-terminal job to a terminal ``status`` with a reason — the shared stop primitive.
@@ -305,6 +306,9 @@ class JobLifecycleApi:
                 terminate is an ATTRIBUTED failure (the reaper's ``worker_killed`` /
                 ``job_timeout_exceeded``); None leaves the column untouched (a plain cancel carries no
                 exception-class attribution).
+            from_statuses (tuple[JobStatus, ...]): The live statuses the transition admits. The cancel
+                of a QUEUED job passes ``(PENDING,)`` alone: decided on a PENDING read, it must never
+                flip a row a worker claimed in between (that one needs the running-job decision).
 
         Returns:
             Job | None: The freshly-terminated job (so the caller can read its ``document_id``) when
@@ -332,7 +336,7 @@ class JobLifecycleApi:
         #    copy the reaper's candidate SELECT may hold).
         result = await session.execute(
             update(Job)
-            .where(Job.id == job_id, Job.status.in_([JobStatus.PENDING, JobStatus.RUNNING]))
+            .where(Job.id == job_id, Job.status.in_(list(from_statuses)))
             .values(**values)
             .returning(Job)
             .execution_options(populate_existing=True)

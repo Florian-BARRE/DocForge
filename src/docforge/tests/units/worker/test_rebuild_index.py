@@ -8,6 +8,7 @@
 # The Qdrant copy/swap mechanics themselves are covered in test_rebuild_index_store.py.
 
 # ====== Standard Library Imports ======
+import asyncio
 import uuid
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
@@ -25,7 +26,7 @@ from shared_libs.services.db.postgresql.tables import JobStatus
 
 
 def _recorder(
-    log: list[str], name: str, *, result: object = None, error: Exception | None = None
+    log: list[str], name: str, *, result: object = None, error: BaseException | None = None
 ) -> AsyncMock:
     """An AsyncMock that appends ``name`` to the shared call log, then returns or raises."""
 
@@ -42,7 +43,7 @@ def _context(
     log: list[str],
     *,
     existing_status: JobStatus = JobStatus.PENDING,
-    copy_error: Exception | None = None,
+    copy_error: BaseException | None = None,
     missing: list[str] | None = None,
 ) -> SimpleNamespace:
     """A worker CONTEXT whose rebuild facades all record into ``log``."""
@@ -139,6 +140,23 @@ async def test_copy_failure_fails_job_and_skips_backfills(jobs_rebuild, monkeypa
 
     assert log == ["mark_running", "wait_for_idle", "copy_swap", "mark_failed"]
     assert context.database.jobs.mark_failed.await_args.kwargs["error_type"] == "RuntimeError"
+
+
+async def test_hard_cancel_fails_the_row_and_propagates(jobs_rebuild, monkeypatch) -> None:
+    # arq's job_timeout cap or a worker SIGTERM cancels the task mid-copy: CancelledError is a
+    # BaseException, so without its own branch the row stayed RUNNING and kept the ingest lock.
+    log: list[str] = []
+    context = _context(log, copy_error=asyncio.CancelledError())
+    monkeypatch.setattr(jobs_rebuild, "CONTEXT", context)
+    job_id = uuid.uuid4()
+
+    with pytest.raises(asyncio.CancelledError):
+        await jobs_rebuild.rebuild_collection_index({}, str(uuid.uuid4()), str(job_id))
+
+    assert log == ["mark_running", "wait_for_idle", "copy_swap", "mark_failed"]
+    failed = context.database.jobs.mark_failed.await_args
+    assert failed.args == (job_id,)
+    assert failed.kwargs["error_type"] == "CancelledError"
 
 
 async def test_wait_timeout_fails_before_any_qdrant_work(jobs_rebuild, monkeypatch) -> None:

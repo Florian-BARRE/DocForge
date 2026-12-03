@@ -6,6 +6,28 @@ decision for the maintainer.
 
 ## 03/12/2026
 
+- **An upload route's size ceiling is enforced on the request stream, before the multipart body is
+  parsed**: FastAPI receives and spools a whole multipart body to disk before the handler runs, so a
+  handler-side cap protected neither the disk nor the bandwidth. `BodyLimitMiddleware`
+  (`app/backend/libs/bodylimit/`) refuses a declared `Content-Length` over the route's ceiling without
+  reading a byte and cuts a chunked body the instant it crosses it. A document's ceiling is per
+  collection and the collection is named inside the body, so the stream is held to a new
+  deployment-wide `DOCUMENT_UPLOAD_MAX_BYTES` (1 GiB) and the handler still applies the collection's
+  smaller one. Each route keeps the status its own size check always answered (`422` for a document and
+  a preview source, `413` for an import bundle), so released SDKs map it as before. A unit guard fails
+  when a multipart route of the OpenAPI document has no ceiling. It protects the disk and the parser,
+  not the bandwidth: the rest of a refused body is still received and discarded by the server, because
+  closing the connection mid-upload makes HTTP clients (the SDK) see a connection reset instead of the
+  refusal; bounding the bandwidth is the reverse proxy's concern.
+- **An `Idempotency-Key` record is scoped by the concrete path and owned by its claim clock**: the
+  record's `path` is the request path with its ids, not the route template, because one key reused on
+  two collections replayed the first collection's response and never ran the second. The in-progress
+  record's `created_at` is its owner's claim clock: the running request renews it every third of
+  `IDEMPOTENCY_INPROGRESS_TTL_SECONDS`, so only a request that died is reclaimed (a slow one was run
+  twice), and complete, renew and delete match on it, so an owner that lost the record never
+  overwrites or drops the new owner's; a stale record is only reclaimed by the same body (else `422`).
+  No migration: rows written with a template path stop matching and age out through the GC. The
+  responses and codes are unchanged, so released SDKs are unaffected.
 - **The routers receive their per-request settings, read once by the entry point**: `app/entrypoint.py`
   builds one `RouteSettings` (paging ceilings, bulk and queue-admission bounds, preview caps, job read
   settings, import staging, service identity and debug switch) and publishes it as

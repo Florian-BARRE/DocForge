@@ -41,6 +41,10 @@ dependencies = [
     "aioboto3>=15.5.0,<16",
     "pypdf>=6.21.4,<7",
     "httpx>=0.28.1,<1",
+    # The openai SDK's HTTP client: client_pool.py imports it to recognise the connect-phase cause of
+    # an openai.APIConnectionError. Declared so a move of openai off httpx2 fails at lock time, not at
+    # the worker's import. Kept on openai's own line (2.16.x in the lock).
+    "httpx2>=2.16,<3",
     # Token counting (chunker) — transitive via langchain-openai anyway; declared for intent.
     # Left unbounded: its effective version is driven by langchain-openai's own resolution.
     "tiktoken>=0.14.0",

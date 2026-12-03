@@ -14,8 +14,10 @@ from typing import Any
 from unittest.mock import AsyncMock, patch
 
 # ====== Third-Party Library Imports ======
+import pytest
 from docforge_sdk import AsyncClient, CancelResult, JobEventPayload, JobStatus
 from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
 
 # ====== Internal Project Imports ======
 from libs.tools import jobs as jobs_tools
@@ -209,6 +211,36 @@ async def test_wait_for_job_clamps_a_timeout_above_the_hard_cap() -> None:
     assert get_mock.await_count == 2
     sleep_mock.assert_awaited_once_with(jobs_tools._POLL_INITIAL_DELAY_S)
     assert result["status"] == "running"
+
+
+@pytest.mark.parametrize("timeout_s", ["nan", "NaN", float("nan"), "inf", float("-inf")])
+async def test_wait_for_job_rejects_a_non_finite_timeout_before_polling(timeout_s: object) -> None:
+    """
+    A NaN timeout made the deadline NaN, never reached: the loop polled until the job ended, past
+    the 240 s ceiling. A non-finite timeout is now refused at the argument boundary, before any poll.
+    """
+    mcp = MCPServer(name="test")
+    sdk = AsyncClient("http://localhost:8000")
+    # A bounded supply of "running" polls: an unguarded NaN loop exhausts it and errors out
+    # instead of hanging the suite.
+    get_mock = AsyncMock(side_effect=[_job_status("running")] * 3)
+    sdk.jobs.get = get_mock  # type: ignore[method-assign]
+    jobs_tools.register(mcp, sdk)
+
+    with _patched_sleep(), pytest.raises(ToolError, match="timeout_s"):
+        await mcp.call_tool("wait_for_job", {"job_id": JID, "timeout_s": timeout_s})
+
+    get_mock.assert_not_awaited()
+
+
+def test_wait_for_job_advertises_a_finite_timeout() -> None:
+    """The advertised schema keeps timeout_s a number with its 120 s default."""
+    mcp = MCPServer(name="test")
+    jobs_tools.register(mcp, AsyncClient("http://localhost:8000"))
+    tool = mcp._tool_manager.get_tool("wait_for_job")
+    assert tool is not None
+    timeout = tool.parameters["properties"]["timeout_s"]
+    assert timeout["type"] == "number" and timeout["default"] == 120.0
 
 
 async def test_get_job_event_payload_forwards_args_and_defaults_slot_to_output() -> None:

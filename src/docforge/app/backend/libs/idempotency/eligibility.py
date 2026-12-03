@@ -13,7 +13,8 @@
 # The matcher runs at the ASGI layer BEFORE routing, so ``scope["route"]`` is not yet populated —
 # hence the middleware cannot read the template off the resolved route and instead matches the raw
 # path against these compiled patterns itself. The returned template is exactly what would later
-# become ``scope["route"].path`` and is what the store persists as the low-cardinality ``path``.
+# become ``scope["route"].path``; it only feeds the metrics and the logs. The store scopes a record by
+# the CONCRETE request path, so one key sent to two collections names two operations.
 
 # ====== Standard Library Imports ======
 from __future__ import annotations
@@ -76,8 +77,8 @@ class IdempotencyEligibility:
             path (str): The raw request path (``scope["path"]``, no query string).
 
         Returns:
-            str | None: The matched route template (the low-cardinality ``path`` the store persists),
-                or None when the (method, path) pair is not in the eligible allow-list.
+            str | None: The matched route template (for the metrics and the logs), or None when the
+                (method, path) pair is not in the eligible allow-list.
         """
         # 1. Linear scan over the compiled allow-list — return the first template whose method and
         #    anchored pattern both match. The set is tiny, so this is effectively O(1).

@@ -6,7 +6,8 @@
 # SDK model from the LLM's plain-dict arguments (e.g. `FieldSpec(**field)`) would otherwise fall
 # through to MCPServer's generic unhandled-exception path and lose its per-field detail.
 # `ErrorTranslatingMCPServer` wraps every tool at registration time (the ONE place `@mcp.tool()`
-# funnels through — `MCPServer.add_tool`) so no individual tool file needs its own try/except.
+# funnels through — `MCPServer.add_tool`) so no individual tool file needs its own try/except. What
+# the message may carry (the API's public detail only, bounded) is ToolErrorMessages' job.
 
 from __future__ import annotations
 
@@ -24,57 +25,17 @@ from pydantic import ValidationError
 
 # ====== Local Project Imports ======
 from .compact_json import compact_result
+from .tool_error_messages import ToolErrorMessages
 
 AnyAsyncTool = Callable[..., Awaitable[Any]]
 
-
-def _status_error_message(exc: APIStatusError) -> str:
-    """
-    Render an `APIStatusError` as a message carrying the API's own error detail.
-
-    Args:
-        exc (APIStatusError): The SDK exception raised for a 4xx/5xx response.
-
-    Returns:
-        str: The response body's `detail` field when the body is a dict shaped that way, else the
-            raw decoded body (already JSON or plain text — never raw headers).
-    """
-    body = exc.body
-    detail = body.get("detail") if isinstance(body, dict) and "detail" in body else body
-    return f"DocForge API error {exc.status_code}: {detail}"
-
-
-def _validation_error_message(exc: ValidationError) -> str:
-    """
-    Render a pydantic `ValidationError` into a message naming each offending field and what was
-    wrong with it, instead of MCPServer's generic unhandled-exception path (which loses the
-    per-field detail).
-
-    The wrapper below applies this to EVERY `ValidationError` raised inside a tool call — which
-    covers two distinct sources: a tool building a typed SDK REQUEST model from the LLM's plain
-    dict at the tool boundary (e.g. `FieldSpec(**field)`, `SearchTarget(**target)`,
-    `DocumentFilter(**filter)`, `KeyPermissions.model_validate(permissions)`,
-    `CollectionSnippet(**snippet)`), AND — more rarely — the SDK parsing a RESPONSE body it didn't
-    expect. The message deliberately says "argument or response field(s)" rather than assuming the
-    caller's input was at fault, since this function cannot tell the two apart.
-
-    Args:
-        exc (ValidationError): The validation failure, from either source above.
-
-    Returns:
-        str: One line per invalid field: dotted location, message, and the value received.
-    """
-    lines = [
-        f"{'.'.join(str(part) for part in error['loc']) or '<root>'}: {error['msg']} "
-        f"(got {error.get('input')!r})"
-        for error in exc.errors()
-    ]
-    return "Invalid argument or response field(s):\n" + "\n".join(lines)
+# The one renderer of the messages a failed tool call raises (stateless; logs the raw detail).
+_MESSAGES = ToolErrorMessages()
 
 
 def translate_sdk_errors(fn: AnyAsyncTool) -> AnyAsyncTool:
     """
-    Wrap an async tool function so a failed SDK call surfaces its response body to the LLM.
+    Wrap an async tool function so a failed SDK call surfaces the API's public error to the LLM.
 
     Args:
         fn (AnyAsyncTool): The tool function to wrap.
@@ -90,11 +51,11 @@ def translate_sdk_errors(fn: AnyAsyncTool) -> AnyAsyncTool:
         try:
             return await fn(*args, **kwargs)
         except APIStatusError as exc:
-            raise ToolError(_status_error_message(exc)) from exc
+            raise ToolError(_MESSAGES.status_error(exc)) from exc
         except APIConnectionError as exc:
-            raise ToolError(f"DocForge API unreachable: {exc}") from exc
+            raise ToolError(_MESSAGES.connection_error(exc)) from exc
         except ValidationError as exc:
-            raise ToolError(_validation_error_message(exc)) from exc
+            raise ToolError(_MESSAGES.validation_error(exc)) from exc
 
     return wrapper
 
