@@ -19,6 +19,15 @@ decision for the maintainer.
   not the bandwidth: the rest of a refused body is still received and discarded by the server, because
   closing the connection mid-upload makes HTTP clients (the SDK) see a connection reset instead of the
   refusal; bounding the bandwidth is the reverse proxy's concern.
+- **An `Idempotency-Key` record is scoped by the concrete path and owned by its claim clock**: the
+  record's `path` is the request path with its ids, not the route template, because one key reused on
+  two collections replayed the first collection's response and never ran the second. The in-progress
+  record's `created_at` is its owner's claim clock: the running request renews it every third of
+  `IDEMPOTENCY_INPROGRESS_TTL_SECONDS`, so only a request that died is reclaimed (a slow one was run
+  twice), and complete, renew and delete match on it, so an owner that lost the record never
+  overwrites or drops the new owner's; a stale record is only reclaimed by the same body (else `422`).
+  No migration: rows written with a template path stop matching and age out through the GC. The
+  responses and codes are unchanged, so released SDKs are unaffected.
 - **The routers receive their per-request settings, read once by the entry point**: `app/entrypoint.py`
   builds one `RouteSettings` (paging ceilings, bulk and queue-admission bounds, preview caps, job read
   settings, import staging, service identity and debug switch) and publishes it as

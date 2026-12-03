@@ -2063,10 +2063,15 @@ Behaviour:
   stamped with `Idempotency-Replayed: true`. A replay is *not* re-audited, but it still passes the
   auth + rate-limit gates (a retry still costs budget).
 - **In progress** (`409`) — a second request arrives while the first with that key is still running.
+  A running request keeps its key alive however long it takes; only a request that died without an
+  answer (its process stopped) frees the key, after `IDEMPOTENCY_INPROGRESS_TTL_SECONDS` (default
+  `300`), and a retry with the **same body** then runs the operation again.
 - **Body mismatch** (`422`) — the same key is reused with a **different** request body (a client
   bug: the key was meant to identify one specific operation).
 - **Scope** — a key is scoped to its actor (per API key, per user, or `anon` when auth is off), so
-  one tenant's key never collides with another's.
+  one tenant's key never collides with another's, and to the concrete request: the method and the
+  path with its ids. The same key sent to two collections (for example one
+  `export-nightly-<date>` key for every export) names two distinct operations; both run.
 - **TTL** — a cached record lives for `IDEMPOTENCY_TTL_HOURS` (default `24`), after which the key is
   forgotten and a GC cron prunes it.
 - **Body cap** — a request body over `IDEMPOTENCY_MAX_BODY_BYTES` (default `262144` = 256 KiB) skips
