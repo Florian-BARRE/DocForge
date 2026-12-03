@@ -10,7 +10,7 @@
 from loggerplusplus import loggerplusplus
 
 # ====== Internal Project Imports ======
-from shared_libs.pipelines.blob_secrets import restore_blob_secrets
+from shared_libs.pipelines.secrets import BlobSecrets
 from shared_libs.services.db.facades import ConfigAuthor
 from shared_libs.services.db.postgresql.tables import Collection
 
@@ -70,11 +70,11 @@ class SnippetApplier:
     ) -> bool:
         """Apply a pipeline snippet: restore secrets → canonicalize+validate → store (+reindex flag)."""
         # 1. Restore any masked/omitted provider secret from the CURRENT pipeline's same provider (same
-        #    node id AND kind at the same endpoint — see restore_blob_secrets). A mask with no
+        #    node id AND kind at the same endpoint — see BlobSecrets.restore). A mask with no
         #    same-provider source is blanked, and a snippet that re-points a keyed provider at another
         #    base_url is refused (SecretReentryRequired → 422) — a snippet is config, never a way to
         #    ship the stored key to a new host.
-        healed = restore_blob_secrets(body, collection.pipeline) or {}
+        healed = BlobSecrets.restore(body, collection.pipeline) or {}
 
         # 2. Heal to the current engine + structurally validate (a broken graph is a clean 422 here).
         canonical = CollectionBlobHelpers.canonical_pipeline(healed)
@@ -95,7 +95,7 @@ class SnippetApplier:
     ) -> bool:
         """Apply a search snippet: restore secrets → validate (unless {}) → store. Never a reindex."""
         # 1. Restore masked secrets from the current search blob; {} stays the stock-default sentinel.
-        healed = restore_blob_secrets(body, collection.search) or {}
+        healed = BlobSecrets.restore(body, collection.search) or {}
 
         # 2. A non-empty search blob is validated as a genuine SEARCH graph before it can be stored.
         if healed != {}:

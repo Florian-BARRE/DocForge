@@ -12,7 +12,7 @@ from typing import Literal
 from pydantic import Field, field_validator
 
 # ====== Internal Project Imports ======
-from shared_libs.pipelines.nodes.openai_compat import OpenAICompatConfig
+from shared_libs.public_models import OpenAICompatConfig
 
 
 class FigureClassifyConfig(OpenAICompatConfig):

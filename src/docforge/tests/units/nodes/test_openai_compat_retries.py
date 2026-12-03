@@ -5,7 +5,8 @@
 # default of 2, an outage would multiply (e.g. 3×3). A consumer with no own loop (llm/structgen/ocr/
 # classify) pins a value and the factory delegates retries to the SDK unchanged.
 
-from shared_libs.pipelines.nodes.openai_compat import OpenAICompatConfig, OpenAICompatHelpers
+from shared_libs.pipelines.nodes.openai_compat import OpenAICompatHelpers
+from shared_libs.public_models import OpenAICompatConfig
 
 
 def _cfg() -> OpenAICompatConfig:

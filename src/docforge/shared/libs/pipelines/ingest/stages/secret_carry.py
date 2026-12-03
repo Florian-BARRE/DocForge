@@ -4,14 +4,14 @@
 # from the SAME provider of the current chain at the SAME effective endpoint (SecretIdentity: same kind
 # at that position, or a same-kind step at that endpoint after a reorder) BEFORE the build-safe
 # completion would fill a required secret with "". A step whose endpoint CHANGED never inherits: its
-# omitted secret becomes the redaction mask plus a notice, so the write path (restore_blob_secrets)
+# omitted secret becomes the redaction mask plus a notice, so the write path (BlobSecrets.restore)
 # refuses it until the secret is re-entered — the build-safe completion cannot turn it into a silent
 # "". An explicit value (a new key, "" to clear, or a mask) is never touched, and a kind mismatch
 # never inherits anything.
 
 # ====== Internal Project Imports ======
-from shared_libs.pipelines.blob_secrets import MASK
 from shared_libs.pipelines.secret_identity import SECRET_FIELDS, ProviderRef, SecretIdentity
+from shared_libs.pipelines.secrets import MASK
 
 # ====== Local Project Imports ======
 from .models import ChainStep

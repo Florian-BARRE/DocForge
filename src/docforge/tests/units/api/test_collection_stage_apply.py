@@ -12,9 +12,9 @@ from unittest.mock import AsyncMock
 import pytest
 
 from backend.context import CONTEXT
-from shared_libs.pipelines.blob_secrets import MASK
 from shared_libs.pipelines.ingest import IngestPipeline
 from shared_libs.pipelines.ingest.stages import SetStageConfig, StageCompiler
+from shared_libs.pipelines.secrets import MASK
 from shared_libs.services.db.facades import ConfigVersionConflictError
 
 COLLECTION_ID = "4f1c2e3a-9070-4bd3-983c-27851179106b"

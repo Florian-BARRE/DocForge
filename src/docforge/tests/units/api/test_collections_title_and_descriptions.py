@@ -22,12 +22,7 @@ from pydantic import ValidationError
 from backend.context import CONTEXT
 from backend.routers.collections.helpers import CollectionHelpers
 from backend.routers.collections.models import FieldSpecModel
-from shared_libs.pipelines.blob_secrets import (
-    MASK,
-    MASK_PREFIX,
-    redact_blob_secrets,
-    restore_blob_secrets,
-)
+from shared_libs.pipelines.secrets import MASK, MASK_PREFIX, BlobSecrets
 from shared_libs.public_models import FieldOrigin, FieldScope, FieldType
 from shared_libs.services.db.facades import CollectionUpdateResult, CollectionUpdateSpec
 from shared_libs.services.db.facades import collections_facade as cf_module
@@ -314,7 +309,7 @@ def _blob(api_key: str) -> dict:
 
 
 def test_mask_is_a_constant_with_no_key_character() -> None:
-    masked = redact_blob_secrets(_blob(SECRET))["nodes"][0]["config"]["api_key"]
+    masked = BlobSecrets.redact(_blob(SECRET))["nodes"][0]["config"]["api_key"]
     assert masked == MASK == MASK_PREFIX
     assert SECRET[-4:] not in masked
 
@@ -323,7 +318,7 @@ def test_mask_is_a_constant_with_no_key_character() -> None:
     "echoed", [MASK, f"{MASK_PREFIX}{SECRET[-4:]}"], ids=["constant", "legacy"]
 )
 def test_both_mask_forms_round_trip_to_the_stored_key(echoed: str) -> None:
-    healed = restore_blob_secrets(_blob(echoed), _blob(SECRET))
+    healed = BlobSecrets.restore(_blob(echoed), _blob(SECRET))
     assert healed["nodes"][0]["config"]["api_key"] == SECRET
 
 

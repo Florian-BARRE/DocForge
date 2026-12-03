@@ -22,7 +22,7 @@
     "src/docforge/tests/units/nodes/test_chunk_stage.py": 1480,
     "src/docforge/tests/units/nodes/test_embed_stage.py": 820,
     "src/docforge/tests/units/nodes/test_enrich_stage.py": 412,
-    "src/docforge/tests/units/nodes/test_parser_pp_structure.py": 460,
+    "src/docforge/tests/units/nodes/test_parser_pp_structure.py": 458,
     "src/docforge/tests/units/search/test_rerank_cross_encoder.py": 452,
     "src/docforge/tests/units/search/test_search_pipeline.py": 654,
     "src/docforge/tests/units/transfer/test_import.py": 625,
@@ -30,7 +30,6 @@
     "src/docforge/tests/units/worker/test_jobs_core.py": 597,
     "src/docforge/tests/units/worker/test_jobs_reaper.py": 616,
     "src/docforge/tests/units/worker/test_worker_translator.py": 446,
-    "src/docforge_sdk/docforge_sdk/models/__init__.py": 432,
     "src/docforge_sdk/tests/characterization/support/wire_cases.py": 420,
     "src/docforge_sdk/tests/parity_map.py": 426,
     "src/mcp/tests/characterization/tool_call_cases.py": 559

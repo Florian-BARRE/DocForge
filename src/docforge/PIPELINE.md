@@ -818,7 +818,7 @@ automatically** in the form without dedicated front-end code.
 | `GET /api/v1/pipelines/ingest` | **lean** payload: `palette.families` (the families with title/description/`mode`, every node card: kind · labels · described `config_schema` · typed AND described I/O slots · `error_policy` · `unique_in_graph` · `scored` · `switch_fields`) + `blob` (the default topology, validated with 0 issues) + `issues`. The advanced blocks (`run_inputs`/`mechanics`/`artefacts`) stay `null` — never computed here | `register_family()` + `describe()`; `default_blob()` |
 | `POST …/ingest/stages/view` | blob → the canonical ordered stages view (toggles, providers, chains, stack — disabled = greyed out, never hidden), `stages` being DIRECTLY the list (no more double envelope) **+ the folded validity verdict** (`valid`, `issues`, `build_error`): no more priming `/inspect` call on opening | `StateReader` + `StageViewer` + build/validate |
 | `POST …/ingest/stages/apply` | blob + ONE stage action (`enable/disable_stage` · `set_provider` · `set_config` · `set_chain` · `set_stack`) → recompiled blob (cascades and re-wiring on the server side) + stages view + `valid`/`issues` + `notices` | `StageCompiler` (the same assembler as `default_blob()`) |
-| `POST /api/v1/collections/{id}/pipeline/stages/apply` | ONE stage action applied to the collection's **STORED** pipeline → validated → **persisted** through the PATCH write path (canonicalize + `config_version`) if valid AND changed (`persisted=false` + notice otherwise, nothing written); response = **redacted** stages view + `valid`/`issues`/`notices`/`needs_reindex` — an LLM never round-trips the full blob | `CollectionStageApplier` (app) → `StageCompiler` + `restore_blob_secrets` |
+| `POST /api/v1/collections/{id}/pipeline/stages/apply` | ONE stage action applied to the collection's **STORED** pipeline → validated → **persisted** through the PATCH write path (canonicalize + `config_version`) if valid AND changed (`persisted=false` + notice otherwise, nothing written); response = **redacted** stages view + `valid`/`issues`/`notices`/`needs_reindex` — an LLM never round-trips the full blob | `CollectionStageApplier` (app) → `StageCompiler` + `BlobSecrets.restore` |
 
 **`set_config` — `mode`** (`StageConfigMerge`, applied to EVERY branch: named intake, `convert`, parse/embed
 chain head, single-config stage): `replace` (default, backward-compatible) = the dict IS the new
@@ -844,7 +844,7 @@ kind, with an unchanged normalised **effective** endpoint (explicit `base_url`, 
 ≡ explicit default; scheme/host/port/path normalised, trailing slash ignored); for a chain step (positional
 ids `{prefix}_{i}`), (kind, position) is checked against the stored kind, then a sibling of the same kind at the
 same EXPLICIT `base_url` (reordering); a different kind NEVER restores. **A change of
-endpoint NEVER carries the key** (anti-exfiltration): `restore_blob_secrets` raises
+endpoint NEVER carries the key** (anti-exfiltration): `BlobSecrets.restore` raises
 `SecretReentryRequired` (→ 422 on the PATCH, on snippet import and on the collection route above);
 `ChainSecretCarry` sets the mask + a "must be re-entered" notice (so the build-safe completion cannot
 turn it into a silent `""`); a `set_config` `merge` that changes `base_url` removes the secrets
