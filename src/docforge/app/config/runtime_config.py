@@ -81,6 +81,15 @@ class RUNTIME_CONFIG(EnvConfigLoader):
     # it on a slow/contended deployment; the default stays snappy.
     SEARCH_RUN_TIMEOUT_SECONDS: float = env("SEARCH_RUN_TIMEOUT_SECONDS", cast=float, default=30.0)
 
+    # Deployment-wide ceiling on ONE uploaded document (POST /documents), enforced on the raw request
+    # stream before the multipart body is parsed and spooled to disk. A collection's own
+    # max_file_size_bytes still applies (422) and cannot raise it: the collection is named inside the
+    # body, so only this ceiling is known while the body arrives. Past it → 422. Default 1 GiB (the
+    # admission path holds the whole document in memory, so far larger is not served anyway).
+    DOCUMENT_UPLOAD_MAX_BYTES: int = env(
+        "DOCUMENT_UPLOAD_MAX_BYTES", cast=int, default=1024 * 1024 * 1024
+    )
+
     # ───── Pipeline dry-run preview (inline, synchronous — the interactive guardrails) ─────
     # A preview runs the INGEST graph inline on ONE document without persisting anything, so it is
     # bounded tightly: a short wall-clock cap on the run, a hard body-size cap (a big PDF + LLM stages

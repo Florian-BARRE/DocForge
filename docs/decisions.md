@@ -6,6 +6,19 @@ decision for the maintainer.
 
 ## 03/12/2026
 
+- **An upload route's size ceiling is enforced on the request stream, before the multipart body is
+  parsed**: FastAPI receives and spools a whole multipart body to disk before the handler runs, so a
+  handler-side cap protected neither the disk nor the bandwidth. `BodyLimitMiddleware`
+  (`app/backend/libs/bodylimit/`) refuses a declared `Content-Length` over the route's ceiling without
+  reading a byte and cuts a chunked body the instant it crosses it. A document's ceiling is per
+  collection and the collection is named inside the body, so the stream is held to a new
+  deployment-wide `DOCUMENT_UPLOAD_MAX_BYTES` (1 GiB) and the handler still applies the collection's
+  smaller one. Each route keeps the status its own size check always answered (`422` for a document and
+  a preview source, `413` for an import bundle), so released SDKs map it as before. A unit guard fails
+  when a multipart route of the OpenAPI document has no ceiling. It protects the disk and the parser,
+  not the bandwidth: the rest of a refused body is still received and discarded by the server, because
+  closing the connection mid-upload makes HTTP clients (the SDK) see a connection reset instead of the
+  refusal; bounding the bandwidth is the reverse proxy's concern.
 - **An `Idempotency-Key` record is scoped by the concrete path and owned by its claim clock**: the
   record's `path` is the request path with its ids, not the route template, because one key reused on
   two collections replayed the first collection's response and never ran the second. The in-progress

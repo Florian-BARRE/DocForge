@@ -105,9 +105,11 @@ async def upload_document(
         raise HTTPException(status_code=422, detail=f"Collection {collection_id}: {exc}")
     PipelineBlobValidator.validate(pipeline_blob)
 
-    # 4. OOM guard: refuse a grossly oversized body on its declared Content-Length before reading a
-    #    single byte, THEN stream + content-address it in bounded windows (sha256 — the SAME
-    #    identity the pipeline computes), aborting the instant it crosses the collection's ceiling.
+    # 4. The collection's own ceiling. The multipart body was already received (and spooled) by
+    #    FastAPI before this handler ran, held to the deployment-wide DOCUMENT_UPLOAD_MAX_BYTES by the
+    #    body-limit gate (libs/bodylimit); here the declared Content-Length is checked against the
+    #    collection's smaller ceiling, then the file is read + content-addressed in bounded windows
+    #    (sha256 — the SAME identity the pipeline computes), aborting the instant it crosses it.
     UploadReader.reject_oversized_body(request, collection.max_file_size_bytes)
     content, source_hash = await UploadReader.read_capped(file, collection.max_file_size_bytes)
 
@@ -149,9 +151,12 @@ async def upload_document(
     # 6. Declared metadata: parse + resolve field names against the schema (structural check
     #    only — types/required are the pipeline admission node's job).
     try:
-        declared: dict = json.loads(metadata)
+        declared = json.loads(metadata)
     except json.JSONDecodeError as exc:
         raise HTTPException(status_code=422, detail=f"metadata is not valid JSON: {exc}")
+    # Valid JSON is not enough: null, a number, a list or a string has no field names to resolve.
+    if not isinstance(declared, dict):
+        raise HTTPException(status_code=422, detail="metadata must be a JSON object.")
     schema = await CONTEXT.database.collections.get_schema(collection_id)
     by_name = {row.field_name: row for row in schema}
     unknown = sorted(set(declared) - set(by_name))
