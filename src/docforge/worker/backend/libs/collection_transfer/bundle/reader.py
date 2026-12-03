@@ -4,7 +4,9 @@
 # streamed (a tampered/truncated bundle fails fast, before a single write), then hands out streaming
 # JSONL iterators (one row at a time, never a whole table in memory) and content-verified blob bytes
 # (re-hash == filename). Validation and reads are separate so the importer can gate on validate()
-# once, up front, then stream.
+# once, up front, then stream. Every path the manifest names, and every blob hash, is confined to the
+# extracted tree (a regular file under the root): a forged manifest can neither make the worker hash a
+# file of its own (an existence and checksum oracle) nor spin on a device such as /dev/zero.
 
 # ====== Standard Library Imports ======
 from __future__ import annotations
@@ -12,12 +14,16 @@ from __future__ import annotations
 import hashlib
 import json
 import pathlib
+import re
 from collections.abc import Iterator
 from typing import Any
 
 # ====== Local Project Imports ======
 from ..manifest import CollectionContractModel, ExportManifest, is_supported_version
 from ..paths import BundlePaths
+
+# A blob is addressed by its sha256: exactly 64 lowercase hex characters, nothing that could walk.
+_CONTENT_HASH = re.compile(r"[0-9a-f]{64}")
 
 
 class BundleValidationError(Exception):
@@ -71,15 +77,11 @@ class BundleReader:
             raise BundleValidationError("manifest carries a negative dense_dim")
 
         # 2. Every listed data file must be present and match its recorded checksum.
+        #    The path is confined first, and the computed digest is never echoed back.
         for entry in manifest.files:
-            path = self._root / entry.path
-            if not path.exists():
-                raise BundleValidationError(f"bundle is missing file {entry.path}")
-            digest = self._sha256_file(path)
-            if digest != entry.sha256:
-                raise BundleValidationError(
-                    f"checksum mismatch for {entry.path}: expected {entry.sha256}, got {digest}"
-                )
+            path = self._confined_file(entry.path)
+            if self._sha256_file(path) != entry.sha256:
+                raise BundleValidationError(f"checksum mismatch for {entry.path}")
         self._manifest = manifest
         return manifest
 
@@ -103,16 +105,37 @@ class BundleReader:
 
     def read_blob(self, content_hash: str) -> bytes:
         """Read a blob's bytes, verifying the content address (re-hash == filename)."""
+        if not isinstance(content_hash, str) or not _CONTENT_HASH.fullmatch(content_hash):
+            raise BundleValidationError("bundle names a blob whose hash is not a sha256 hex digest")
         path = self._root / BundlePaths.blob_path(content_hash)
-        if not path.exists():
+        if not path.is_file():
             raise BundleValidationError(f"bundle is missing blob {content_hash}")
         data = path.read_bytes()
-        digest = hashlib.sha256(data).hexdigest()
-        if digest != content_hash:
-            raise BundleValidationError(
-                f"blob content-address mismatch: file {content_hash} hashes to {digest}"
-            )
+        if hashlib.sha256(data).hexdigest() != content_hash:
+            raise BundleValidationError(f"blob content-address mismatch for {content_hash}")
         return data
+
+    def _confined_file(self, rel_path: str) -> pathlib.Path:
+        """
+        Resolve a manifest path and require a regular file inside the extracted tree.
+
+        Args:
+            rel_path (str): The path as the manifest lists it (relative to the bundle root).
+
+        Returns:
+            pathlib.Path: The resolved file, safe to read.
+
+        Raises:
+            BundleValidationError: When the path is absolute, walks out of the root (``..`` or a
+                symlink), or does not name a regular file (missing, a directory, a device).
+        """
+        root = self._root.resolve()
+        path = (root / rel_path).resolve()
+        if pathlib.PurePath(rel_path).is_absolute() or not path.is_relative_to(root):
+            raise BundleValidationError(f"bundle lists a file outside the bundle: {rel_path}")
+        if not path.is_file():
+            raise BundleValidationError(f"bundle is missing file {rel_path}")
+        return path
 
     @staticmethod
     def _sha256_file(path: pathlib.Path) -> str:

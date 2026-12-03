@@ -11,6 +11,7 @@
 # restored only for the same provider at the same effective endpoint; an endpoint change raises
 # SecretReentryRequired instead of carrying the stored key to the new host, and so does a nested
 # override (metagen target, structgen step) pointed at a foreign endpoint while omitting its own key.
+# On import, clear_masks blanks every marker a bundle carries and names it for re-entry.
 # Callers import it from the package facade, ``shared_libs.pipelines.secrets``.
 
 # ====== Standard Library Imports ======
@@ -173,6 +174,42 @@ class BlobSecrets:
                     config[field] = cls.__mask_secret(config[field])
             NestedSecrets.mask(config, cls.__mask_secret)
         return redacted
+
+    @classmethod
+    def clear_masks(cls, blob: dict | None) -> tuple[dict | None, list[str]]:
+        """Return a copy of a blob with every redaction marker blanked, and where each marker sat.
+
+        The import path: an export bundle carries masks in place of its keys, and a mask stored as a
+        key would be sent to the provider and shown on a read exactly like a real key. Each marker
+        becomes ``""`` (no key) and is named so the caller can ask for it to be re-entered; a real
+        key or an empty value is left untouched.
+
+        Args:
+            blob (dict | None): The pipeline or search blob read from a bundle (or ``None``/``{}``).
+
+        Returns:
+            tuple[dict | None, list[str]]: The cleared copy, and the sorted labels of the blanked
+            secrets (``<node id>.<field>``, or ``<node id>.<nested label>`` for a nested one).
+        """
+        if not isinstance(blob, dict):
+            return blob, []
+        cleared = copy.deepcopy(blob)
+        labels: list[str] = []
+        for node in cls.__blob_nodes(cleared):
+            config = node.get("config")
+            if not isinstance(config, dict):
+                continue
+            node_id = str(node.get("id"))
+            for field in SECRET_FIELDS & config.keys():
+                if cls.is_masked(config[field]):
+                    config[field] = ""
+                    labels.append(f"{node_id}.{field}")
+            for path, item in NestedSecrets.items(config):
+                for field in SECRET_FIELDS & item.keys():
+                    if cls.is_masked(item[field]):
+                        item[field] = ""
+                        labels.append(f"{node_id}.{NestedSecrets.label(path, item, field)}")
+        return cleared, sorted(labels)
 
     @classmethod
     def redact_snapshot(cls, config: dict | None) -> dict | None:

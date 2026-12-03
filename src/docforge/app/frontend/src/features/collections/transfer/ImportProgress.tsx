@@ -1,7 +1,9 @@
 // ====== Code Summary ======
 // Renders one import transfer's live state: a stage label + progress bar while it runs, an error
-// chip on failure, and — once done — a link straight to the freshly created collection. Polls via
-// useTransfer; purely presentational otherwise.
+// chip on failure, and — once done — a link straight to the freshly created collection, with the
+// provider keys the import brought in blank (a bundle never carries a key) listed for re-entry.
+// A failed import that left an incomplete collection behind (kept, never deleted for the user) links
+// to it so it can be checked or deleted. Polls via useTransfer; purely presentational otherwise.
 
 import { useEffect, useRef } from "react";
 import { Button } from "../../../components/Button";
@@ -9,6 +11,7 @@ import { Chip } from "../../../components/Chip";
 import { useToast } from "../../../shell/toast";
 import { theme } from "../../../theme";
 import { TransferProgressBar } from "./TransferProgressBar";
+import { secretsToReenter } from "./secretsToReenter";
 import { useTransfer } from "./useTransfer";
 import { useNavigate } from "../../../shell/navigation";
 
@@ -34,6 +37,8 @@ export function ImportProgress({ transferId }: ImportProgressProps) {
     }
   }, [transfer, toast]);
 
+  const reenter = transfer ? secretsToReenter(transfer) : [];
+
   if (error) return <div style={{ color: theme.color.error, fontSize: theme.font.size.s }}>{error}</div>;
   if (!transfer) return <div style={{ color: theme.color.dim, fontSize: theme.font.size.s }}>uploading bundle…</div>;
 
@@ -51,6 +56,20 @@ export function ImportProgress({ transferId }: ImportProgressProps) {
 
       {transfer.status === "failed" && <Chip tone="error">Import failed — {transfer.error ?? "unknown error"}</Chip>}
 
+      {transfer.status === "failed" && transfer.collection_id && (
+        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space.s, marginTop: theme.space.xs }}>
+          <span style={{ color: theme.color.dim, fontSize: theme.font.size.s }}>
+            The incomplete collection it created was kept: check it, and delete it if it is not wanted.
+          </span>
+          <Button
+            size="sm"
+            onClick={() => navigate({ name: "collection", collectionId: transfer.collection_id! })}
+          >
+            Open “{transfer.collection_name ?? "incomplete collection"}”
+          </Button>
+        </div>
+      )}
+
       {transfer.status === "done" && transfer.collection_id && (
         <div style={{ display: "flex", alignItems: "center", gap: theme.space.s, marginTop: theme.space.xs }}>
           <Button
@@ -60,6 +79,16 @@ export function ImportProgress({ transferId }: ImportProgressProps) {
           >
             Open “{transfer.collection_name ?? "collection"}”
           </Button>
+        </div>
+      )}
+
+      {transfer.status === "done" && reenter.length > 0 && (
+        <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: theme.space.xs }}>
+          <Chip tone="warn">{reenter.length === 1 ? "1 key to re-enter" : `${reenter.length} keys to re-enter`}</Chip>
+          <div style={{ color: theme.color.dim, fontSize: theme.font.size.s, overflowWrap: "anywhere" }}>
+            Exports never carry provider keys: enter these again in the collection settings before
+            ingesting — {reenter.join(", ")}
+          </div>
         </div>
       )}
     </div>

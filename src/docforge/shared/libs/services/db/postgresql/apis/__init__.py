@@ -13,6 +13,7 @@ from .rebuild_job_api import RebuildJobApi
 from .auth_api import AuthApi
 from .storage_footprint_api import StorageFootprintApi
 from .transfer_api import TransferApi
+from .transfer_lifecycle_api import TransferLifecycleApi
 from .audit_api import AuditApi
 from .idempotency_api import IdempotencyApi
 from .metadata_value_api import MetadataValueApi
@@ -42,6 +43,7 @@ __all__ = [
     "AuthApi",
     "StorageFootprintApi",
     "TransferApi",
+    "TransferLifecycleApi",
     "AuditApi",
     "IdempotencyApi",
     "MetadataValueApi",

@@ -343,8 +343,17 @@ class CollectionTransferFacade(LoggerClass):
         async with self._postgres.session() as session:
             await CollectionApi.update(session, collection_id, needs_reindex=True)
 
+    async def remove_tag(self, collection_id: uuid.UUID, tag: str) -> None:
+        """Drop one tag from a collection (an import clears its incomplete flag once DONE)."""
+        async with self._postgres.session() as session:
+            collection = await CollectionApi.get(session, collection_id)
+            if collection is None or tag not in (collection.tags or []):
+                return
+            remaining = [existing for existing in collection.tags if existing != tag]
+            await CollectionApi.update(session, collection_id, tags=remaining)
+
     async def rollback_collection(self, collection_id: uuid.UUID) -> None:
-        """Delete a half-imported collection everywhere (Qdrant drop → PG cascade → orphan blobs)."""
+        """Delete a collection whose import failed in process (Qdrant drop → PG cascade → orphan blobs)."""
         await self._collections.delete(collection_id)
 
 

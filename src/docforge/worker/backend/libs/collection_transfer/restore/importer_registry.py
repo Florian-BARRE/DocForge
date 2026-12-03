@@ -8,7 +8,7 @@ from shared_libs.services.db.facades import CollectionTransferFacade
 # ====== Local Project Imports ======
 from ..bundle import BundleReader
 from ..manifest import is_supported_version
-from .import_result import CollectionImportError, ProgressFn
+from .import_result import CollectionImportError, CreatedFn, ProgressFn
 from .importer import CollectionImporterV1
 
 # The importer registry — format_version → the class that reads it. A V2 adds its entry + migrator.
@@ -21,6 +21,7 @@ def get_importer(
     reader: BundleReader,
     *,
     progress: ProgressFn | None = None,
+    on_created: CreatedFn | None = None,
 ) -> CollectionImporterV1:
     """
     Resolve the importer for a bundle's format version (the version-dispatch seam).
@@ -30,6 +31,7 @@ def get_importer(
         facade (CollectionTransferFacade): The store gateway.
         reader (BundleReader): The validated bundle reader.
         progress (ProgressFn | None): Optional progress callback.
+        on_created (CreatedFn | None): Optional hook told the new collection's id once it exists.
 
     Returns:
         CollectionImporterV1: The importer that can read this version.
@@ -39,7 +41,7 @@ def get_importer(
     """
     if not is_supported_version(format_version) or format_version not in _IMPORTERS:
         raise CollectionImportError(f"no importer for bundle format_version {format_version}")
-    return _IMPORTERS[format_version](facade, reader, progress=progress)
+    return _IMPORTERS[format_version](facade, reader, progress=progress, on_created=on_created)
 
 
 __all__ = ["get_importer"]

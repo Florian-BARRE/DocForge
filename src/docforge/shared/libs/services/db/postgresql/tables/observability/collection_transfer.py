@@ -74,7 +74,8 @@ class CollectionTransfer(Base, UUIDPrimaryKey, TimestampedMixin):
         value_enum(TransferStatus), nullable=False, default=TransferStatus.PENDING
     )
     # Export: the SOURCE collection (SET NULL so deleting it does not destroy a finished bundle
-    # record). Import: NULL until success, then the id of the NEWLY created collection.
+    # record). Import: the NEWLY created collection, recorded as soon as it is created (so the reaper
+    # can roll back an import killed mid-restore) but served, and used for scope, only once DONE.
     collection_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("collection.id", ondelete="SET NULL"), nullable=True, index=True
     )

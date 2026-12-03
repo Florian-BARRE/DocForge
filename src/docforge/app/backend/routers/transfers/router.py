@@ -161,9 +161,10 @@ async def get_transfer(
     if row is None:
         raise HTTPException(status_code=404, detail=f"Transfer {transfer_id} not found.")
 
-    # 2. Scope by the transfer's collection when one exists (export source, or import result).
-    if row.collection_id is not None:
-        AuthzGuard.assert_collection_scope(principal, str(row.collection_id))
+    # 2. Scope by the transfer's collection when one exists (export source, or done import result).
+    scoped = TransferStatus.served_collection_id(row)
+    if scoped is not None:
+        AuthzGuard.assert_collection_scope(principal, scoped)
 
     # 3. Serve the status surface.
     return TransferStatus.from_row(row)
@@ -194,8 +195,9 @@ async def download_transfer(
     # 2. Scope by the source collection BEFORE disclosing anything about the transfer's state: a
     #    foreign scoped key must not learn (via the distinct 404 reasons below) whether this id is a
     #    done export, an import, or an expired bundle. Still present unless the collection was deleted.
-    if row.collection_id is not None:
-        AuthzGuard.assert_collection_scope(principal, str(row.collection_id))
+    scoped = TransferStatus.served_collection_id(row)
+    if scoped is not None:
+        AuthzGuard.assert_collection_scope(principal, scoped)
 
     # 3. Downloadable only when it is a DONE export with a stored bundle key — otherwise 404 (an
     #    import, or an export not yet finished/failed, has nothing to hand back).
