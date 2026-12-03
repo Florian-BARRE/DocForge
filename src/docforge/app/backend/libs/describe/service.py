@@ -15,7 +15,7 @@ from loggerplusplus import LoggerClass
 from shared_libs.services.db import Database
 
 # ====== Local Project Imports ======
-from .cache import DESCRIBE_CACHE, DescribeCache
+from .cache import DescribeCache
 from .example_requests import ExampleRequestBuilder
 from .field_guide_builder import FieldGuideBuilder
 from .models import CollectionDescription
@@ -28,11 +28,11 @@ PAGE_NUMBERING_NOTE = "Hits carry page (0-based, for drawing) and page_number (1
 class CollectionDescriber(LoggerClass):
     """Compose a collection's agent-oriented guide from its contract + bounded value reads."""
 
-    def __init__(self, database: Database, cache: DescribeCache = DESCRIBE_CACHE) -> None:
+    def __init__(self, database: Database, cache: DescribeCache) -> None:
         """
         Args:
             database (Database): The shared data facade (collections, documents, metadata values).
-            cache (DescribeCache): The guide cache (the process-wide instance by default).
+            cache (DescribeCache): The process-wide guide cache (built by the composition root).
         """
         LoggerClass.__init__(self)
         self._database = database

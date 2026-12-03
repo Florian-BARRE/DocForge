@@ -1,8 +1,8 @@
 # ====== Code Summary ======
-# A tiny in-process TTL cache for the authentication hot path. `authenticate()` looks an API key up
-# by its SHA-256 hash on EVERY `/api/v1` request; hashing is cheap, the Postgres read is not. This
+# A tiny in-process TTL cache for the authentication hot path. `Authenticator.authenticate()` looks a
+# key up by its SHA-256 hash on EVERY `/api/v1` request; hashing is cheap, the Postgres read is not. This
 # caches the resolved `(key row, owning user)` tuple — AND negative (unknown-key) results — keyed by
-# hash for a short TTL (`RUNTIME_CONFIG.AUTH_KEY_CACHE_TTL_SECONDS`, default 10s; 0 disables). The
+# hash for a short TTL (`AuthSettings.key_cache_ttl_seconds`, default 10s; 0 disables). The
 # negative entry blunts a credential-flood 401 storm from hammering the DB. A revoked/deactivated key
 # therefore keeps authenticating for AT MOST TTL seconds in a given process — an accepted staleness
 # window, settable to 0 to disable entirely; a same-process write (e.g. key rotation) best-effort
@@ -19,8 +19,8 @@ from typing import Any
 # ====== Third-Party Library Imports ======
 from loggerplusplus import LoggerClass
 
-# ====== Internal Project Imports ======
-from config import RUNTIME_CONFIG
+# ====== Local Project Imports ======
+from .settings import AuthSettings
 
 
 class AuthKeyCache(LoggerClass):
@@ -28,14 +28,20 @@ class AuthKeyCache(LoggerClass):
     Short-TTL in-process cache of API-key lookups, keyed by the key's SHA-256 hash.
 
     Stores both positive `(key, user)` resolutions and negative (unknown-key) results for the same
-    TTL. The TTL is read live from ``RUNTIME_CONFIG.AUTH_KEY_CACHE_TTL_SECONDS`` on every access so a
-    runtime override (and ``0`` = disabled) takes effect without reconstruction. Entries are evicted
+    TTL. The TTL is read from the injected ``AuthSettings`` on every access, so an override of the
+    shared settings (and ``0`` = disabled) takes effect without reconstruction. Entries are evicted
     lazily on read once their monotonic deadline passes.
     """
 
-    def __init__(self) -> None:
-        """Initialize an empty cache."""
+    def __init__(self, settings: AuthSettings) -> None:
+        """
+        Initialize an empty cache.
+
+        Args:
+            settings (AuthSettings): The shared authentication settings (the cache TTL).
+        """
         LoggerClass.__init__(self)
+        self._settings = settings
         # 1. hash -> (monotonic_deadline, resolved_value). resolved_value is the (key, user) tuple
         #    or None (a cached negative result). Lazily pruned on read past its deadline.
         self._entries: dict[str, tuple[float, Any]] = {}
@@ -53,7 +59,7 @@ class AuthKeyCache(LoggerClass):
             resolution — which may legitimately be ``None`` for a cached negative (unknown-key) result.
         """
         # 1. Disabled (TTL <= 0) → always a miss; never serve a cached value under a zero TTL.
-        if RUNTIME_CONFIG.AUTH_KEY_CACHE_TTL_SECONDS <= 0:
+        if self._settings.key_cache_ttl_seconds <= 0:
             return False, None
 
         # 2. Absent → miss.
@@ -79,7 +85,7 @@ class AuthKeyCache(LoggerClass):
             value (Any): The resolved ``(key, user)`` tuple, or ``None`` for an unknown key.
         """
         # 1. Disabled → never store (keeps the cache empty and every request store-bound).
-        ttl = RUNTIME_CONFIG.AUTH_KEY_CACHE_TTL_SECONDS
+        ttl = self._settings.key_cache_ttl_seconds
         if ttl <= 0:
             return
 

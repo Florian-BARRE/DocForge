@@ -308,7 +308,9 @@ async def test_chunk_browser_cursor_and_hydration_order(fastapi_app, monkeypatch
         return {cid: Hit(chunk_id=cid, document_id=cid[0]) for cid in chunk_ids if cid != "a1"}
 
     monkeypatch.setattr(CollectionReadPortImpl, "hydrate", _hydrate)
-    page = await ChunkBrowser(database).browse(uuid.uuid4(), filters={"topic": "a"}, limit=2)
+    page = await ChunkBrowser(database, max_disabled_exclusions=2000).browse(
+        uuid.uuid4(), filters={"topic": "a"}, limit=2
+    )
 
     assert [hit.chunk_id for hit in page.hits] == ["a0"]
     assert page.next_cursor == BrowseCursor("a", 1, "a1")

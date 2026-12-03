@@ -83,7 +83,9 @@ def lifespan() -> Any:
             # 6. Provision the root credential when auth is on (idempotent, best-effort). Runs after
             #    the schema step, so the tables it needs are guaranteed present.
             log_step(5, "Authentication bootstrap")
-            await AuthBootstrap.ensure_root_credential()
+            await AuthBootstrap.ensure_root_credential(
+                CONTEXT.auth_settings.enabled, CONTEXT.RUNTIME_CONFIG.AUTH_ROOT_TOKEN
+            )
 
             # 7. Yield — the app is now serving.
             yield

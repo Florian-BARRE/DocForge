@@ -10,14 +10,18 @@ from loggerplusplus import loggerplusplus
 
 # ====== Internal Project Imports ======
 from backend import CONTEXT, create_app
+from backend.libs.audit import AuditSettings
+from backend.libs.auth import Authenticator, AuthKeyCache, AuthSettings
 from backend.libs.capabilities import CapabilitiesService, SidecarProbe
+from backend.libs.describe import DescribeCache
 from backend.libs.estimate import CostEstimateService
 from backend.libs.health import CollectionHealthService, HealthProbeScheduler
 from backend.libs.logbridge import UvicornLogBridge
 from backend.libs.metrics import MetricsService
 from backend.libs.preview import PreviewService
+from backend.libs.ratelimit import RateLimitSettings
 from backend.libs.reading import DocumentReader
-from backend.libs.search import ChunkBrowser, SearchService
+from backend.libs.search import ChunkBrowser, QueryEmbedderProbe, SearchService
 from backend.utils.queue import QueueClient
 from config import RUNTIME_CONFIG  # MUST be first — registers backend/libs/ on sys.path
 from shared_libs.observability import CorrelationContext
@@ -63,6 +67,23 @@ def _build_app() -> FastAPI:
     #     app logs, instead of uvicorn's default off-format output that bypasses the configured sinks.
     UvicornLogBridge.install()
 
+    # 1d. API gates — their settings are read ONCE here and shared: the rate-limit settings feed the
+    #     limiter, the auth gate's failed-auth throttle and the audit trail's client ip, so all three
+    #     agree; the authenticator owns the process-level key cache the keys routes evict from.
+    CONTEXT.auth_settings = AuthSettings(
+        enabled=RUNTIME_CONFIG.AUTH_ENABLED,
+        key_cache_ttl_seconds=RUNTIME_CONFIG.AUTH_KEY_CACHE_TTL_SECONDS,
+    )
+    CONTEXT.rate_limit_settings = RateLimitSettings(
+        enabled=RUNTIME_CONFIG.RATE_LIMIT_ENABLED,
+        per_minute=RUNTIME_CONFIG.RATE_LIMIT_PER_MINUTE,
+        trust_forwarded_for=RUNTIME_CONFIG.RATE_LIMIT_TRUST_FORWARDED_FOR,
+    )
+    CONTEXT.audit_settings = AuditSettings(enabled=RUNTIME_CONFIG.AUDIT_ENABLED)
+    CONTEXT.authenticator = Authenticator(
+        CONTEXT.auth_settings, AuthKeyCache(CONTEXT.auth_settings)
+    )
+
     # 2. Pipeline design services (stateless — one instance for the app's lifetime).
     CONTEXT.pipeline_builder = PipelineBuilder()
     CONTEXT.graph_validator = GraphValidator()
@@ -95,10 +116,19 @@ def _build_app() -> FastAPI:
 
     # 3b. Search execution — the graph-based search pipeline runs inline (not the arq worker). The
     # runner is stateless; the read port is constructed per-request from the database facade.
+    #     Every read port is bounded by the same disabled-document exclusion cap. The egress allowlist
+    #     (OFF by default) is built once and shared by the encode-failure probe and the health sweep.
+    egress_policy = ProviderEgressPolicy.from_spec(RUNTIME_CONFIG.PROVIDER_EGRESS_ALLOWLIST)
     CONTEXT.search_service = SearchService(
-        CONTEXT.database, timeout_seconds=RUNTIME_CONFIG.SEARCH_RUN_TIMEOUT_SECONDS
+        CONTEXT.database,
+        max_disabled_exclusions=RUNTIME_CONFIG.SEARCH_MAX_DISABLED_DOC_EXCLUSIONS,
+        timeout_seconds=RUNTIME_CONFIG.SEARCH_RUN_TIMEOUT_SECONDS,
     )
-    CONTEXT.chunk_browser = ChunkBrowser(CONTEXT.database)
+    CONTEXT.query_embedder_probe = QueryEmbedderProbe(egress_policy)
+    CONTEXT.chunk_browser = ChunkBrowser(
+        CONTEXT.database,
+        max_disabled_exclusions=RUNTIME_CONFIG.SEARCH_MAX_DISABLED_DOC_EXCLUSIONS,
+    )
     CONTEXT.document_reader = DocumentReader(CONTEXT.database)
 
     # 3c. Collection health — on-demand, zero-spend build + reachability probe (no job; its one write
@@ -110,7 +140,7 @@ def _build_app() -> FastAPI:
         CONTEXT.database,
         CONTEXT.pipeline_builder,
         CONTEXT.graph_validator,
-        egress_policy=ProviderEgressPolicy.from_spec(RUNTIME_CONFIG.PROVIDER_EGRESS_ALLOWLIST),
+        egress_policy=egress_policy,
     )
     # 3c-0. Probe again in the background after every committed blob write (create, PATCH, pipeline
     #       edit, restore, snippet, import), so the fleet list shows a recorded, dated result instead
@@ -120,7 +150,12 @@ def _build_app() -> FastAPI:
 
     # 3c-bis. Pre-hoc cost estimate — on-demand token/$/volume preview of an ingestion (no job, no
     #         spend). Reads the collection's config + cheap document stats and runs the pure estimator.
-    CONTEXT.estimate_service = CostEstimateService(CONTEXT.database)
+    CONTEXT.estimate_service = CostEstimateService(
+        CONTEXT.database, sample_cap=RUNTIME_CONFIG.ESTIMATE_MAX_SAMPLE_DOCUMENTS
+    )
+
+    # 3c-quater. Collection describe — the process-wide cache of composed agent guides (stamp-checked).
+    CONTEXT.describe_cache = DescribeCache(ttl_seconds=RUNTIME_CONFIG.DESCRIBE_CACHE_TTL_SECONDS)
 
     # 3c-ter. Pipeline dry-run preview — runs the ingest graph INLINE on one document and returns a
     #         bounded report (IR summary + first N chunks + actual cost + execution trace) WITHOUT
@@ -158,6 +193,9 @@ def _build_app() -> FastAPI:
         debug=RUNTIME_CONFIG.FASTAPI_DEBUG_MODE,
         version=RUNTIME_CONFIG.FASTAPI_APP_VERSION,
         description="DocForge — the pipeline design surface API.",
+        authenticator=CONTEXT.authenticator,
+        rate_limit_settings=CONTEXT.rate_limit_settings,
+        audit_settings=CONTEXT.audit_settings,
     )
 
     # 4. Mount the compiled React frontend as static files at the root URL.

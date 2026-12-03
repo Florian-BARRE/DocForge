@@ -15,7 +15,6 @@ from dataclasses import dataclass
 from loggerplusplus import LoggerClass
 
 # ====== Internal Project Imports ======
-from config import RUNTIME_CONFIG
 from shared_libs.public_models.search import Hit
 from shared_libs.services.db import Database
 from shared_libs.services.db.postgresql.tables import MetadataField
@@ -44,13 +43,16 @@ class BrowsePage:
 class ChunkBrowser(LoggerClass):
     """Ordered, filter-only paging over a collection's searchable chunks."""
 
-    def __init__(self, database: Database) -> None:
+    def __init__(self, database: Database, max_disabled_exclusions: int) -> None:
         """
         Args:
             database (Database): The shared data facade (search keys + the read port's hydration).
+            max_disabled_exclusions (int): The disabled-document exclusion bound of every browse read
+                (SEARCH_MAX_DISABLED_DOC_EXCLUSIONS).
         """
         LoggerClass.__init__(self)
         self._database = database
+        self._max_disabled_exclusions = max_disabled_exclusions
 
     async def browse(
         self,
@@ -84,7 +86,7 @@ class ChunkBrowser(LoggerClass):
             conditions=build_match_conditions(filters or {}, frozenset(text_fields)),
             after=cursor.key() if cursor is not None else None,
             limit=limit + 1,
-            max_disabled_exclusions=RUNTIME_CONFIG.SEARCH_MAX_DISABLED_DOC_EXCLUSIONS,
+            max_disabled_exclusions=self._max_disabled_exclusions,
         )
         page = keys[:limit]
         next_cursor = BrowseCursor(*page[-1]) if len(keys) > limit else None
@@ -94,6 +96,7 @@ class ChunkBrowser(LoggerClass):
         read_port = CollectionReadPortImpl(
             self._database,
             collection_id,
+            max_disabled_exclusions=self._max_disabled_exclusions,
             text_fields=text_fields,
             title_field=title_field,
             projection=projection,

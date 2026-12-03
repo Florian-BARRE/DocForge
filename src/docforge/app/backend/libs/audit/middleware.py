@@ -18,8 +18,8 @@
 # UNHANDLED exception escaping the handler (a 500-class escape the app's error handling did not convert)
 # still records a row (status 500 by default, since no response-start was seen) before that exception
 # propagates untouched. Any failure of the write itself is caught, logged and swallowed — audit
-# availability can never fail, delay, or change the user's request outcome. Gated by AUDIT_ENABLED
-# (default true); off → transparent passthrough.
+# availability can never fail, delay, or change the user's request outcome. Gated by the injected
+# AuditSettings (AUDIT_ENABLED, default true); off → transparent passthrough.
 
 # ====== Standard Library Imports ======
 from __future__ import annotations
@@ -29,14 +29,14 @@ from loggerplusplus import loggerplusplus
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 # ====== Internal Project Imports ======
-from config import RUNTIME_CONFIG
 from shared_libs.observability import CorrelationContext
 
 # ====== Local Project Imports ======
 from ...context import CONTEXT
 from ..collection_ref import RESOLVED_STATE_KEY
-from ..ratelimit import RateLimitKeyResolver
+from ..ratelimit import RateLimitKeyResolver, RateLimitSettings
 from .helpers import AuditHelpers
+from .settings import AuditSettings
 from .target_parser import AuditTargetParser
 
 logger = loggerplusplus.bind(identifier="Audit")
@@ -49,15 +49,23 @@ _UNMATCHED_FALLBACK = "unmatched"
 class AuditMiddleware:
     """Pure ASGI middleware recording one audit row per mutating /api/v1 request (fail-safe)."""
 
-    def __init__(self, app: ASGIApp) -> None:
+    def __init__(
+        self, app: ASGIApp, settings: AuditSettings, rate_limit: RateLimitSettings
+    ) -> None:
         """
         Wrap the downstream ASGI application.
 
         Args:
             app (ASGIApp): The next ASGI application in the stack.
+            settings (AuditSettings): The audit-trail settings (on/off).
+            rate_limit (RateLimitSettings): The shared request-budget settings — only their
+                forwarded-for trust flag is read, so the recorded client ip matches the limiter's key.
         """
-        # 1. Hold the wrapped app; the trail itself lives in Postgres via the audit façade.
+        # 1. Hold the wrapped app and the settings; the trail itself lives in Postgres via the audit
+        #    façade.
         self.app = app
+        self._settings = settings
+        self._rate_limit = rate_limit
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         """
@@ -70,7 +78,7 @@ class AuditMiddleware:
         """
         # 1. Non-HTTP scopes, a disabled trail, and non-mutating / non-API requests all pass through
         #    with zero added work (the common read path stays untouched).
-        if scope["type"] != "http" or not RUNTIME_CONFIG.AUDIT_ENABLED:
+        if scope["type"] != "http" or not self._settings.enabled:
             await self.app(scope, receive, send)
             return
         if not AuditHelpers.is_auditable(scope["method"], scope["path"]):
@@ -123,9 +131,7 @@ class AuditMiddleware:
                 target_id = scope.get("state", {}).get(RESOLVED_STATE_KEY)
 
             # 4. Client ip via the SAME resolver + trust flag the rate limiter keys on (consistency).
-            client_ip = RateLimitKeyResolver.client_ip(
-                scope, RUNTIME_CONFIG.RATE_LIMIT_TRUST_FORWARDED_FOR
-            )
+            client_ip = RateLimitKeyResolver.client_ip(scope, self._rate_limit.trust_forwarded_for)
 
             # 5. Persist the row (correlation id from the shared context bound by RequestId).
             await CONTEXT.database.audit.record(

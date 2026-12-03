@@ -22,7 +22,9 @@ _EMPTY = SparseVector(indices=[], values=[])
 def _port() -> tuple[CollectionReadPortImpl, AsyncMock]:
     hybrid_ids = AsyncMock(return_value=[("c1", 0.5)])
     search = SimpleNamespace(hybrid_ids=hybrid_ids)
-    return CollectionReadPortImpl(SimpleNamespace(search=search), uuid.uuid4()), hybrid_ids
+    return CollectionReadPortImpl(
+        SimpleNamespace(search=search), uuid.uuid4(), max_disabled_exclusions=2000
+    ), hybrid_ids
 
 
 def _search(port: CollectionReadPortImpl, encoded: EncodedQuery, targets: list) -> list:

@@ -16,10 +16,7 @@ from fastapi.testclient import TestClient
 
 # ====== Internal Project Imports ======
 from backend.context import CONTEXT
-from backend.libs.auth.dependency import _KEY_CACHE
-from backend.libs.describe import DESCRIBE_CACHE
 from backend.libs.index_rebuild import IndexRebuildGuards
-from config import RUNTIME_CONFIG
 
 
 @pytest.fixture(scope="session")
@@ -41,44 +38,44 @@ def _auth_off_by_default(fastapi_app, monkeypatch):
     """Force auth OFF for the whole unit suite, independent of the ambient services/.env.
 
     The app is auth-off by design in dev + tests; the authN middleware reads
-    ``RUNTIME_CONFIG.AUTH_ENABLED`` per request, so a local ``.env`` that enables auth (for a live
+    the shared ``CONTEXT.auth_settings`` per request, so a local ``.env`` that enables auth (for a live
     stack) would otherwise 401 every route test. Tests that DO exercise auth-on monkeypatch the flag
     back to True themselves (this runs first; their override wins and reverts cleanly).
     """
 
-    monkeypatch.setattr(RUNTIME_CONFIG, "AUTH_ENABLED", False)
+    monkeypatch.setattr(CONTEXT.auth_settings, "enabled", False)
     # Keep the "all-mocked" unit run HERMETIC: AuditMiddleware records one audit_log row per mutating
     # /api/v1 request via the UNMOCKED CONTEXT.database.audit.record, so with AUDIT_ENABLED at its
     # default (True) every mutating route test wrote a real row into (and leaked a connection to) the
     # dev Postgres whenever the stack happened to be up — invisibly (the write is swallowed when it is
     # down). Off here regardless of the ambient .env; test_audit.py flips it back on with mocks to
     # cover the audit path itself (its override runs after this and wins, reverting cleanly).
-    monkeypatch.setattr(RUNTIME_CONFIG, "AUDIT_ENABLED", False)
+    monkeypatch.setattr(CONTEXT.audit_settings, "enabled", False)
 
 
 @pytest.fixture(autouse=True)
 def _clear_auth_key_cache(fastapi_app):
     """Reset the process-level authN key cache around every test.
 
-    ``_KEY_CACHE`` in ``backend.libs.auth.dependency`` is a module singleton shared across the whole
-    session. Every auth-on test presents the same bearer (``df_whatever``) → the same hash, so a
+    The authenticator's key cache (``CONTEXT.authenticator.key_cache``) is one instance shared across
+    the whole session. Every auth-on test presents the same bearer (``df_whatever``) → the same hash, so a
     resolution cached by one test would otherwise be served to the next (e.g. a root principal leaking
     into a test that expects a scoped-key 403). Clear before AND after to keep tests independent.
     """
 
-    _KEY_CACHE.clear()
+    CONTEXT.authenticator.key_cache.clear()
     yield
-    _KEY_CACHE.clear()
+    CONTEXT.authenticator.key_cache.clear()
 
 
 @pytest.fixture(autouse=True)
 def _clear_describe_cache(fastapi_app):
-    """Reset the process-level describe-guide cache around every test (a module singleton keyed by
+    """Reset the process-level describe-guide cache around every test (one instance keyed by
     collection id — tests reuse the same ids with different mocked schemas)."""
 
-    DESCRIBE_CACHE.clear()
+    CONTEXT.describe_cache.clear()
     yield
-    DESCRIBE_CACHE.clear()
+    CONTEXT.describe_cache.clear()
 
 
 _REBUILD_GUARD_NAMES = (

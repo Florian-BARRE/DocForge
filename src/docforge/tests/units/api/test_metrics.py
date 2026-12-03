@@ -86,7 +86,7 @@ def test_metrics_exempt_from_auth(client, monkeypatch, stub_infra) -> None:
     """With auth ON and no bearer, /metrics is still served (it lives outside /api/v1)."""
 
     monkeypatch.setattr(RUNTIME_CONFIG, "METRICS_ENABLED", True)
-    monkeypatch.setattr(RUNTIME_CONFIG, "AUTH_ENABLED", True)
+    monkeypatch.setattr(CONTEXT.auth_settings, "enabled", True)
 
     response = client.get("/metrics")  # no Authorization header
     assert response.status_code == 200
