@@ -4,7 +4,8 @@
 #   1. which provider errors NetworkRetry calls transient (httpx and openai surfaces, by class/status);
 #   2. the pause schedule of NetworkRetry.run for a few (max_retries, backoff) pairs;
 #   3. the timeout/retry defaults every registered node Config ships with (the knobs a preset inherits);
-#   4. end to end through each direct-HTTP node's public ``run`` (the four sidecar parsers, gotenberg)
+#   4. end to end through each direct-HTTP node's public ``run`` (the four sidecar parsers, ocr.paddle,
+#      gotenberg)
 #      with its DEFAULT config against a provider that always fails one way: how many POSTs reach it
 #      (NetworkRetry attempts x the pool's one connect-phase replay), the pauses, and what is raised.
 # Tests nodes/test_network_retry.py pins the attempt-count contract; this file freezes the whole
@@ -31,10 +32,13 @@ from shared_libs.pipelines.ingest.nodes.intake.converter.gotenberg.core import (
     ConverterGotenbergNode,
 )
 from shared_libs.pipelines.ingest.nodes.parse.parser.base import BaseParserNode
+from shared_libs.pipelines.nodes.ocr.base import OcrConsumes
+from shared_libs.pipelines.nodes.ocr.paddle.config import OcrPaddleConfig
+from shared_libs.pipelines.nodes.ocr.paddle.core import OcrPaddleNode
 from shared_libs.pipelines.nodes.retry import NetworkRetry
 from shared_libs.pipelines.registry import NodeRegistry
 from shared_libs.pipelines.search import SearchPipeline
-from shared_libs.public_models import IntakeResult, SourceDocument, SourceProbe
+from shared_libs.public_models import FigureItem, IntakeResult, SourceDocument, SourceProbe
 
 # ====== Local Project Imports ======
 from .support.failing_http import HTTP_FAILURES, FailingProvider, HttpFailure, SleepRecorder
@@ -177,6 +181,9 @@ def _sidecar_runs() -> dict[str, Callable[[], Awaitable[object]]]:
         mime_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         file_size=len(b"docx-bytes"),
     )
+    ocr = OcrPaddleNode(id="ocr", config=OcrPaddleConfig(base_url="http://sidecar.invalid:80"))
+    figure = FigureItem(block_id="f1", image=b"png")
+    runs["ocr.paddle"] = lambda: ocr.run(OcrConsumes(figure=figure))
     runs["converter.gotenberg"] = lambda: gotenberg.run(
         ConverterGotenbergNode.Consumes(source=docx, probe=probe)
     )

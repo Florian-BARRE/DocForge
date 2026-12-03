@@ -9,8 +9,9 @@
 # each one a multi-endpoint leaf lists via probe_endpoints()) is gated by the egress allowlist before
 # any probe. It runs OUTSIDE nodes — a node stays pure, the sweep only calls node.preflight() and the
 # config-derived probe_endpoints(). No DB/S3, no engine execution. A caller may opt in to WAIT for a
-# model server whose preflight reports "loading" (the worker's ingest preflight does; the on-demand
-# health call does not, it answers at once), bounded by the node's startup_wait_seconds().
+# model server whose preflight reports "loading" by giving a wait budget (the worker's ingest preflight
+# gives what is left of the job's timeout; the on-demand health call gives none and answers at once),
+# each node waiting at most min(its startup_wait_seconds(), that budget).
 
 # ====== Standard Library Imports ======
 import asyncio
@@ -90,23 +91,29 @@ class ReachabilitySweep(LoggerClass):
         declared = getattr(node, "startup_wait_seconds", None)
         return float(declared()) if callable(declared) else 0.0
 
-    async def __preflight(self, node: ActionNode, wait_for_startup: bool) -> None:
-        """Run the node's preflight under its cap; when opted in, wait out a "loading" answer.
+    async def __preflight(self, node: ActionNode, startup_wait_budget_seconds: float) -> None:
+        """Run the node's preflight under its cap; within a budget, wait out a "loading" answer.
 
-        The wait polls the same capped preflight, bounded by the node's ``startup_wait_seconds()``;
-        any other failure (refused, unhealthy, auth) still raises at once, so a wrong URL fails fast.
+        The wait polls the same capped preflight, bounded by the node's ``startup_wait_seconds()``
+        and by the caller's budget, whichever is smaller; any other failure (refused, unhealthy,
+        auth) still raises at once, so a wrong URL fails fast.
         """
         cap = self.__probe_cap(node)
 
         async def _once() -> None:
             await asyncio.wait_for(node.preflight(), timeout=cap)
 
-        wait = self.__startup_wait(node) if wait_for_startup else 0.0
+        node_wait = self.__startup_wait(node)
+        wait = min(node_wait, startup_wait_budget_seconds)
         if wait <= 0:
             await _once()
             return
         await ModelServerStartup.poll(
-            _once, node_kind=node.KIND, wait_seconds=wait, tolerate_unreachable=False
+            _once,
+            node_kind=node.KIND,
+            wait_seconds=wait,
+            tolerate_unreachable=False,
+            bound_label="cold_start_wait_seconds" if wait == node_wait else "the job timeout",
         )
 
     @staticmethod
@@ -126,7 +133,7 @@ class ReachabilitySweep(LoggerClass):
         node: ActionNode,
         side: str,
         policy: ProviderEgressPolicy | None,
-        wait_for_startup: bool = False,
+        startup_wait_budget_seconds: float = 0.0,
     ) -> ProviderProbeResult:
         """
         Probe one action leaf, projecting its preflight() outcome onto a ProviderProbeResult.
@@ -143,8 +150,9 @@ class ReachabilitySweep(LoggerClass):
             policy (ProviderEgressPolicy | None): The egress allowlist gate. When set and the node's
                 endpoint host is not allowed, the leaf is reported ``blocked`` and NEVER probed —
                 the guard that stops the sweep being a network scanner. None / empty → probe as usual.
-            wait_for_startup (bool): Wait out a model server answering "loading", bounded by the
-                node's ``startup_wait_seconds()`` (the worker's ingest preflight). False answers at once.
+            startup_wait_budget_seconds (float): How long a model server answering "loading" may
+                be waited for (the worker's ingest preflight: what is left of the job's timeout),
+                never longer than the node's ``startup_wait_seconds()``. 0 answers at once.
 
         Returns:
             ProviderProbeResult: The structured outcome for this leaf.
@@ -198,7 +206,7 @@ class ReachabilitySweep(LoggerClass):
         start = perf_counter()
         status, detail = ProbeStatus.OK, None
         try:
-            await self.__preflight(node, wait_for_startup)
+            await self.__preflight(node, startup_wait_budget_seconds)
         except EndpointAuthError as exc:
             status, detail = ProbeStatus.AUTH_FAILED, self.__detail(exc)
         except (EndpointUnreachableError, TimeoutError) as exc:
@@ -263,7 +271,7 @@ class ReachabilitySweep(LoggerClass):
         side: str,
         policy: ProviderEgressPolicy | None = None,
         *,
-        wait_for_startup: bool = False,
+        startup_wait_budget_seconds: float = 0.0,
     ) -> list[ProviderProbeResult]:
         """
         Probe a flat set of action leaves concurrently, one result per leaf.
@@ -273,7 +281,7 @@ class ReachabilitySweep(LoggerClass):
             side (str): Which pipeline they belong to ('ingest' or 'search'), stamped on results.
             policy (ProviderEgressPolicy | None): The egress allowlist gate applied to each provider
                 leaf; a disallowed host is reported ``blocked`` and never probed. None → probe all.
-            wait_for_startup (bool): Wait out a model server still loading (see ``__probe``).
+            startup_wait_budget_seconds (float): The wait for a loading model server (``__probe``).
 
         Returns:
             list[ProviderProbeResult]: One outcome per leaf, in the input order.
@@ -282,7 +290,7 @@ class ReachabilitySweep(LoggerClass):
             return []
         return list(
             await asyncio.gather(
-                *(self.__probe(node, side, policy, wait_for_startup) for node in nodes)
+                *(self.__probe(node, side, policy, startup_wait_budget_seconds) for node in nodes)
             )
         )
 
@@ -292,7 +300,7 @@ class ReachabilitySweep(LoggerClass):
         side: str,
         policy: ProviderEgressPolicy | None = None,
         *,
-        wait_for_startup: bool = False,
+        startup_wait_budget_seconds: float = 0.0,
     ) -> list[ProviderProbeResult]:
         """
         Sweep every action leaf of a built graph — provider leaves probed, local leaves skipped.
@@ -303,13 +311,16 @@ class ReachabilitySweep(LoggerClass):
             policy (ProviderEgressPolicy | None): The egress allowlist gate; a leaf whose endpoint
                 host is not allowed comes back ``blocked`` (refused without a network probe). None →
                 probe every provider leaf as before.
-            wait_for_startup (bool): Wait out a model server still loading (see ``__probe``).
+            startup_wait_budget_seconds (float): The wait for a loading model server (``__probe``).
 
         Returns:
             list[ProviderProbeResult]: One outcome per action leaf reachable from the graph.
         """
         return await self.probe_nodes(
-            self.collect_leaves(group), side, policy, wait_for_startup=wait_for_startup
+            self.collect_leaves(group),
+            side,
+            policy,
+            startup_wait_budget_seconds=startup_wait_budget_seconds,
         )
 
 

@@ -44,6 +44,10 @@ class BgeServerProvider(EmbedProvider):
     SUPPORTS_COMBINED = True
     Config = BgeServerProviderConfig
 
+    def __init__(self, config: BgeServerProviderConfig) -> None:
+        super().__init__(config)
+        self.__startup: ModelServerStartup | None = None
+
     async def __post(self, route: str, texts: list[str]) -> list | dict:
         """One batched POST — the pooled client self-heals a dead socket after a server restart."""
         config: BgeServerProviderConfig = self.config  # type: ignore[assignment]
@@ -80,15 +84,20 @@ class BgeServerProvider(EmbedProvider):
         )
 
     def startup(self) -> ModelServerStartup:
-        """The bounded wait for this bge_server while it starts (the embed retry frame uses it)."""
-        config: BgeServerProviderConfig = self.config  # type: ignore[assignment]
-        return ModelServerStartup(
-            node_kind=self.KIND,
-            base_url=config.base_url,
-            api_key=config.api_key,
-            wait_seconds=config.cold_start_wait_seconds,
-            probe_timeout_seconds=config.preflight_timeout_seconds,
-        )
+        """The bounded wait for this bge_server while it starts (the embed retry frame uses it).
+
+        One instance per provider, so every batch of a node run shares the one wait.
+        """
+        if self.__startup is None:
+            config: BgeServerProviderConfig = self.config  # type: ignore[assignment]
+            self.__startup = ModelServerStartup(
+                node_kind=self.KIND,
+                base_url=config.base_url,
+                api_key=config.api_key,
+                wait_seconds=config.cold_start_wait_seconds,
+                probe_timeout_seconds=config.preflight_timeout_seconds,
+            )
+        return self.__startup
 
     async def embed_dense(self, texts: list[str]) -> list[list[float]]:
         """Dense vectors via /embed."""

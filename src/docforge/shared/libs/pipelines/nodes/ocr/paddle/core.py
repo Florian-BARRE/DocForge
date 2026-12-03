@@ -4,13 +4,15 @@
 # head or tail of an OCR escalation, interchangeable with rapidocr/mistral behind the family
 # contract. Pure httpx client: zero new worker deps, no device logic (the sidecar owns cpu/gpu).
 # The sidecar reports the mean recognition confidence, which is what a ScoreBelow transition
-# escalates on.
+# escalates on. A crop that meets a STARTING sidecar (refused, or 503 "loading") waits for it, bounded
+# by cold_start_wait_seconds and at most once per node run: every crop shares the node's one wait.
 
 # ====== Third-Party Library Imports ======
 import httpx
 
 # ====== Internal Project Imports ======
 from shared_libs.pipelines.nodes.http_pool import HttpClientPool
+from shared_libs.pipelines.nodes.model_server import ModelServerStartup
 from shared_libs.pipelines.nodes.openai_compat import EndpointReachability
 from shared_libs.pipelines.nodes.retry import NetworkRetry
 from shared_libs.pipelines.registry import NodeRegistry
@@ -33,6 +35,22 @@ class OcrPaddleNode(BaseOcrNode):
         "reading escalates via a ScoreBelow transition."
     )
     Config = OcrPaddleConfig
+
+    def __init__(self, id: str, config: OcrPaddleConfig) -> None:
+        super().__init__(id, config)
+        # One wait per node run, shared by every crop (a node is built once per run).
+        self.__startup = ModelServerStartup(
+            node_kind=self.KIND,
+            base_url=config.base_url,
+            api_key=config.api_key,
+            wait_seconds=config.cold_start_wait_seconds,
+            probe_timeout_seconds=config.preflight_timeout_seconds,
+        )
+
+    def startup_wait_seconds(self) -> float:
+        """The bound of the wait for this sidecar while it starts (the worker's preflight reads it)."""
+        config: OcrPaddleConfig = self.config
+        return config.cold_start_wait_seconds
 
     async def preflight(self) -> None:
         """Verify the sidecar can serve before any spend: its ``/health`` must answer 200.
@@ -70,13 +88,16 @@ class OcrPaddleNode(BaseOcrNode):
 
         # The pooled client keeps the connection alive across retries (headers ride per-request) and
         # self-heals a dead socket left by a sidecar restart; a non-transient error re-raises at once.
-        return await NetworkRetry.run(
-            lambda: HttpClientPool.run(
-                _post, base_url=config.base_url, timeout=config.timeout_seconds
-            ),
-            max_retries=config.max_retries,
-            retry_backoff_seconds=config.retry_backoff_seconds,
-            label=f"ocr '{self.KIND}'",
+        # A sidecar still STARTING joins the node's one bounded wait, then the crop is read once more.
+        return await self.__startup.run(
+            lambda: NetworkRetry.run(
+                lambda: HttpClientPool.run(
+                    _post, base_url=config.base_url, timeout=config.timeout_seconds
+                ),
+                max_retries=config.max_retries,
+                retry_backoff_seconds=config.retry_backoff_seconds,
+                label=f"ocr '{self.KIND}'",
+            )
         )
 
 

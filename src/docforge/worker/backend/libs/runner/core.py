@@ -8,6 +8,8 @@
 # ====== Standard Library Imports ======
 import hashlib
 import json
+import time
+from collections.abc import Callable
 
 # ====== Third-Party Library Imports ======
 from loggerplusplus import LoggerClass
@@ -83,8 +85,14 @@ class PipelineRunner(LoggerClass):
     run-scoped state in its RunContext).
     """
 
-    def __init__(self) -> None:
+    def __init__(self, clock: Callable[[], float] = time.monotonic) -> None:
+        """
+        Args:
+            clock (Callable[[], float]): The monotonic clock the run's one deadline is read on
+                (injected so a test can stand in for the time build and preflight take).
+        """
         LoggerClass.__init__(self)
+        self._clock = clock
         self._builder = PipelineBuilder()
         self._validator = GraphValidator()
         self._sweep = ReachabilitySweep()
@@ -107,6 +115,7 @@ class PipelineRunner(LoggerClass):
         collection_id: str,
         blob_hash: str,
         cache_ttl_seconds: float,
+        startup_wait_budget_seconds: float,
         scope: frozenset[str] | None = None,
     ) -> None:
         """
@@ -132,6 +141,8 @@ class PipelineRunner(LoggerClass):
             collection_id (str): The owning collection id — the cache key's isolation axis.
             blob_hash (str): The stable hash of the pipeline blob — the cache key's config axis.
             cache_ttl_seconds (float): TTL for a remembered positive result (<= 0 disables the cache).
+            startup_wait_budget_seconds (float): How long a model server still loading may be waited
+                for: what is left of the job's timeout (each node also within its own bound).
             scope (frozenset[str] | None): A replay's downstream root ids — only their leaves are
                 probed (an upstream converter/parser that will not run is never a reason to abort).
                 None sweeps the whole graph.
@@ -149,11 +160,17 @@ class PipelineRunner(LoggerClass):
 
         # 2. Structured per-leaf outcomes from the shared sweep (probes run concurrently, capped). A
         #    job WAITS for a model server that is still loading (bounded per node by its
-        #    cold_start_wait_seconds) instead of failing; a refused or unhealthy one still fails fast.
+        #    cold_start_wait_seconds and by the job's remaining time) instead of failing; a refused
+        #    or unhealthy one still fails fast.
         swept = group
         if scope is not None:
             swept = Group(f"{group.id}.replay", [c for c in group.children if c.id in scope])
-        results = await self._sweep.sweep(swept, _INGEST_SIDE, egress_policy, wait_for_startup=True)
+        results = await self._sweep.sweep(
+            swept,
+            _INGEST_SIDE,
+            egress_policy,
+            startup_wait_budget_seconds=startup_wait_budget_seconds,
+        )
 
         # 3. The worker's policy: anything that is not ok/skipped aborts BEFORE spend, named.
         failures = [
@@ -171,6 +188,21 @@ class PipelineRunner(LoggerClass):
         #    Unreachable (step 3) raised above, so ONLY a success is ever cached.
         if caching:
             PreflightCache.remember(collection_id, blob_hash, cache_ttl_seconds)
+
+    def __remaining(self, timeout_seconds: float, started: float) -> float:
+        """What is left of the run's timeout for the engine, after build and preflight.
+
+        Raises:
+            PipelineRunError: Nothing is left — the job's timeout ran out before the first stage.
+        """
+        used = self._clock() - started
+        remaining = timeout_seconds - used
+        if remaining <= 0:
+            raise PipelineRunError(
+                f"job timeout reached before the pipeline started: build and preflight used "
+                f"{used:.0f} s of the {timeout_seconds:g} s job timeout"
+            )
+        return remaining
 
     async def run(
         self,
@@ -193,7 +225,7 @@ class PipelineRunner(LoggerClass):
             blob (GroupNodeBlob | dict): The collection's pipeline blob.
             source (SourceDocument): The uploaded document (bytes + declared metadata).
             contract (CollectionContract): The collection's contract.
-            timeout_seconds (float): Wall-clock cap for the whole run.
+            timeout_seconds (float): Wall-clock cap for the whole run: build, preflight and engine.
             progress_callback (ProgressCallback | None): Live per-node progress (job status).
             preflight_enabled (bool): When True (default), sweep every node's preflight() after
                 build/validate and BEFORE the first spend — a provider pointed at an unreachable
@@ -222,10 +254,14 @@ class PipelineRunner(LoggerClass):
             tuple[RunBundle, NodeExecutionRecord]: The delivery and the full execution trace.
 
         Raises:
-            PipelineRunError: Invalid graph, failed run, or a final output that is not the
-                RunBundle contract — each with a precise message.
+            PipelineRunError: Invalid graph, failed preflight, a job timeout spent before the first
+                stage, failed run, or a final output that is not the RunBundle contract — each with
+                a precise message.
         """
-        # 1. Build + validate BEFORE any spend — a broken collection blob never runs.
+        # 1. Build + validate BEFORE any spend — a broken collection blob never runs. The run has ONE
+        #    deadline: build, preflight (its wait for a starting model server included) and the
+        #    engine all share ``timeout_seconds``, so the engine's own timeout still fires first.
+        started = self._clock()
         group = self._builder.build(blob)
         issues = self._validator.validate(group)
         if issues:
@@ -245,8 +281,10 @@ class PipelineRunner(LoggerClass):
                 str(contract.collection_id),
                 self.__blob_hash(blob) + (f":replay:{resume.start_node_id}" if resume else ""),
                 preflight_cache_ttl_seconds,
+                startup_wait_budget_seconds=timeout_seconds - (self._clock() - started),
                 scope=resume.downstream_ids if resume else None,
             )
+        engine_timeout = self.__remaining(timeout_seconds, started)
 
         # 3. A FRESH run input per job — the run MUTATES what it carries (the ir, by design).
         run_input = {"source": source, "contract": contract}
@@ -259,7 +297,7 @@ class PipelineRunner(LoggerClass):
         output, record = await engine.execute(
             group,
             run_input,
-            timeout_seconds=timeout_seconds,
+            timeout_seconds=engine_timeout,
             progress_callback=progress_callback,
             cache_hook=cache_hook,
             resume=resume,

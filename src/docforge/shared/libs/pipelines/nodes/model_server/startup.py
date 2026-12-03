@@ -5,7 +5,10 @@
 # Retry-After on its work routes) until it can serve; an older image keeps its port closed meanwhile,
 # so a call is refused. A node's short transient retry (seconds) cannot outlast that, so a call that
 # fails with one of those two "starting" signals waits here, polling /health until a 200 or the
-# configured bound, then is made once more. A server that answers "unhealthy" (failed build) or
+# configured bound, then is made once more. One instance waits AT MOST ONCE: concurrent callers (the
+# crops of an OCR node, the batches of an embedder) share that one wait, and once it has run (ready or
+# given up) a later failure is never waited for again, so a server that never comes back costs the
+# bound once per node run, not once per call. A server that answers "unhealthy" (failed build) or
 # rejects the credentials fails at once: waiting cannot fix either. ``poll`` is the reusable core: the
 # worker's preflight sweep uses it to wait out a node whose preflight reports "loading". It runs
 # INSIDE a node's run() (or the sweep), reading config values only — no DB/S3, the pure invariant holds.
@@ -32,6 +35,9 @@ _Result = TypeVar("_Result")
 # The poll interval when the server gives no Retry-After (its /health sends none; a refused
 # connection says nothing). Short against a model build (minutes), long against a probe (ms).
 _POLL_SECONDS = 5.0
+# The shortest pause between two polls, whatever the server says: a "Retry-After: 0" must never turn
+# the wait into back-to-back /health requests against a server busy building its model.
+_MIN_POLL_SECONDS = 1.0
 # The longest Retry-After honoured between two polls: a misbehaving header must never make one sleep
 # swallow the whole bound.
 _RETRY_AFTER_CAP_SECONDS = 30.0
@@ -74,6 +80,8 @@ class ModelServerStartup:
         self._api_key = api_key
         self._wait_seconds = wait_seconds
         self._probe_timeout_seconds = probe_timeout_seconds
+        # The one wait of this instance, shared by every caller (None until a call needs it).
+        self._wait: asyncio.Future[None] | None = None
 
     # ------------------------------------------------------------------ signals
     @staticmethod
@@ -82,7 +90,9 @@ class ModelServerStartup:
 
         Two signals: the connection was refused (an older image keeps its port closed while it
         loads), or a 503 carrying ``Retry-After`` (a current image's loading gate; its 503 after a
-        failed build has no ``Retry-After`` and is not a start).
+        failed build has no ``Retry-After`` and is not a start). A full request queue answers the
+        same 503 + ``Retry-After`` (bge_server's "server overloaded"), so it reads as a start too:
+        harmless, the wait then sleeps that ``Retry-After``, finds /health at 200 and calls once more.
         """
         if isinstance(error, httpx.ConnectError):
             return True
@@ -103,9 +113,11 @@ class ModelServerStartup:
 
     @staticmethod
     def _next_delay(error: Exception) -> float:
-        """The sleep before the next poll: the server's Retry-After (capped), else the poll interval."""
+        """The sleep before the next poll: the server's Retry-After (within [1 s, 30 s]), else 5 s."""
         delay = ModelServerStartup._retry_after(error)
-        return _POLL_SECONDS if delay is None else min(delay, _RETRY_AFTER_CAP_SECONDS)
+        if delay is None:
+            return _POLL_SECONDS
+        return max(min(delay, _RETRY_AFTER_CAP_SECONDS), _MIN_POLL_SECONDS)
 
     # ------------------------------------------------------------------ waits
     @classmethod
@@ -117,6 +129,7 @@ class ModelServerStartup:
         wait_seconds: float,
         tolerate_unreachable: bool,
         first_delay: float = 0.0,
+        bound_label: str = "cold_start_wait_seconds",
     ) -> None:
         """
         Repeat ``probe`` while the server is starting, until it passes or ``wait_seconds`` run out.
@@ -130,6 +143,7 @@ class ModelServerStartup:
                 a call was already refused (an older image starting), False for a preflight (a wrong
                 URL must keep failing fast).
             first_delay (float): Sleep before the first probe (a Retry-After already received).
+            bound_label (str): What set ``wait_seconds``, named in the timeout error.
 
         Raises:
             ModelServerUnavailableError: Still starting when the bound ran out.
@@ -167,7 +181,7 @@ class ModelServerStartup:
             if max(time.monotonic() - started, slept) >= wait_seconds:
                 raise ModelServerUnavailableError(
                     f"{node_kind}: model server unavailable — still {state} after "
-                    f"{wait_seconds:g} s (cold_start_wait_seconds)"
+                    f"{wait_seconds:g} s ({bound_label})"
                 )
             cls.logger.debug(f"{node_kind}: model server still {state}; next poll in {delay:g}s")
 
@@ -209,6 +223,33 @@ class ModelServerStartup:
             first_delay=0.0 if retry_after is None else retry_after,
         )
 
+    def should_wait(self, error: Exception) -> bool:
+        """Whether this failed call should join the instance's one wait.
+
+        Only a start, with a bound. Before or during the wait: yes (it is started or joined). After
+        a wait that ended ready: yes, it returns at once and the call is made once more (no new
+        wait). After a wait that gave up (or was cancelled): no, the call fails at once.
+        """
+        if self._wait_seconds <= 0 or not self.is_starting(error):
+            return False
+        if self._wait is None or not self._wait.done():
+            return True
+        return not self._wait.cancelled() and self._wait.exception() is None
+
+    async def await_ready(self, trigger: Exception) -> None:
+        """Join this instance's one wait, starting it on the first call (see ``should_wait``).
+
+        Raises:
+            The wait's own error (unavailable, unhealthy, auth), to every caller that joined it.
+        """
+        if self._wait is None:
+            self.logger.warning(
+                f"{self._node_kind}: model server is starting ({type(trigger).__name__}); waiting "
+                f"up to {self._wait_seconds:g}s for it"
+            )
+            self._wait = asyncio.ensure_future(self.wait_until_ready(trigger))
+        await self._wait
+
     async def run(self, operation: Callable[[], Awaitable[_Result]]) -> _Result:
         """
         Run a call; if its model server is starting, wait for it (bounded), then call once more.
@@ -226,13 +267,9 @@ class ModelServerStartup:
         try:
             return await operation()
         except Exception as error:  # noqa: BLE001 — re-raised below unless the server is starting
-            if self._wait_seconds <= 0 or not self.is_starting(error):
+            if not self.should_wait(error):
                 raise
-            self.logger.warning(
-                f"{self._node_kind}: model server is starting ({type(error).__name__}); waiting "
-                f"up to {self._wait_seconds:g}s for it"
-            )
-            await self.wait_until_ready(error)
+            await self.await_ready(error)
         return await operation()
 
 

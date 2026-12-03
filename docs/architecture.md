@@ -220,14 +220,19 @@ are edited.
 Every network node inherits a **shared timeout/retry surface** (`TimeoutConfig`: `timeout_seconds`,
 `preflight_timeout_seconds` — plus `TimeoutRetryConfig`: `max_retries`, `retry_backoff_seconds` for
 retrying nodes), tuned **per collection in the blob**. A node that calls a model server and waits for
-it (the sidecar parsers, the bge_server embed slot) adds `cold_start_wait_seconds` (300 s by default, 0
-disables it): a call refused (an older image keeps its port closed while it loads) or answered 503 +
-`Retry-After` (the loading gate) polls `/health`, honouring `Retry-After` (capped at 30 s), until a 200
-or that bound, then is made once more; a failed build (`unhealthy`, a 503 without `Retry-After`) or
-rejected credentials fail at once (`ModelServerStartup`, `shared_libs.pipelines.nodes.model_server`).
-The worker's preflight waits the same way for a server answering `/health` "loading", never for a
-refused connection (a wrong URL keeps failing fast); the on-demand collection health answers at once,
-and the search query path never waits. The whole ingest job is additionally bounded by
+it (the sidecar parsers, `ocr.paddle`, the bge_server embed slot) adds `cold_start_wait_seconds` (300 s
+by default, 0 disables it, at most 3600): a call refused (an older image keeps its port closed while it
+loads) or answered 503 + `Retry-After` (the loading gate; a full queue's 503 reads the same and costs
+one `/health` probe) polls `/health`, honouring `Retry-After` within [1 s, 30 s], until a 200 or that
+bound, then is made once more; a failed build (`unhealthy`, a 503 without `Retry-After`) or rejected
+credentials fail at once (`ModelServerStartup`, `shared_libs.pipelines.nodes.model_server`). A node
+waits at most once per run: its calls (OCR crops, embed batches) share that one wait, and once it
+gave up they fail at once. The worker's preflight waits the same way for a server answering `/health`
+"loading", never for a refused connection (a wrong URL keeps failing fast); the on-demand collection
+health answers at once, and the search query path never waits. The whole ingest run has **one
+deadline**: the preflight waits only within what is left of the job's timeout, and the engine gets what
+build and preflight left (none left: the job fails before the first stage), so the engine's own timeout
+still fires before the reaper's watchdog and arq's ceiling. The whole ingest job is additionally bounded by
 a per-collection `job_timeout_seconds` (nullable; NULL falls back to the worker's
 `WORKER_JOB_TIMEOUT_SECONDS`). The collection identity + limits (including `job_timeout_seconds`) are
 exposed as a JSON Schema by `GET /api/v1/collections/contract-schema` — the same mechanism as a node's

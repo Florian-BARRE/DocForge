@@ -1,24 +1,23 @@
 # ====== Code Summary ======
-# The bounded wait for a STARTING model server (ModelServerStartup), through every caller that uses it:
-#   1. the sidecar parsers' run: a sidecar that refuses (older image) or answers 503 "loading" with
-#      Retry-After (current image) is waited for and the parse succeeds; one that never comes up fails
-#      cleanly after cold_start_wait_seconds, with a message that names no endpoint;
+# The bounded wait for a STARTING model server (ModelServerStartup) in the sidecar parsers and in the
+# preflight sweep (ocr.paddle and the embedder: test_model_server_startup_callers.py):
+#   1. a sidecar that refuses (older image) or answers 503 "loading" with Retry-After (current image)
+#      is waited for and the parse succeeds; one that never comes up fails cleanly after
+#      cold_start_wait_seconds, with a message that names no endpoint; polls never come closer than
+#      1 s, whatever Retry-After says;
 #   2. what must NOT wait: a failed build (503 without Retry-After, /health "unhealthy"), rejected
-#      credentials, a wait set to 0, and the search query path of the embedder;
-#   3. the bge_server embed provider through the embed node's retry frame (ingest);
-#   4. the preflight sweep: it waits out "loading" only when its caller opts in (the worker), and a
-#      refused connection still fails fast there (a wrong URL is never slowed down).
-# No network and no real sleep: a scripted server answers through httpx.MockTransport on a simulated
-# clock that advances only by the (recorded) asyncio.sleep calls.
+#      credentials, a wait set to 0;
+#   3. the preflight sweep: it waits out "loading" only within the budget its caller gives (the
+#      worker: what is left of the job's timeout), and a refused connection still fails fast there.
+# No network and no real sleep: support/starting_server.py answers on a simulated clock.
 
 # ====== Standard Library Imports ======
 import asyncio
-import json
-import uuid
 
 # ====== Third-Party Library Imports ======
 import httpx
 import pytest
+from support.starting_server import StartingServer
 
 # ====== Internal Project Imports ======
 import shared_libs.pipelines.nodes  # noqa: F401 — auto-discovery
@@ -28,78 +27,20 @@ from shared_libs.pipelines.ingest.nodes.parse.parser.pp_structure.config import 
     ParserPpStructureConfig,
 )
 from shared_libs.pipelines.ingest.nodes.parse.parser.pp_structure.core import ParserPpStructureNode
-from shared_libs.pipelines.nodes.embed.base import EmbedConsumes
-from shared_libs.pipelines.nodes.embed.dense_sparse import (
-    EmbedDenseSparseConfig,
-    EmbedDenseSparseNode,
+from shared_libs.pipelines.nodes.model_server import (
+    ModelServerStartup,
+    ModelServerUnavailableError,
 )
-from shared_libs.pipelines.nodes.model_server import ModelServerUnavailableError
-from shared_libs.pipelines.nodes.openai_compat import EndpointAuthError, EndpointNotReadyError
+from shared_libs.pipelines.nodes.openai_compat import (
+    EndpointAuthError,
+    EndpointNotReadyError,
+    EndpointStartingError,
+)
 from shared_libs.pipelines.reachability import ProbeStatus, ReachabilitySweep
-from shared_libs.public_models import Chunk, CollectionContract, IntakeResult
+from shared_libs.public_models import IntakeResult
 
 _PADDLE = "http://paddle_server:80"
-_BGE = {"kind": "bge_server", "base_url": "http://bge_server:80"}
-_PAGE = {"pages": []}
-_REAL_ASYNC_CLIENT = httpx.AsyncClient
-
-
-class _StartingServer:
-    """A model server that can serve once ``ready_after`` simulated seconds have passed.
-
-    Before that, ``mode`` sets its work routes and ``health`` its /health (default: same as mode):
-    "refuse" (an older image, port closed), "loading" (a current image: /health 503 "loading", work
-    routes 503 + Retry-After), "unhealthy" (failed build: /health 503 "unhealthy", work routes 503
-    without Retry-After) or "auth" (401 everywhere).
-    """
-
-    def __init__(
-        self, mode: str, ready_after: float, *, health: str | None = None, retry_after: str = "10"
-    ) -> None:
-        self.mode, self.health, self.retry_after = mode, health or mode, retry_after
-        self.ready_after = ready_after
-        self.now = 0.0
-        self.sleeps: list[float] = []
-        self.requests: list[tuple[str, str]] = []
-
-    def install(self, monkeypatch: pytest.MonkeyPatch) -> "_StartingServer":
-        transport = httpx.MockTransport(self.__answer)
-        monkeypatch.setattr(
-            httpx,
-            "AsyncClient",
-            lambda *a, **k: _REAL_ASYNC_CLIENT(*a, **{**k, "transport": transport}),
-        )
-
-        async def _sleep(delay: float, *args: object, **kwargs: object) -> None:
-            self.sleeps.append(delay)
-            self.now += delay
-
-        monkeypatch.setattr(asyncio, "sleep", _sleep)
-        return self
-
-    def __answer(self, request: httpx.Request) -> httpx.Response:
-        self.requests.append((request.method, request.url.path))
-        is_health = request.url.path == "/health"
-        if self.now >= self.ready_after:
-            return httpx.Response(200, json={"status": "ok"} if is_health else self.__work(request))
-        state = self.health if is_health else self.mode
-        if state == "refuse":
-            raise httpx.ConnectError("refused", request=request)
-        if state == "auth":
-            return httpx.Response(401)
-        if is_health:
-            return httpx.Response(503, json={"status": state, "detail": "http://internal/x"})
-        headers = {"Retry-After": self.retry_after} if state == "loading" else {}
-        return httpx.Response(503, json={"detail": {"error": "busy"}}, headers=headers)
-
-    @staticmethod
-    def __work(request: httpx.Request) -> object:
-        if not request.url.path.startswith("/embed"):
-            return _PAGE
-        inputs = json.loads(request.content)["inputs"]
-        dense = [[0.1] * 4 for _ in inputs]
-        sparse = [[{"index": 3, "value": 0.7}] for _ in inputs]
-        return {"dense": dense, "sparse": sparse}
+_StartingServer = StartingServer
 
 
 def _pp_structure(**config: object) -> ParserPpStructureNode:
@@ -216,69 +157,49 @@ def test_a_zero_bound_disables_the_wait(monkeypatch: pytest.MonkeyPatch) -> None
     assert ("GET", "/health") not in server.requests
 
 
-# ── 3. The bge_server embedder ───────────────────────────────────────────────────
-
-_CONTRACT = CollectionContract(
-    collection_id=uuid.uuid4(), name="c", supported_formats=["md"], max_file_size_bytes=1, fields=[]
-)
-_CHUNKS = [Chunk(chunk_id=f"d#c{n}", ordinal=n, text=f"text {n}") for n in range(3)]
-
-
-def _embedder() -> EmbedDenseSparseNode:
-    return EmbedDenseSparseNode(id="e", config=EmbedDenseSparseConfig(dense=_BGE, sparse=_BGE))
-
-
-@pytest.mark.parametrize("mode", ["refuse", "loading"])
-def test_an_ingest_embed_waits_for_a_starting_bge_server(
-    monkeypatch: pytest.MonkeyPatch, mode: str
+async def test_a_zero_retry_after_on_the_probe_is_raised_to_the_minimum_interval(
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    server = _StartingServer(mode, ready_after=60.0).install(monkeypatch)
+    sleeps: list[float] = []
 
-    produced = asyncio.run(_embedder().run(EmbedConsumes(chunks=_CHUNKS, contract=_CONTRACT)))
+    async def _sleep(delay: float, *args: object, **kwargs: object) -> None:
+        sleeps.append(delay)
 
-    assert server.now >= 60.0
-    assert all(item.dense and item.sparse for item in produced.embeddings.items)
+    monkeypatch.setattr(asyncio, "sleep", _sleep)
+    probes = 0
 
-
-def test_an_embed_that_never_gets_its_server_fails_cleanly(monkeypatch: pytest.MonkeyPatch) -> None:
-    server = _StartingServer("refuse", ready_after=3600.0).install(monkeypatch)
+    async def _loading() -> None:
+        nonlocal probes
+        probes += 1
+        raise EndpointStartingError("loading", 0.0)
 
     with pytest.raises(ModelServerUnavailableError):
-        asyncio.run(_embedder().run(EmbedConsumes(chunks=_CHUNKS, contract=_CONTRACT)))
+        await ModelServerStartup.poll(
+            _loading, node_kind="k", wait_seconds=10.0, tolerate_unreachable=False
+        )
 
-    assert server.now < 330.0  # one bounded wait, never one per retry or per split half
-
-
-def test_the_search_query_path_never_waits(monkeypatch: pytest.MonkeyPatch) -> None:
-    server = _StartingServer("refuse", ready_after=60.0).install(monkeypatch)
-
-    with pytest.raises(httpx.ConnectError):
-        asyncio.run(_embedder().encode_query_dense("query"))
-
-    assert ("GET", "/health") not in server.requests and server.sleeps == []
+    assert probes <= 10 / 1.0 + 1
+    assert min(sleeps) >= 1.0
 
 
 # ── 4. The preflight sweep ───────────────────────────────────────────────────────
 
 
-def _sweep(node: object, *, wait_for_startup: bool) -> object:
+def _sweep(node: object, *, budget: float) -> object:
     results = asyncio.run(
         ReachabilitySweep().sweep(
             Group("g", [node]),  # type: ignore[list-item]
             "ingest",
-            wait_for_startup=wait_for_startup,
+            startup_wait_budget_seconds=budget,
         )
     )
     return results[0]
 
 
-@pytest.mark.parametrize("make", [_pp_structure, _embedder], ids=["pp_structure", "embed"])
-def test_the_worker_preflight_waits_out_a_loading_server(
-    monkeypatch: pytest.MonkeyPatch, make
-) -> None:  # noqa: ANN001
+def test_the_worker_preflight_waits_out_a_loading_server(monkeypatch: pytest.MonkeyPatch) -> None:
     server = _StartingServer("loading", ready_after=40.0).install(monkeypatch)
 
-    result = _sweep(make(), wait_for_startup=True)
+    result = _sweep(_pp_structure(), budget=1800.0)
 
     assert result.status is ProbeStatus.OK  # type: ignore[attr-defined]
     assert server.now >= 40.0
@@ -287,7 +208,7 @@ def test_the_worker_preflight_waits_out_a_loading_server(
 def test_the_on_demand_sweep_answers_loading_at_once(monkeypatch: pytest.MonkeyPatch) -> None:
     server = _StartingServer("loading", ready_after=40.0).install(monkeypatch)
 
-    result = _sweep(_pp_structure(), wait_for_startup=False)
+    result = _sweep(_pp_structure(), budget=0.0)
 
     assert result.status is ProbeStatus.UNREACHABLE  # type: ignore[attr-defined]
     assert "loading" in result.detail  # type: ignore[attr-defined]
@@ -300,17 +221,29 @@ def test_the_worker_preflight_still_fails_fast_on_a_refused_connection(
     # A wrong URL looks the same as an older image starting: preflight never waits for it.
     server = _StartingServer("refuse", ready_after=40.0).install(monkeypatch)
 
-    result = _sweep(_pp_structure(), wait_for_startup=True)
+    result = _sweep(_pp_structure(), budget=1800.0)
 
     assert result.status is ProbeStatus.UNREACHABLE  # type: ignore[attr-defined]
     assert server.sleeps == []
 
 
-def test_the_worker_preflight_wait_is_bounded(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_worker_preflight_wait_is_bounded_by_the_node(monkeypatch: pytest.MonkeyPatch) -> None:
     server = _StartingServer("loading", ready_after=3600.0).install(monkeypatch)
 
-    result = _sweep(_pp_structure(cold_start_wait_seconds=60), wait_for_startup=True)
+    result = _sweep(_pp_structure(cold_start_wait_seconds=60), budget=1800.0)
 
     assert result.status is ProbeStatus.UNREACHABLE  # type: ignore[attr-defined]
-    assert "model server unavailable" in result.detail  # type: ignore[attr-defined]
+    assert "unavailable" in result.detail and "cold_start_wait_seconds" in result.detail  # type: ignore[attr-defined]
     assert 60.0 <= server.now < 70.0
+
+
+def test_the_worker_preflight_wait_is_bounded_by_the_job_budget(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    server = _StartingServer("loading", ready_after=3600.0).install(monkeypatch)
+
+    result = _sweep(_pp_structure(), budget=45.0)
+
+    assert result.status is ProbeStatus.UNREACHABLE  # type: ignore[attr-defined]
+    assert "after 45 s (the job timeout)" in result.detail  # type: ignore[attr-defined]
+    assert 45.0 <= server.now < 50.0

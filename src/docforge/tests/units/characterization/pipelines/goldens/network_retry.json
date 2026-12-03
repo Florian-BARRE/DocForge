@@ -93,6 +93,7 @@
    "timeout_seconds": 120.0
   },
   "ocr.paddle": {
+   "cold_start_wait_seconds": 300.0,
    "max_retries": 2,
    "preflight_timeout_seconds": 10.0,
    "retry_backoff_seconds": 1.0,
@@ -215,6 +216,137 @@
   "raised": "httpx.HTTPStatusError"
  },
  "refusal.converter.gotenberg.status_503": {
+  "pauses": [
+   1.0,
+   2.0
+  ],
+  "posts": 3,
+  "raised": "httpx.HTTPStatusError"
+ },
+ "refusal.ocr.paddle.connect_refused": {
+  "pauses": [
+   1.0,
+   2.0,
+   5.0,
+   5.0,
+   5.0,
+   5.0,
+   5.0,
+   5.0,
+   5.0,
+   5.0,
+   5.0,
+   5.0,
+   5.0,
+   5.0,
+   5.0,
+   5.0,
+   5.0,
+   5.0,
+   5.0,
+   5.0,
+   5.0,
+   5.0,
+   5.0,
+   5.0,
+   5.0,
+   5.0,
+   5.0,
+   5.0,
+   5.0,
+   5.0,
+   5.0,
+   5.0,
+   5.0,
+   5.0,
+   5.0,
+   5.0,
+   5.0,
+   5.0,
+   5.0,
+   5.0,
+   5.0,
+   5.0,
+   5.0,
+   5.0,
+   5.0,
+   5.0,
+   5.0,
+   5.0,
+   5.0,
+   5.0,
+   5.0,
+   5.0,
+   5.0,
+   5.0,
+   5.0,
+   5.0,
+   5.0,
+   5.0,
+   5.0,
+   5.0,
+   5.0,
+   5.0
+  ],
+  "posts": 6,
+  "raised": "shared_libs.pipelines.nodes.model_server.startup.ModelServerUnavailableError"
+ },
+ "refusal.ocr.paddle.connect_timeout": {
+  "pauses": [
+   1.0,
+   2.0
+  ],
+  "posts": 6,
+  "raised": "httpx.ConnectTimeout"
+ },
+ "refusal.ocr.paddle.read_timeout": {
+  "pauses": [
+   1.0,
+   2.0
+  ],
+  "posts": 3,
+  "raised": "httpx.ReadTimeout"
+ },
+ "refusal.ocr.paddle.remote_protocol_error": {
+  "pauses": [
+   1.0,
+   2.0
+  ],
+  "posts": 3,
+  "raised": "httpx.RemoteProtocolError"
+ },
+ "refusal.ocr.paddle.status_400": {
+  "pauses": [],
+  "posts": 1,
+  "raised": "httpx.HTTPStatusError"
+ },
+ "refusal.ocr.paddle.status_401": {
+  "pauses": [],
+  "posts": 1,
+  "raised": "httpx.HTTPStatusError"
+ },
+ "refusal.ocr.paddle.status_413": {
+  "pauses": [],
+  "posts": 1,
+  "raised": "httpx.HTTPStatusError"
+ },
+ "refusal.ocr.paddle.status_429": {
+  "pauses": [
+   1.0,
+   2.0
+  ],
+  "posts": 3,
+  "raised": "httpx.HTTPStatusError"
+ },
+ "refusal.ocr.paddle.status_500": {
+  "pauses": [
+   1.0,
+   2.0
+  ],
+  "posts": 3,
+  "raised": "httpx.HTTPStatusError"
+ },
+ "refusal.ocr.paddle.status_503": {
   "pauses": [
    1.0,
    2.0
