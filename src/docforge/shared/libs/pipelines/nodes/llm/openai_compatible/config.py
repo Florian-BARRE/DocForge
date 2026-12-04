@@ -23,5 +23,9 @@ class LlmOpenAICompatibleConfig(BaseLlmChatConfig, OpenAICompatConfig, QuotaPoli
     )
     model: str = Field(description="Model name to request.")
 
+    def quota_request_floor(self) -> int:
+        """Every call reserves the completion cap."""
+        return self.max_tokens
+
 
 __all__ = ["LlmOpenAICompatibleConfig"]

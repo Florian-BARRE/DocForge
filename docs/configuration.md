@@ -19,6 +19,29 @@ cp services/mcp/.env.example                     services/mcp/.env   # only if y
 > key and model live **per collection** in the database (each collection's pipeline config). To use
 > OpenAI / Mistral / Cohere / a local host, set it on the collection, not here.
 
+### Albert API (per collection)
+
+[Albert API](https://guides.ia.numerique.gouv.fr/albert-api) is OpenAI-compatible: its chat and vision
+models run through the `openai_compatible` nodes, configured on the collection like any provider.
+
+- **New collection**: the `albert` creation preset (`preset: "albert"`, « Albert API » in the wizard)
+  turns figure enrichment and metadata generation on with Albert's endpoint and model aliases already
+  set; fill the `api_key` of each hosted node in the Pipeline tab before ingesting.
+- **Existing collection**: on each OpenAI-compatible node (vlm, figure_classify, the metagen prep nodes,
+  the search query rewrite), set `base_url` to `https://albert.api.etalab.gouv.fr/v1`, the `api_key`
+  and `model` to an alias: `openweight-medium` (chat and images), `openweight-small` (lighter, chat
+  and images) or `openweight-large` (text only, the lowest request quota). An alias follows Albert when
+  it moves to a newer model; a model id pins one.
+- **Quotas**: add `quota: {"mode": "headers", "minute_token_limit": <your tier's TPM>}` to the vlm,
+  llm, figure_classify and structgen nodes. Their calls then read Albert's `x-ratelimit-*` headers,
+  wait in place for a short reset and park the job (`waiting`) until a long one, instead of failing
+  it. `allowed_hours` restricts them to a daily window. The limits are per Albert account, shared by
+  every key and application of the account; `WORKER_QUOTA_LEDGER_ENABLED` shares the budget between
+  the workers.
+- **Egress**: when `PROVIDER_EGRESS_ALLOWLIST` is set, add `albert.api.etalab.gouv.fr` to it.
+- **Embeddings** stay on the collection's embedder: moving them to `openweight-embeddings` changes
+  the vectors and needs a re-index.
+
 ---
 
 ## `services/docforge/.env` — API + worker

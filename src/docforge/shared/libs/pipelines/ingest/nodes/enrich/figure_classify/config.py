@@ -14,6 +14,7 @@ from pydantic import Field, field_validator
 
 # ====== Internal Project Imports ======
 from shared_libs.pipelines.base.quota import QuotaPolicyField
+from shared_libs.pipelines.nodes.openai_compat import IMAGE_TOKENS
 from shared_libs.public_models import OpenAICompatConfig
 
 
@@ -84,6 +85,10 @@ class FigureClassifyConfig(OpenAICompatConfig, QuotaPolicyField):
     )
     temperature: float = Field(default=0.0, ge=0.0, le=2.0, description="Sampling temperature.")
     max_tokens: int = Field(default=10, gt=0, description="Generation cap (one class word).")
+
+    def quota_request_floor(self) -> int:
+        """A hosted classification sends one image and reserves the completion cap."""
+        return self.max_tokens + IMAGE_TOKENS if self.classify_backend == "vlm" else 0
 
 
 __all__ = ["FigureClassifyConfig"]

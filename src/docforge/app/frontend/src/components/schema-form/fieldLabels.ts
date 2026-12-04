@@ -33,9 +33,10 @@ const FIELD_COPY: Record<string, FieldCopy> = {
   },
   preset: {
     label: "Starting pipeline",
-    help: "A ready-made ingestion recipe, fully customizable afterwards from the Pipeline tab. Both "
-      + "options run entirely on local, free in-stack services out of the box — no paid API calls "
-      + "until you explicitly opt a provider-hosted stage in.",
+    help: "A ready-made ingestion recipe, fully customizable afterwards from the Pipeline tab. Every "
+      + "recipe but Albert runs on local, free in-stack services out of the box — no paid API calls "
+      + "until you opt a provider-hosted stage in. Albert describes figures and fills metadata "
+      + "through Albert API: set its API key in the Pipeline tab before ingesting.",
   },
 
   // Shared timeout/retry mixin — present on almost every provider-hosted node config.

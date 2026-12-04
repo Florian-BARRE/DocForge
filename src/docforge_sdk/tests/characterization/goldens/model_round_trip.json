@@ -2593,7 +2593,7 @@
         "required": false
       },
       "preset": {
-        "annotation": "Optional[Literal['standard', 'light', 'ocr_scan', 'high_precision']]",
+        "annotation": "Optional[Literal['standard', 'light', 'ocr_scan', 'high_precision', 'albert']]",
         "required": false
       },
       "search_preset": {

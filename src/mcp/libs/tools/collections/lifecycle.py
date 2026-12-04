@@ -86,7 +86,7 @@ def register_lifecycle_tools(mcp: MCPServer, sdk: AsyncClient) -> None:
         tags: list[str] | None = None,
         fields: list[dict[str, Any]] | None = None,
         pipeline: dict[str, Any] | None = None,
-        preset: Literal["standard", "light", "ocr_scan", "high_precision"] | None = None,
+        preset: Literal["standard", "light", "ocr_scan", "high_precision", "albert"] | None = None,
         search_preset: Literal["hybrid", "hybrid_rerank", "dense_only"] | None = None,
         job_timeout_seconds: float | None = None,
         trace_verbosity: Literal["shape", "full"] | None = None,
@@ -109,7 +109,9 @@ def register_lifecycle_tools(mcp: MCPServer, sdk: AsyncClient) -> None:
         slower/costlier). Ingestion presets (ignored if `pipeline` is also set): `preset="light"`
         is the fast on-ramp (enrichment-free core, no config); `preset="ocr_scan"` adds a local OCR
         pass for scanned/image documents; `preset="high_precision"` uses finer chunks for sharper
-        retrieval. `search_preset` selects the collection's SEARCH blob: 'hybrid' (default
+        retrieval; `preset="albert"` turns figure enrichment and metadata generation on against
+        Albert API's model aliases (quota-aware), and its nodes need the Albert key before
+        ingesting. `search_preset` selects the collection's SEARCH blob: 'hybrid' (default
         dense+sparse fusion), 'hybrid_rerank' (hybrid + cross-encoder rerank) or 'dense_only' (pure
         semantic). `tags` is an optional list of free-form labels for grouping/filtering collections
         in the UI (omit for untagged). `job_timeout_seconds` overrides the worker's default

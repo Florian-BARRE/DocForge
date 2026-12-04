@@ -169,11 +169,13 @@ class CreateCollectionRequest(BaseModel):
         default=None,
         description="The pipeline blob; omitted → the product default (all stages wired).",
     )
-    preset: Literal["standard", "light", "ocr_scan", "high_precision"] | None = Field(
+    preset: Literal["standard", "light", "ocr_scan", "high_precision", "albert"] | None = Field(
         default=None,
         description="Stock INGESTION-blob selector (ignored when pipeline is set): 'standard' (full "
         "default), 'light' (fast, enrichment-free core), 'ocr_scan' (local OCR pass for scanned "
-        "docs) or 'high_precision' (finer chunks). Discover via GET /pipelines/ingest → presets.",
+        "docs), 'high_precision' (finer chunks) or 'albert' (figure enrichment and metadata on "
+        "Albert API's aliases; set the key before ingesting). Discover via GET /pipelines/ingest "
+        "→ presets.",
     )
     search_preset: Literal["hybrid", "hybrid_rerank", "dense_only"] | None = Field(
         default=None,

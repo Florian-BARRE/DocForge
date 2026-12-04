@@ -52,7 +52,7 @@ export interface CollectionListItem extends Collection {
 }
 
 /** Stock ingestion pipeline a new collection starts on when no explicit `pipeline` is posted. */
-export type CollectionPreset = "standard" | "light";
+export type CollectionPreset = "standard" | "light" | "ocr_scan" | "high_precision" | "albert";
 
 export interface CreateCollectionRequest {
   name: string;
@@ -66,7 +66,7 @@ export interface CreateCollectionRequest {
   /** Document-scope field used as the display title (must name a document-scope field). */
   title_field?: string | null;
   pipeline?: Record<string, unknown> | null;
-  /** Stock-blob selector (ignored when `pipeline` is set): "light" = fast, enrichment-free core. */
+  /** Stock-blob selector (ignored when `pipeline` is set); `GET /pipelines/ingest` lists each with its rationale. */
   preset?: CollectionPreset | null;
 }
 
