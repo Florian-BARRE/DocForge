@@ -58,7 +58,8 @@ class AllowedHours(BaseModel):
         name = value.strip()
         try:
             ZoneInfo(name)
-        except (ZoneInfoNotFoundError, ValueError) as error:
+        # A directory of the zone database (``Europe``) raises an OSError, not ZoneInfoNotFoundError.
+        except (ZoneInfoNotFoundError, ValueError, OSError) as error:
             raise ValueError(
                 f"Unknown timezone {name!r} (an IANA name such as 'Europe/Paris')."
             ) from error

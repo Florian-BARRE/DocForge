@@ -2,7 +2,7 @@
 # AllowedHours: the daily window read on its timezone's wall clock — a window across midnight, a
 # daytime window, the next opening (today, tomorrow, never before the instant), daylight-saving nights
 # (a start the clock skips or repeats, a window spanning the change), and the refusals at configuration
-# time: an unknown or path-like timezone, an empty window, a time with its own offset, a naive instant.
+# time: an unknown, path-like or directory timezone, an empty window, a time with its own offset, a naive instant.
 
 # ====== Standard Library Imports ======
 from datetime import UTC, datetime, time, timedelta, timezone
@@ -35,7 +35,9 @@ def test_defaults_to_paris_and_parses_blob_strings() -> None:
     assert not DAY.crosses_midnight
 
 
-@pytest.mark.parametrize("name", ["Mars/Olympus", "", "../../etc/passwd", "/etc/localtime"])
+@pytest.mark.parametrize(
+    "name", ["Mars/Olympus", "", "../../etc/passwd", "/etc/localtime", "Europe", "America"]
+)
 def test_unknown_timezone_is_refused(name: str) -> None:
     with pytest.raises(ValidationError, match="Unknown timezone"):
         AllowedHours(start=time(22), end=time(4), timezone=name)

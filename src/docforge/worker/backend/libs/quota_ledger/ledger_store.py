@@ -9,9 +9,12 @@
 # optimistic WATCH/MULTI transactions, like the embed limiter's lease store: ordinary commands an
 # ACL on ``~docforge:*`` allows, no script to load. A lost race retries a bounded number of times,
 # then raises ``LedgerContention`` (the ledger then fails open). A reservation nobody settles (a
-# crashed worker) simply expires; every key expires on its own once nothing refers to it.
+# crashed worker) simply expires; every key expires on its own once nothing refers to it. A model id
+# longer than MAX_MODEL_SEGMENT is replaced in the key by a short digest, so every key stays bounded.
+# A stored value that is not readable (a cost that is not a count) never raises: it counts as 0.
 
 # ====== Standard Library Imports ======
+import hashlib
 from collections.abc import Iterable
 
 # ====== Third-Party Library Imports ======
@@ -38,6 +41,9 @@ PROBE_KEY = f"{KEY_PREFIX}probe"
 # Extra seconds a key outlives what it describes (crash-safe garbage collection).
 _KEY_TTL_MARGIN_SECONDS = 60
 _FIELDS = ("limit", "remaining", "reset_at", "window")
+# The longest model id kept as is in a key; a longer one becomes a digest.
+MAX_MODEL_SEGMENT = 64
+_MODEL_DIGEST_LENGTH = 16
 
 
 class LedgerContention(Exception):
@@ -64,7 +70,11 @@ class RedisQuotaStore:
     @staticmethod
     def key_base(key: QuotaKey) -> str:
         """The common prefix of one quota's keys (fingerprint and model, never the API key)."""
-        return f"{KEY_PREFIX}{key.account_fp}:{key.model}"
+        model = key.model
+        if len(model) > MAX_MODEL_SEGMENT:
+            digest = hashlib.sha256(model.encode()).hexdigest()[:_MODEL_DIGEST_LENGTH]
+            model = f"sha256-{digest}"
+        return f"{KEY_PREFIX}{key.account_fp}:{model}"
 
     @classmethod
     def __keys(cls, key: QuotaKey) -> tuple[str, str, str]:
@@ -78,6 +88,14 @@ class RedisQuotaStore:
     def __text(value: bytes | str) -> str:
         """A Redis reply as text (the client may return bytes)."""
         return value.decode() if isinstance(value, bytes) else value
+
+    @classmethod
+    def __count(cls, value: bytes | str | None) -> int:
+        """A stored token count; a missing or unreadable one counts as 0 (never an error)."""
+        if value is None:
+            return 0
+        text = cls.__text(value).strip()
+        return int(text) if text.isdigit() and text.isascii() else 0
 
     @staticmethod
     def __server_now(time_reply: tuple[int, int]) -> float:
@@ -127,7 +145,7 @@ class RedisQuotaStore:
         held = 0
         if live:
             for value in await pipe.hmget(cost, live):
-                held += int(self.__text(value)) if value is not None else 0
+                held += self.__count(value)
         return live, expired, held
 
     def __purge(
@@ -256,4 +274,4 @@ class RedisQuotaStore:
         await self._redis.delete(PROBE_KEY)
 
 
-__all__ = ["KEY_PREFIX", "PROBE_KEY", "LedgerContention", "RedisQuotaStore"]
+__all__ = ["KEY_PREFIX", "MAX_MODEL_SEGMENT", "PROBE_KEY", "LedgerContention", "RedisQuotaStore"]

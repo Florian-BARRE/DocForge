@@ -14,7 +14,7 @@ from datetime import UTC, datetime, timedelta
 # ====== Third-Party Library Imports ======
 import fakeredis
 import pytest
-from quota_ledger import KEY_PREFIX, RedisQuotaLedger
+from quota_ledger import KEY_PREFIX, RedisQuotaLedger, redis_quota_ledger
 from quota_ledger.ledger_store import LedgerContention, RedisQuotaStore
 from redis.asyncio.client import Pipeline
 from redis.exceptions import NoPermissionError, WatchError
@@ -227,12 +227,50 @@ async def test_lost_races_fail_open(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(RedisQuotaStore, "admit", contended)
     admission = await ledger.admit(KEY, 10)
     assert admission.admitted and admission.reservation_id is None
-    assert "LedgerContention" in logs.warnings[0]
+    assert "contended" in logs.warnings[0] and "unavailable" not in logs.warnings[0]
 
 
-def test_a_reservation_length_must_be_positive() -> None:
-    with pytest.raises(ValueError):
-        RedisQuotaLedger(fakeredis.FakeAsyncRedis(), 0)
+@pytest.mark.parametrize("seconds", [0, -1.0, float("nan"), float("inf")])
+def test_a_reservation_length_must_be_finite_and_positive(seconds: float) -> None:
+    with pytest.raises(ValueError, match="finite"):
+        RedisQuotaLedger(fakeredis.FakeAsyncRedis(), seconds)
+
+
+async def test_an_unreadable_stored_cost_counts_as_zero() -> None:
+    redis = fakeredis.FakeAsyncRedis(server=fakeredis.FakeServer())
+    ledger = RedisQuotaLedger(redis, 60.0)
+    base = RedisQuotaStore.key_base(KEY)
+    await redis.zadd(f"{base}:inflight", {"r-bad": 9e12, "r-neg": 9e12})
+    await redis.hset(f"{base}:cost", mapping={"r-bad": "x", "r-neg": "-5"})
+    admission = await ledger.admit(KEY, 10)
+    assert admission.admitted and admission.reservation_id
+
+
+async def test_a_slow_redis_fails_open_within_the_operation_bound(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ledger = RedisQuotaLedger(fakeredis.FakeAsyncRedis(server=fakeredis.FakeServer()), 60.0)
+    logs = _Warnings(ledger, monkeypatch)
+    monkeypatch.setattr(redis_quota_ledger, "OPERATION_TIMEOUT_SECONDS", 0.05)
+
+    async def hang(*args, **kwargs):
+        await asyncio.sleep(10)
+
+    monkeypatch.setattr(RedisQuotaStore, "admit", hang)
+    started = asyncio.get_running_loop().time()
+    admission = await ledger.admit(KEY, 10)
+    assert admission.admitted and admission.reservation_id is None
+    assert asyncio.get_running_loop().time() - started < 1.0
+    assert "TimeoutError" in logs.warnings[0]
+
+
+async def test_a_long_model_id_is_bounded_in_the_key() -> None:
+    long_key = QuotaKey.for_account("https://provider.example.test/v1", API_KEY, "m" * 500)
+    base = RedisQuotaStore.key_base(long_key)
+    assert len(base) < 64 and base.startswith(KEY_PREFIX) and "sha256-" in base
+    assert RedisQuotaStore.key_base(KEY).endswith(":model-a")
+    ledger = RedisQuotaLedger(fakeredis.FakeAsyncRedis(server=fakeredis.FakeServer()), 60.0)
+    assert (await ledger.admit(long_key, 10)).admitted
 
 
 async def test_every_race_lost_raises_contention_and_still_settles(

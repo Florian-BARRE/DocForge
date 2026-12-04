@@ -8,13 +8,18 @@
 # applications of the same account: the headers count the whole account, and the next one recalibrates.
 #
 # Failure policy: the ledger FAILS OPEN. Redis unreachable, a command refused (an ACL without
-# ``~docforge:*``) or a race lost too often → the call is granted without a reservation, with one
-# warning when the ledger degrades and one line when it recovers (never a warning per call). A real
-# provider refusal still parks the run, so failing open stays correct, only less economical.
+# ``~docforge:*``), an operation slower than OPERATION_TIMEOUT_SECONDS in total, or a race lost too
+# often → the call is granted without a reservation, with one warning when the ledger degrades (an
+# outage and a contention are told apart) and one line when it recovers (never a warning per call). A
+# real provider refusal still parks the run, so failing open stays correct, only less economical.
 # ``check_writable`` runs at startup and warns when the ACL refuses the ledger's keys.
 
 # ====== Standard Library Imports ======
+import asyncio
+import math
 import uuid
+from collections.abc import Awaitable, Callable
+from typing import TypeVar
 
 # ====== Third-Party Library Imports ======
 from loggerplusplus import LoggerClass
@@ -33,14 +38,20 @@ from shared_libs.pipelines.base.quota import (
 # ====== Local Project Imports ======
 from .ledger_store import KEY_PREFIX, LedgerContention, RedisQuotaStore
 
-# Socket timeout of the ledger's Redis client: past it a call goes out without the shared budget.
+# Socket timeout of the ledger's Redis client (each round trip).
 REDIS_TIMEOUT_SECONDS = 5.0
+# Longest one ledger operation (all its round trips and attempts) may take before the call goes out
+# without the shared budget: a Redis blackout costs a provider call at most this much.
+OPERATION_TIMEOUT_SECONDS = 5.0
 # Optimistic attempts per Redis operation before the ledger fails open for that call.
 _MAX_ATTEMPTS = 5
 # How soon a call blocked only by calls in flight is told to try again (they settle within seconds).
 _CONTENTION_RETRY_SECONDS = 5.0
-# The errors that make the ledger fail open (unreachable, refused by an ACL, contended).
-_DEGRADED = (RedisError, OSError, LedgerContention)
+# The errors that make the ledger fail open: unreachable or refused by an ACL (RedisError, OSError),
+# too slow (TimeoutError), or contended (LedgerContention).
+_DEGRADED = (RedisError, OSError, TimeoutError, LedgerContention)
+
+_T = TypeVar("_T")
 
 
 class RedisQuotaLedger(QuotaGate, LoggerClass):
@@ -54,11 +65,13 @@ class RedisQuotaLedger(QuotaGate, LoggerClass):
                 never settled (a crashed worker); a settled call frees it at once. Must be > 0.
 
         Raises:
-            ValueError: A non-positive ``reservation_seconds``.
+            ValueError: A ``reservation_seconds`` that is not a finite number above 0.
         """
         LoggerClass.__init__(self)
-        if reservation_seconds <= 0:
-            raise ValueError("reservation_seconds must be > 0.")
+        if not math.isfinite(reservation_seconds) or reservation_seconds <= 0:
+            raise ValueError(
+                f"reservation_seconds must be finite and > 0 (got {reservation_seconds})."
+            )
         self._store = RedisQuotaStore(redis, _MAX_ATTEMPTS, _CONTENTION_RETRY_SECONDS)
         self._reservation_seconds = reservation_seconds
         self._degraded = False
@@ -73,8 +86,9 @@ class RedisQuotaLedger(QuotaGate, LoggerClass):
             bool: True when a probe key under ``docforge:quota:`` was written and deleted.
         """
         try:
-            await self._store.probe()
-        except (RedisError, OSError) as error:
+            async with asyncio.timeout(OPERATION_TIMEOUT_SECONDS):
+                await self._store.probe()
+        except (RedisError, OSError, TimeoutError) as error:
             self.logger.warning(
                 f"Quota ledger cannot write its Redis keys ({type(error).__name__}): the shared "
                 f"quota budget fails open (only a real provider refusal parks a run). Grant the "
@@ -84,14 +98,39 @@ class RedisQuotaLedger(QuotaGate, LoggerClass):
         self.logger.info(f"Quota ledger ready (keys '{KEY_PREFIX}*')")
         return True
 
+    async def __guarded(
+        self, operation: str, call: Callable[[], Awaitable[_T]]
+    ) -> tuple[bool, _T | None]:
+        """
+        Run one ledger operation under the total time bound; a degradation is logged, never raised.
+
+        Returns:
+            tuple[bool, _T | None]: (True, the result), or (False, None) when the ledger failed open.
+        """
+        try:
+            async with asyncio.timeout(OPERATION_TIMEOUT_SECONDS):
+                result = await call()
+        except _DEGRADED as error:
+            self.__fail_open(operation, error)
+            return False, None
+        self.__recovered()
+        return True, result
+
     def __fail_open(self, operation: str, error: BaseException) -> None:
         """Log the first failure of a degraded run; the following ones stay quiet."""
-        if not self._degraded:
-            self._degraded = True
+        if self._degraded:
+            return
+        self._degraded = True
+        if isinstance(error, LedgerContention):
             self.logger.warning(
-                f"Quota ledger unavailable on {operation} ({type(error).__name__}): calls go out "
-                f"without the shared budget until Redis answers again"
+                f"Quota ledger contended on {operation}: too many concurrent writers on one quota, "
+                f"calls go out without the shared budget until an operation succeeds again"
             )
+            return
+        self.logger.warning(
+            f"Quota ledger unavailable on {operation} ({type(error).__name__}): calls go out "
+            f"without the shared budget until Redis answers again"
+        )
 
     def __recovered(self) -> None:
         """Log once that the ledger answers again."""
@@ -104,14 +143,14 @@ class RedisQuotaLedger(QuotaGate, LoggerClass):
     async def admit(self, key: QuotaKey, estimate_tokens: int) -> QuotaAdmission:
         """Grant, defer or refuse against the shared budget; grant without reservation on failure."""
         reservation_id = uuid.uuid4().hex
-        try:
-            admission = await self._store.admit(
+        answered, admission = await self.__guarded(
+            "admit",
+            lambda: self._store.admit(
                 key, estimate_tokens, reservation_id, self._reservation_seconds
-            )
-        except _DEGRADED as error:
-            self.__fail_open("admit", error)
+            ),
+        )
+        if not answered or admission is None:
             return QuotaAdmission.granted(key, estimate_tokens)
-        self.__recovered()
         if not admission.admitted:
             self.logger.info(
                 f"Quota {admission.outcome} (account={key.account_fp}, model={key.model}, "
@@ -132,21 +171,16 @@ class RedisQuotaLedger(QuotaGate, LoggerClass):
         ``usage`` is not needed: the provider's ``remaining`` already counts the call.
         """
         _ = usage
-        try:
-            await self._store.observe(admission.key, admission.reservation_id, headers.windows)
-        except _DEGRADED as error:
-            self.__fail_open("observe", error)
-            return
-        self.__recovered()
+        await self.__guarded(
+            "observe",
+            lambda: self._store.observe(admission.key, admission.reservation_id, headers.windows),
+        )
 
     async def release(self, admission: QuotaAdmission) -> None:
         """Free the reservation of a call that got no answer."""
-        try:
-            await self._store.release(admission.key, admission.reservation_id)
-        except _DEGRADED as error:
-            self.__fail_open("release", error)
-            return
-        self.__recovered()
+        await self.__guarded(
+            "release", lambda: self._store.release(admission.key, admission.reservation_id)
+        )
 
 
-__all__ = ["REDIS_TIMEOUT_SECONDS", "RedisQuotaLedger"]
+__all__ = ["OPERATION_TIMEOUT_SECONDS", "REDIS_TIMEOUT_SECONDS", "RedisQuotaLedger"]
