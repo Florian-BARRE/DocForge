@@ -34,8 +34,10 @@ class _RecordingGate(QuotaGate):
         self.events: list[str] = []
         self._defer = defer
 
-    async def admit(self, key: QuotaKey, estimate_tokens: int) -> QuotaAdmission:
-        self.events.append("admit")
+    async def admit(
+        self, key: QuotaKey, estimate_tokens: int, *, hold_seconds: float | None = None
+    ) -> QuotaAdmission:
+        self.events.append("admit" if hold_seconds is None else f"admit:{hold_seconds:g}")
         if self._defer:
             return QuotaAdmission.deferred(key, estimate_tokens, LATER)
         return QuotaAdmission.granted(key, estimate_tokens, "r-1")
@@ -88,3 +90,10 @@ async def test_the_default_clock_is_the_current_time() -> None:
     assert admission.outcome in {AdmissionOutcome.GRANTED, AdmissionOutcome.DEFERRED}
     if admission.resume_at is not None:
         assert admission.resume_at > datetime.now(UTC)
+
+
+async def test_inside_the_window_the_hold_reaches_the_wrapped_gate() -> None:
+    inner = _RecordingGate()
+    gate = ScheduleWindowGate(inner, NIGHT, clock=lambda: MIDNIGHT)
+    await gate.admit(KEY, 500, hold_seconds=240)
+    assert inner.events == ["admit:240"]

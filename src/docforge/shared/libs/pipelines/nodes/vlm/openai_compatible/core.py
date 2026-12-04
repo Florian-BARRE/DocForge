@@ -2,7 +2,8 @@
 # The OpenAI-compatible VLM node — the first concrete child of BaseVlmNode. Sends the image
 # (base64 data URL) + the textual context through LangChain's ChatOpenAI multimodal messages;
 # works against any OpenAI-compatible vision endpoint (vLLM/Qwen-VL local, OpenAI, Pixtral…).
-# VLMs report no usable confidence → score 1.0 on a non-empty answer, 0.0 otherwise.
+# VLMs report no usable confidence → score 1.0 on a non-empty answer, 0.0 otherwise. Each attempt runs
+# under the node's quota policy (QuotaAwareCall: a plain call while the policy is off).
 
 # ====== Standard Library Imports ======
 import base64
@@ -12,9 +13,11 @@ from langchain_core.messages import HumanMessage, SystemMessage
 
 # ====== Internal Project Imports ======
 from shared_libs.pipelines.nodes.openai_compat import (
+    ChatTokenEstimate,
     EndpointReachability,
     LangChainClientPool,
     OpenAICompatHelpers,
+    QuotaAwareCall,
     UsageAccumulator,
 )
 from shared_libs.pipelines.registry import NodeRegistry
@@ -79,17 +82,23 @@ class VlmOpenAICompatibleNode(BaseVlmNode):
         #    never clobbers a concurrent item.
         #    The call self-heals a dead pooled socket left by an endpoint restart (connect-phase
         #    error → evict + retry once on a fresh client), re-applying the sink binding each build.
-        answer = await LangChainClientPool.arun(
-            lambda: OpenAICompatHelpers.chat(
-                config,
-                temperature=config.temperature,
-                max_tokens=config.max_tokens,
-                usage_sink=usage_sink,
+        #    Quota-aware (``quota.mode=headers``): the response headers feed the shared budget, a
+        #    quota refusal waits in place or suspends the run (see QuotaAwareCall).
+        messages = [SystemMessage(content=system_prompt), HumanMessage(content=content)]
+        call = QuotaAwareCall.for_endpoint(config.quota, config, f"vlm '{self.KIND}'")
+        answer = await call.run(
+            lambda: LangChainClientPool.arun(
+                lambda: OpenAICompatHelpers.chat(
+                    config,
+                    temperature=config.temperature,
+                    max_tokens=config.max_tokens,
+                    usage_sink=usage_sink,
+                    response_headers=call.active,
+                ),
+                lambda model: model.ainvoke(messages),
+                label=f"vlm '{self.KIND}'",
             ),
-            lambda model: model.ainvoke(
-                [SystemMessage(content=system_prompt), HumanMessage(content=content)]
-            ),
-            label=f"vlm '{self.KIND}'",
+            ChatTokenEstimate.of(messages, config.max_tokens),
         )
 
         # 3. No usable confidence from a chat VLM — non-empty answer = accepted.

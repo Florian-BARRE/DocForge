@@ -17,7 +17,12 @@ from pydantic import Field
 # ====== Internal Project Imports ======
 from shared_libs.pipelines.base import ActionNode, NodeInput, ScoredOutput
 from shared_libs.pipelines.nodes.ocr.rapidocr import RapidOcrEngine
-from shared_libs.pipelines.nodes.openai_compat import EndpointReachability, OpenAICompatHelpers
+from shared_libs.pipelines.nodes.openai_compat import (
+    ChatTokenEstimate,
+    EndpointReachability,
+    OpenAICompatHelpers,
+    QuotaAwareCall,
+)
 from shared_libs.pipelines.registry import NodeRegistry
 from shared_libs.public_models import FigureItem, FigureKind, figure_prompt_lines
 
@@ -112,24 +117,28 @@ class FigureClassifyNode(ActionNode):
         config: FigureClassifyConfig = self.config
         # 1. One multimodal message: the instruction + the image as a data URL.
         encoded = base64.b64encode(image).decode("ascii")
+        messages = [
+            SystemMessage(content=prompt),
+            HumanMessage(
+                content=[
+                    {
+                        "type": "image_url",
+                        "image_url": {"url": f"data:image/png;base64,{encoded}"},
+                    }
+                ]
+            ),
+        ]
+        # 2. One call under the node's quota policy (a plain call while it is off).
+        call = QuotaAwareCall.for_endpoint(config.quota, config, f"figure_classify '{self.KIND}'")
         model = OpenAICompatHelpers.chat(
             config,
             temperature=config.temperature,
             max_tokens=config.max_tokens,
-            max_retries=config.max_retries,
+            max_retries=call.sdk_max_retries(config.max_retries),
+            response_headers=call.active,
         )
-        answer = await model.ainvoke(
-            [
-                SystemMessage(content=prompt),
-                HumanMessage(
-                    content=[
-                        {
-                            "type": "image_url",
-                            "image_url": {"url": f"data:image/png;base64,{encoded}"},
-                        }
-                    ]
-                ),
-            ]
+        answer = await call.run(
+            lambda: model.ainvoke(messages), ChatTokenEstimate.of(messages, config.max_tokens)
         )
         return str(answer.content)
 

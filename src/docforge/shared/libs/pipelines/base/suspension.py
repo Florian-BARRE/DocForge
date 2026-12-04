@@ -73,13 +73,16 @@ class RunSuspended(Exception):  # noqa: N818 — a control-flow signal, like Sto
             # A model name may hold a slash ("org/model"), never a scheme: a URL is refused.
             if not (
                 isinstance(key, str)
-                and isinstance(value, str)
                 and _SCOPE_KEY.match(key)
-                and _SCOPE_VALUE.match(value)
-                and "://" not in value
+                and RunSuspended.is_scope_value(value)
             ):
                 # The offending value is never echoed: it may be the very text being kept out.
                 raise ValueError("RunSuspended.scope entries must be short codes or names")
+
+    @staticmethod
+    def is_scope_value(value: object) -> bool:
+        """Whether ``value`` may stand in a scope (a short code or name, never a URL)."""
+        return isinstance(value, str) and bool(_SCOPE_VALUE.match(value)) and "://" not in value
 
     def in_stage(self, stage: str) -> "RunSuspended":
         """

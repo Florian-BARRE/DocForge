@@ -7,6 +7,8 @@
 # call and records nothing, so behaviour is unchanged. One call follows ``admit`` → the request →
 # exactly one of ``observe`` (the provider answered, success or refusal) or ``release`` (no answer).
 # Only a granted call is settled; a deferred call waits, a too-large call fails without being sent.
+# The caller says how long its call may stay in flight (``hold_seconds``): a granted call's budget is
+# held at least that long, so a reservation never expires while its call is still out.
 # A deferred call says why it waits (QuotaWaitReason): the exhausted quota or a closed time window.
 
 # ====== Standard Library Imports ======
@@ -125,13 +127,17 @@ class QuotaGate(ABC):
     """Admits provider calls against an account's quota and learns from every provider answer."""
 
     @abstractmethod
-    async def admit(self, key: QuotaKey, estimate_tokens: int) -> QuotaAdmission:
+    async def admit(
+        self, key: QuotaKey, estimate_tokens: int, *, hold_seconds: float | None = None
+    ) -> QuotaAdmission:
         """
         Ask whether a call of ``estimate_tokens`` may go out now, and hold its budget if so.
 
         Args:
             key (QuotaKey): The account-and-model quota the call is counted against.
             estimate_tokens (int): The call's token estimate (prompt, expected completion, images).
+            hold_seconds (float | None): The longest the call may stay in flight; a granted call's
+                budget is held at least that long when it is never settled. None = the gate's own.
 
         Returns:
             QuotaAdmission: Granted (with a reservation to settle), deferred to ``resume_at``, or
@@ -168,8 +174,11 @@ class QuotaGate(ABC):
 class NoOpQuotaGate(QuotaGate):
     """The default when nothing is installed: every call is admitted, nothing is recorded."""
 
-    async def admit(self, key: QuotaKey, estimate_tokens: int) -> QuotaAdmission:
+    async def admit(
+        self, key: QuotaKey, estimate_tokens: int, *, hold_seconds: float | None = None
+    ) -> QuotaAdmission:
         """Admit immediately."""
+        _ = hold_seconds
         return QuotaAdmission.granted(key, estimate_tokens)
 
     async def observe(

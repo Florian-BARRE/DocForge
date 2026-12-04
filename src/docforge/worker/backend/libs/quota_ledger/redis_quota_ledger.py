@@ -13,6 +13,10 @@
 # outage and a contention are told apart) and one line when it recovers (never a warning per call). A
 # real provider refusal still parks the run, so failing open stays correct, only less economical.
 # ``check_writable`` runs at startup and warns when the ACL refuses the ledger's keys.
+#
+# Reservation length: a granted call that is never settled counts for ``reservation_seconds``, or for
+# the call's own hold plus HOLD_MARGIN_SECONDS when that is longer: a reservation always outlives the
+# call it covers, whatever the node's timeout.
 
 # ====== Standard Library Imports ======
 import asyncio
@@ -50,6 +54,8 @@ _CONTENTION_RETRY_SECONDS = 5.0
 # The errors that make the ledger fail open: unreachable or refused by an ACL (RedisError, OSError),
 # too slow (TimeoutError), or contended (LedgerContention).
 _DEGRADED = (RedisError, OSError, TimeoutError, LedgerContention)
+# How much longer than its call's hold a reservation lasts (the settle round trips after the answer).
+HOLD_MARGIN_SECONDS = 30.0
 
 _T = TypeVar("_T")
 
@@ -138,16 +144,32 @@ class RedisQuotaLedger(QuotaGate, LoggerClass):
             self._degraded = False
             self.logger.info("Quota ledger available again: the shared budget applies")
 
+    def lease_seconds(self, hold_seconds: float | None) -> float:
+        """
+        How long a granted call's reservation lasts when it is never settled.
+
+        Args:
+            hold_seconds (float | None): The longest the call may stay in flight; None = unknown.
+
+        Returns:
+            float: ``reservation_seconds``, or the hold plus HOLD_MARGIN_SECONDS when longer (an
+                unreadable hold is ignored).
+        """
+        if hold_seconds is None or not math.isfinite(hold_seconds) or hold_seconds <= 0:
+            return self._reservation_seconds
+        return max(self._reservation_seconds, hold_seconds + HOLD_MARGIN_SECONDS)
+
     # ───── QuotaGate ─────
 
-    async def admit(self, key: QuotaKey, estimate_tokens: int) -> QuotaAdmission:
+    async def admit(
+        self, key: QuotaKey, estimate_tokens: int, *, hold_seconds: float | None = None
+    ) -> QuotaAdmission:
         """Grant, defer or refuse against the shared budget; grant without reservation on failure."""
         reservation_id = uuid.uuid4().hex
+        lease_seconds = self.lease_seconds(hold_seconds)
         answered, admission = await self.__guarded(
             "admit",
-            lambda: self._store.admit(
-                key, estimate_tokens, reservation_id, self._reservation_seconds
-            ),
+            lambda: self._store.admit(key, estimate_tokens, reservation_id, lease_seconds),
         )
         if not answered or admission is None:
             return QuotaAdmission.granted(key, estimate_tokens)
@@ -183,4 +205,9 @@ class RedisQuotaLedger(QuotaGate, LoggerClass):
         )
 
 
-__all__ = ["OPERATION_TIMEOUT_SECONDS", "REDIS_TIMEOUT_SECONDS", "RedisQuotaLedger"]
+__all__ = [
+    "HOLD_MARGIN_SECONDS",
+    "OPERATION_TIMEOUT_SECONDS",
+    "REDIS_TIMEOUT_SECONDS",
+    "RedisQuotaLedger",
+]

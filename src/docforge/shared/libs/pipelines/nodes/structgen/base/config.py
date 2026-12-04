@@ -5,16 +5,18 @@
 # seam — the head step leaves it empty (it uses the request's per-field endpoint), and a fallback
 # step sets a concrete robust endpoint that wins over the request's. Everything else that shapes the
 # call (system prompt, text, temperature, max_tokens) travels on the request, not here — except an
-# optional per-step ``seed``, a deployment knob for reproducibility that has no place on the request.
+# optional per-step ``seed``, a deployment knob for reproducibility that has no place on the request,
+# and the step's quota policy (``quota``, off by default) for the endpoint it calls.
 
 # ====== Third-Party Library Imports ======
 from pydantic import Field
 
 # ====== Internal Project Imports ======
 from shared_libs.pipelines.base import TimeoutRetryConfig
+from shared_libs.pipelines.base.quota import QuotaPolicyField
 
 
-class StructGenConfig(TimeoutRetryConfig):
+class StructGenConfig(TimeoutRetryConfig, QuotaPolicyField):
     """Optional endpoint override for one structgen step (empty = use the request's endpoint).
 
     Timeout/retry come from ``TimeoutRetryConfig``, but ``timeout_seconds`` KEEPS its 0-means-inherit

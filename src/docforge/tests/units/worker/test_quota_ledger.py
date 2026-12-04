@@ -115,6 +115,29 @@ async def test_an_unsettled_reservation_expires() -> None:
     assert (await ledger.admit(KEY, 10)).admitted
 
 
+async def test_a_reservation_outlives_the_hold_of_its_call() -> None:
+    """A call that may stay out longer than the default lease is counted until its hold ends."""
+    server = fakeredis.FakeServer()
+    ledger = RedisQuotaLedger(fakeredis.FakeAsyncRedis(server=server), 0.05)
+    seed = await ledger.admit(KEY, 10)
+    await ledger.observe(seed, _headers(1), None)
+    assert (await ledger.admit(KEY, 10, hold_seconds=600)).admitted  # a slow call, still out
+    await asyncio.sleep(0.1)  # past the default lease
+    assert not (await ledger.admit(KEY, 10)).admitted
+    redis = fakeredis.FakeAsyncRedis(server=server)
+    inflight = f"{RedisQuotaStore.key_base(KEY)}:inflight"
+    assert await redis.ttl(inflight) > 600
+
+
+@pytest.mark.parametrize(
+    ("hold", "lease"),
+    [(None, 300.0), (60.0, 300.0), (400.0, 430.0), (float("nan"), 300.0), (-1.0, 300.0)],
+)
+def test_the_lease_is_the_longer_of_the_default_and_the_hold(hold, lease) -> None:
+    ledger = RedisQuotaLedger(fakeredis.FakeAsyncRedis(server=fakeredis.FakeServer()), 300.0)
+    assert ledger.lease_seconds(hold) == lease
+
+
 async def test_a_stale_answer_never_gives_budget_back() -> None:
     first, second = _two_workers(fakeredis.FakeServer())
     a, b = await first.admit(KEY, 10), await second.admit(KEY, 10)

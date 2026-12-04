@@ -26,6 +26,10 @@ _BY_ERROR_TYPE: dict[str, FailureCategory] = {
     "EndpointAuthError": FailureCategory.PROVIDER_AUTH_FAILED,
     "AuthenticationError": FailureCategory.PROVIDER_AUTH_FAILED,
     "PermissionDeniedError": FailureCategory.PROVIDER_AUTH_FAILED,
+    "ProviderQuotaDeniedError": FailureCategory.PROVIDER_AUTH_FAILED,
+    # Provider refusals no wait lifts (quota-aware calls).
+    "ProviderBillingError": FailureCategory.PROVIDER_BILLING,
+    "ProviderRequestTooLargeError": FailureCategory.PROVIDER_REQUEST_TOO_LARGE,
     # Provider overloaded / rate-limited.
     "RateLimitError": FailureCategory.PROVIDER_BUSY,
     "QueryEncodeError": FailureCategory.PROVIDER_BUSY,

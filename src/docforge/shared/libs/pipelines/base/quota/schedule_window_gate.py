@@ -52,7 +52,9 @@ class ScheduleWindowGate(QuotaGate):
         """
         return inner if hours is None else cls(inner, hours)
 
-    async def admit(self, key: QuotaKey, estimate_tokens: int) -> QuotaAdmission:
+    async def admit(
+        self, key: QuotaKey, estimate_tokens: int, *, hold_seconds: float | None = None
+    ) -> QuotaAdmission:
         """Defer to the next opening outside the window; ask the wrapped gate inside it."""
         now = self._clock()
         if not self._hours.is_open(now):
@@ -62,7 +64,7 @@ class ScheduleWindowGate(QuotaGate):
                 self._hours.next_opening(now),
                 reason=QuotaWaitReason.SCHEDULE_WINDOW,
             )
-        return await self._inner.admit(key, estimate_tokens)
+        return await self._inner.admit(key, estimate_tokens, hold_seconds=hold_seconds)
 
     async def observe(
         self,

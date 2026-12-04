@@ -19,6 +19,10 @@ class FailureCategory(StrEnum):
         PROVIDER_QUOTA_WAIT_EXPIRED: The job waited for a provider quota longer than allowed.
         PROVIDER_QUOTA_NO_PROGRESS: The job waited for a provider quota several times in a row
             without getting any further.
+        PROVIDER_BILLING: A provider refused the call for the account's credit or a spending limit;
+            no wait restores it.
+        PROVIDER_REQUEST_TOO_LARGE: A request exceeds the provider's per-minute token limit, so it
+            can never be admitted.
         TIMEOUT: The work exceeded its time limit.
         CANCELLED: The work was cancelled.
         INVALID_CONFIGURATION: The collection's stored pipeline configuration is invalid.
@@ -33,6 +37,8 @@ class FailureCategory(StrEnum):
     PROVIDER_BUSY = "provider_busy"
     PROVIDER_QUOTA_WAIT_EXPIRED = "provider_quota_wait_expired"
     PROVIDER_QUOTA_NO_PROGRESS = "provider_quota_no_progress"
+    PROVIDER_BILLING = "provider_billing"
+    PROVIDER_REQUEST_TOO_LARGE = "provider_request_too_large"
     TIMEOUT = "timeout"
     CANCELLED = "cancelled"
     INVALID_CONFIGURATION = "invalid_configuration"
@@ -57,6 +63,12 @@ _LABELS: dict[FailureCategory, str] = {
     ),
     FailureCategory.PROVIDER_QUOTA_NO_PROGRESS: (
         "A provider's quota ran out again and again before the job could get any further."
+    ),
+    FailureCategory.PROVIDER_BILLING: (
+        "A provider refused the call for the account's credit or spending limit."
+    ),
+    FailureCategory.PROVIDER_REQUEST_TOO_LARGE: (
+        "A request exceeds the provider's per-minute token limit."
     ),
     FailureCategory.TIMEOUT: "The work exceeded its time limit.",
     FailureCategory.CANCELLED: "The work was cancelled.",

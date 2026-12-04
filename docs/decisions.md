@@ -6,6 +6,21 @@ decision for the maintainer.
 
 ## 04/12/2026
 
+- **Quota-aware provider calls are opt-in per node, and only a refusal is sent again**: a node's
+  `quota` policy (`QuotaPolicy`, absent from the stored blob while unset) selects `mode: off` (the
+  default: the client, its SDK retries and every error exactly as before, the characterization
+  goldens unchanged) or `headers`. In `headers` the openai SDK's own retries are off and
+  `QuotaAwareCall` owns the loop: each attempt is admitted by the shared budget (windowed by the
+  node's allowed hours), its response headers feed the budget, and a quota or busy refusal (429, 503
+  with `Retry-After`: nothing was processed, nothing counted) waits in place up to
+  `max_inline_wait_seconds` (90 s) or suspends the run. A timeout, a transport error or a 5xx is never
+  resent by this loop (it may have been processed); the VLM's own loop keeps its previous behaviour.
+  A billing refusal (`error.code` or `error.type` naming the credit or a spending limit, even on a
+  429), a request above the per-minute token limit and a 429 with no access to the model fail at once
+  with a named error and a public category (`provider_billing`, `provider_request_too_large`,
+  `provider_auth_failed`). Each attempt is bounded by, and holds its reservation for, four request
+  timeouts (the ledger keeps a reservation at least 30 s longer than the hold), so a reservation never
+  expires while its call is out, whatever the node's timeout.
 - **One shared quota budget per account and model, kept in Redis, failing open**: N workers each
   retrying into a budget the provider already reported spent waste calls and, on a daily cap, the
   day's requests. The ledger (`RedisQuotaLedger`, the worker's `QuotaGate`) stores what the last

@@ -40,7 +40,7 @@ _MAX_CAUSE_DEPTH = 8
 
 # The chat cache key: every bit that shapes a distinct ChatOpenAI client. Two callers differing on any
 # of these must never share a client (different credentials, model, sampling or retry behaviour).
-_ChatKey = tuple[str, str, str, float, int | None, float, int | None, int]
+_ChatKey = tuple[str, str, str, float, int | None, float, int | None, int, bool]
 # The embeddings cache key: the embeddings client carries no sampling/seed knobs.
 _EmbedKey = tuple[str, str, str, float, int]
 
@@ -113,6 +113,7 @@ class LangChainClientPool:
         timeout: float,
         seed: int | None,
         max_retries: int,
+        response_headers: bool = False,
     ) -> ChatOpenAI:
         """
         Return a pooled ChatOpenAI for this construction identity, creating it on first use.
@@ -129,6 +130,8 @@ class LangChainClientPool:
             timeout (float): Per-request timeout in seconds.
             seed (int | None): Sampling seed when pinned (None = unpinned).
             max_retries (int): The SDK retry count (already resolved: 0 when the caller owns its loop).
+            response_headers (bool): Keep each response's HTTP headers in its ``response_metadata``
+                (a quota-aware call reads the rate-limit headers there).
 
         Returns:
             ChatOpenAI: The cached client (a fresh one is created when absent or found closed).
@@ -143,6 +146,7 @@ class LangChainClientPool:
             timeout,
             seed,
             max_retries,
+            response_headers,
         )
         client = cls._chat_clients.get(key)
         if client is None or cls.__is_closed(client):
@@ -155,6 +159,7 @@ class LangChainClientPool:
                 timeout=timeout,
                 seed=seed,
                 max_retries=max_retries,
+                include_response_headers=response_headers,
             )
             cls._chat_clients[key] = client
         return client
