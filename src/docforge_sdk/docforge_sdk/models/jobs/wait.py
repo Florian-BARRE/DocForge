@@ -23,8 +23,8 @@ class JobWait(BaseModel):
             wait ceiling (14 days) fails as ``provider_quota_wait_expired``.
         count (int): How many times the job waited, this wait included.
         stage (str | None): The pipeline stage the job stopped in.
-        scope (dict[str, str]): What the wait is about — short codes and names only (e.g.
-            ``model``, ``dimension``, ``window``), never a URL or a key.
+        scope (dict[str, str]): What the wait is about — a closed set: ``model`` (a model name),
+            ``dimension`` (``requests`` or ``tokens``) and ``window`` (``minute`` or ``day``).
     """
 
     reason: str = Field(description="Why the job waits — a fixed reason code.")
@@ -36,5 +36,5 @@ class JobWait(BaseModel):
     stage: str | None = Field(default=None, description="The pipeline stage the job stopped in.")
     scope: dict[str, str] = Field(
         default_factory=dict,
-        description="What the wait is about — short codes and names only, never a URL or a key.",
+        description="What the wait is about — model, dimension and window only, never a URL or a key.",
     )
