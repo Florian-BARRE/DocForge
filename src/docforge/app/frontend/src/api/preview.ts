@@ -5,6 +5,7 @@
 // rail's current, possibly unsaved, edit) — omitted, the collection's own stored pipeline is used.
 
 import { apiFetch } from "./http";
+import { formatResumeAt, waitReasonSentence, type WaitReason } from "./jobs";
 import type { GroupBlob } from "./types";
 
 const BASE = "/api/v1/collections";
@@ -60,6 +61,17 @@ export interface PreviewTraceNode {
   error_message: string | null;
 }
 
+/** Why and until when a dry-run stopped: a provider refused it until a known instant. */
+export interface PreviewWait {
+  /** The waiting job's fixed reason code (provider_quota / provider_busy / schedule_window). */
+  reason: WaitReason;
+  /** When the provider accepts calls again (UTC ISO-8601). */
+  resume_at: string;
+  stage?: string | null;
+  /** Short codes and names only (`model`, `dimension`, `window`). */
+  scope?: Record<string, string>;
+}
+
 /** The bounded dry-run report — what an ingestion WOULD produce on one document, nothing persisted. */
 export interface PreviewResponse {
   ok: boolean;
@@ -75,6 +87,8 @@ export interface PreviewResponse {
   failed_node_id: string | null;
   failed_node_kind: string | null;
   error: string | null;
+  /** Set when a provider refused the run until `wait.resume_at` (its quota used up, busy, closed hours). */
+  wait?: PreviewWait | null;
 }
 
 export type PreviewJobStatus = "pending" | "running" | "done" | "failed";
@@ -115,4 +129,10 @@ export function submitPreviewJob(args: SubmitPreviewJobArgs): Promise<PreviewJob
 /** Poll an asynchronous dry-run preview by its id — the bounded report appears once status is 'done'. */
 export function getPreviewJob(collectionId: string, previewId: string): Promise<PreviewJobResult> {
   return apiFetch(`${BASE}/${collectionId}/pipeline/preview/jobs/${previewId}`);
+}
+
+/** "The provider's daily request quota for albert-large is used up until it resets. Retry the preview
+ *  after 14:30." — the wait in plain words with its local resume time, never the provider's text. */
+export function previewWaitMessage(wait: PreviewWait, now: Date = new Date()): string {
+  return `${waitReasonSentence(wait)} Retry the preview after ${formatResumeAt(wait.resume_at, now)}.`;
 }

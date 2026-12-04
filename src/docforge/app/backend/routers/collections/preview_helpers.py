@@ -1,7 +1,8 @@
 # ====== Code Summary ======
 # CollectionPreviewHelpers — the request-shaping steps shared by the dry-run preview routes, kept out
 # of preview_routes.py so the routes stay orchestration: parsing the optional candidate blob form
-# field, building the inline dry-run SourceDocument, and resolving a worker-preview submission payload.
+# field, building the inline dry-run SourceDocument, resolving a worker-preview submission payload, and
+# the 503 of an inline dry-run a provider refused until a known instant (RunSuspended).
 
 # ====== Standard Library Imports ======
 import json
@@ -12,13 +13,24 @@ from fastapi import HTTPException, Request, UploadFile
 from loggerplusplus import loggerplusplus
 
 # ====== Internal Project Imports ======
-from shared_libs.pipelines.preview import PreviewSourceResolver
+from shared_libs.pipelines.base import RunSuspended
+from shared_libs.pipelines.base.quota import QuotaWaitReason
+from shared_libs.pipelines.preview import PreviewSourceResolver, PreviewWaitReport
 from shared_libs.public_models import SourceDocument
 from shared_libs.services.db.postgresql.tables import Collection
 
 # ====== Local Project Imports ======
 from ...context import CONTEXT
 from ...utils.upload_reader import UploadReader
+from ..jobs.wait_response import ProviderWaitResponse
+
+# The machine-readable code of each wait reason on the inline preview's 503 (a used-up quota keeps the
+# search's code, so a client tells it apart the same way on both routes).
+_WAIT_CODES: dict[QuotaWaitReason, str] = {
+    QuotaWaitReason.PROVIDER_QUOTA: "provider_quota_exhausted",
+    QuotaWaitReason.PROVIDER_BUSY: "provider_busy",
+    QuotaWaitReason.SCHEDULE_WINDOW: "schedule_window_closed",
+}
 
 
 class CollectionPreviewHelpers:
@@ -142,3 +154,28 @@ class CollectionPreviewHelpers:
                 detail=f"Document {document_id} not found in collection {collection.id}.",
             )
         return None, {}, document.filename, str(doc_uuid)
+
+    @classmethod
+    def wait_error(cls, signal: RunSuspended) -> HTTPException:
+        """
+        The 503 of an inline dry-run its provider refused until a known instant.
+
+        The preview cannot park like an ingestion job: it says when to retry (``Retry-After``,
+        ``resume_at``, the filtered scope) with the fixed sentence of the wait, never the signal's text.
+
+        Args:
+            signal (RunSuspended): The suspension the run ended on.
+
+        Returns:
+            HTTPException: The 503 the route raises.
+        """
+        cls.logger.info(
+            f"Preview suspended (reason={signal.reason.value}, "
+            f"resume_at={signal.resume_at.isoformat()}, stage={signal.stage})"
+        )
+        return ProviderWaitResponse.http_error(
+            _WAIT_CODES[signal.reason],
+            PreviewWaitReport.sentence(signal),
+            signal.resume_at,
+            signal.scope,
+        )

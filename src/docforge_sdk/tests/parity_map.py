@@ -145,15 +145,6 @@ from docforge_sdk.models.pipelines import (
     StageApplyResponse,
     StageViewResponse,
 )
-from docforge_sdk.models.preview import (
-    PreviewChunk,
-    PreviewCost,
-    PreviewIrSummary,
-    PreviewJobAccepted,
-    PreviewJobResult,
-    PreviewResponse,
-    PreviewTraceNode,
-)
 from docforge_sdk.models.schema_ops import (
     AddFieldOp,
     FieldPatch,
@@ -188,6 +179,7 @@ from docforge_sdk.models.trace import TracePurgeResult
 from docforge_sdk.models.transfers import TransferAccepted, TransferStatus
 from tests.parity_enum_leaves import ENUM_LEAF_REASONS
 from tests.parity_pipeline_blobs import OPAQUE_PIPELINE_BLOB_REASON, PIPELINE_BLOB_SCHEMAS
+from tests.parity_preview import PREVIEW_MODELS
 
 # Maps the OpenAPI component-schema NAME to the SDK model that mirrors it. A handful of SDK classes
 # drop the backend's "Model" suffix (FieldSpec, SearchTarget, SearchHit), so the key is authoritative.
@@ -335,13 +327,7 @@ MODELS: dict[str, type[BaseModel]] = {
     "StageApplyResponse": StageApplyResponse,
     "CollectionStageApplyResponse": CollectionStageApplyResponse,
     # Pipeline dry-run preview
-    "PreviewIrSummary": PreviewIrSummary,
-    "PreviewChunk": PreviewChunk,
-    "PreviewCost": PreviewCost,
-    "PreviewTraceNode": PreviewTraceNode,
-    "PreviewResponse": PreviewResponse,
-    "PreviewJobAccepted": PreviewJobAccepted,
-    "PreviewJobResult": PreviewJobResult,
+    **PREVIEW_MODELS,
     # Storage
     "S3FootprintModel": S3FootprintModel,
     "PostgresFootprintModel": PostgresFootprintModel,

@@ -1924,6 +1924,22 @@ The response is a `PreviewResponse`:
   null when unpriceable), priced against the collection's own rates.
 - `trace` — the full per-node execution trace (materialized path, status, score, timing, errors).
 - `warnings` — non-fatal notices (e.g. a clean run that produced 0 chunks).
+- `wait` — set (with `ok = false`) only on the worker preview below, when a provider refused the run
+  until a known instant: `{reason, resume_at, stage, scope}`, the reason and scope codes of a waiting
+  job (§4). A preview never parks: retry it after `resume_at`.
+
+**A provider refusing the run until a known instant** (a quota-aware node whose provider quota is
+used up, a busy provider that named its delay, the collection's allowed hours closed) is a `503` with
+`Retry-After` (whole seconds, at least 1) on the inline preview, the same body as search's (§6):
+`detail.code` is `provider_quota_exhausted` (the SDK raises `ProviderQuotaExhaustedError`, as for a
+search), `provider_busy` or `schedule_window_closed`, with `resume_at` and the wait's `scope`.
+
+```json
+{"detail": {"code": "provider_quota_exhausted",
+            "detail": "The provider quota of a pipeline node is used up until 2026-12-04T18:03:00+00:00 — retry after it.",
+            "resume_at": "2026-12-04T18:03:00+00:00",
+            "scope": {"model": "albert-large", "dimension": "requests", "window": "day"}}}
+```
 
 ```bash
 # Dry-run an uploaded file against the collection's stored pipeline
@@ -1958,7 +1974,9 @@ an existing `document_id` is re-read worker-side from the store. Guardrails are 
 
 `PreviewJobResult.status` is `pending` (queued) / `running` / `done` (the `result` is a
 `PreviewResponse`) / `failed` (the worker job itself crashed/timed out — distinct from a DATA
-failure, which is `done` with `result.ok = false`). Polling an unknown or expired id is a `404`.
+failure, which is `done` with `result.ok = false`). A run a provider refused until a known instant
+is such a DATA failure: `done`, `result.ok = false`, `result.error` a fixed sentence naming the resume
+instant and `result.wait` its structured form. Polling an unknown or expired id is a `404`.
 
 ```bash
 # Submit an async worker preview of an already-ingested document, then poll it
@@ -2267,6 +2285,6 @@ production.
 | `404` | Unknown collection / document / chunk / job / blob / pipeline key. |
 | `409` | Name clash (collection / key), rotating an already-revoked key, root not provisioned, a collection with no embed node on search, cancelling an already-terminal job (§7), re-ingesting a document that already has an active job (§4), or an `Idempotency-Key` whose request is still in progress (§14). |
 | `424` | Search only — the query embedder is a permanent config fault: `embedder_unreachable` or `embedder_auth_failed` (typed `{code, detail}`, §6). |
-| `503` | Search — `embedder_overloaded`: the embedder answered its probe, so the failure was transient; retry (§6). Search — `provider_quota_exhausted`: the embedder's provider quota is used up, with `Retry-After` and `resume_at` (§6). Ingestion — the queue was unreachable, so the freshly-minted job was marked failed (§4). |
+| `503` | Search — `embedder_overloaded`: the embedder answered its probe, so the failure was transient; retry (§6). Search — `provider_quota_exhausted`: the embedder's provider quota is used up, with `Retry-After` and `resume_at` (§6). Inline pipeline preview — `provider_quota_exhausted`, `provider_busy` or `schedule_window_closed`, with the same hints (§11b). Ingestion — the queue was unreachable, so the freshly-minted job was marked failed (§4). |
 | `504` | Search only — `search_timeout`: the run blew its wall-clock cap (§6). |
 | `500` | Unexpected server error (opaque). |

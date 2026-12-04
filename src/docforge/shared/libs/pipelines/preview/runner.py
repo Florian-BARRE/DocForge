@@ -87,6 +87,8 @@ class PreviewRunner(LoggerClass):
         Raises:
             PreviewGraphError: The blob is unbuildable/invalid, or its final output is not a RunBundle
                 (the blob is not an ingestion pipeline).
+            RunSuspended: A provider refused the run until a known instant (the engine lets it out;
+                each caller serves the wait, see PreviewWaitReport).
         """
         # 1. Build + validate BEFORE any spend — an invalid blob is a typed error, never an engine crash.
         group = self.__build_validated(blob)

@@ -1,9 +1,10 @@
 // ====== Code Summary ======
 // The dry-run's headline: ok/failed banner (a failed NODE is DATA, never an HTTP error — see
-// api/preview.ts), the produced IR at a glance, the metered cost, and any non-fatal warnings.
+// api/preview.ts), the produced IR at a glance, the metered cost, and any non-fatal warnings. A run a
+// provider refused until a known instant names the wait and its local resume time instead.
 
 import { humanizePreviewError } from "./previewErrorHumanize";
-import type { PreviewResponse } from "../../../api/preview";
+import { previewWaitMessage, type PreviewResponse } from "../../../api/preview";
 import { Chip } from "../../../components/Chip";
 import { theme as t } from "../../../theme";
 
@@ -32,7 +33,7 @@ export function PipelinePreviewSummary({ result }: { result: PreviewResponse }) 
       </div>
       {!result.ok && result.error && (
         <div style={{ color: t.color.error, fontSize: t.font.size.s, background: t.color.errorSoft, borderRadius: t.radius.m, padding: t.space.s }}>
-          {humanizePreviewError(result.error)}
+          {result.wait ? previewWaitMessage(result.wait) : humanizePreviewError(result.error)}
           {result.failed_node_kind && (
             <span style={{ color: t.color.mute, marginLeft: t.space.xs, fontFamily: t.font.mono }}>({result.failed_node_kind})</span>
           )}

@@ -9,10 +9,6 @@
 # that says when to retry: ``Retry-After``, ``resume_at`` and the wait's scope (codes and a model
 # name only, filtered like a waiting job's).
 
-# ====== Standard Library Imports ======
-import math
-from datetime import UTC, datetime
-
 # ====== Third-Party Library Imports ======
 from fastapi import HTTPException
 from loggerplusplus import loggerplusplus
@@ -26,7 +22,7 @@ from shared_libs.pipelines.reachability import ProbeStatus
 from ...libs.auth import AuthPrincipal
 from ...libs.error_redaction import FailureDisclosure
 from ...libs.search import SearchQuotaExhausted
-from ..jobs.models import JobWait
+from ..jobs.wait_response import ProviderWaitResponse
 
 # The fixed, input-free sentence of each machine-readable search failure code.
 _SENTENCES: dict[str, str] = {
@@ -129,17 +125,8 @@ class SearchFailureResponses:
             if exc.reason is QuotaWaitReason.PROVIDER_QUOTA
             else "embedder_overloaded"
         )
-        resume_at = exc.resume_at.astimezone(UTC)
-        retry_after = max(1, math.ceil((resume_at - datetime.now(UTC)).total_seconds()))
-        return HTTPException(
-            status_code=503,
-            detail={
-                "code": code,
-                "detail": cls.__detail(code, str(exc), principal),
-                "resume_at": resume_at.isoformat(),
-                "scope": JobWait.served_scope(exc.scope),
-            },
-            headers={"Retry-After": str(retry_after)},
+        return ProviderWaitResponse.http_error(
+            code, cls.__detail(code, str(exc), principal), exc.resume_at, exc.scope
         )
 
     @classmethod

@@ -29,7 +29,6 @@
     "src/docforge/tests/units/worker/test_jobs_reaper.py": 520,
     "src/docforge/tests/units/worker/test_worker_translator.py": 446,
     "src/docforge_sdk/tests/characterization/support/wire_cases.py": 420,
-    "src/docforge_sdk/tests/parity_map.py": 404,
     "src/mcp/tests/characterization/tool_call_cases.py": 559
   }
 }

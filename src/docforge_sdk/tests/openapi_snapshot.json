@@ -919,7 +919,7 @@
                     "collections"
                 ],
                 "summary": "Preview Pipeline",
-                "description": "Dry-run the ingestion pipeline on ONE document and return a bounded preview \u2014 NOTHING is persisted.\n\nRuns the INGEST graph inline (the same pure engine a real run uses) against either an uploaded\nfile OR an already-ingested ``document_id``, optionally with a candidate ``blob`` instead of the\ncollection's stored pipeline. Returns an IR summary, the first N chunks, the run's ACTUAL metered\ncost, and the full execution trace. No document row, S3 object or Qdrant point is written. The run\nis bounded by the interactive guardrails (PREVIEW_RUN_TIMEOUT_SECONDS wall-clock cap + PREVIEW_MAX_BYTES\nbody cap). A node that fails is DATA (ok=false + the trace showing where it died), never a 500.\n\nReturns:\n    PreviewResponse: The bounded dry-run report (404 unknown collection/document; 422 on a bad\n    blob, a missing/oversized source, or neither/both of file and document_id supplied).",
+                "description": "Dry-run the ingestion pipeline on ONE document and return a bounded preview \u2014 NOTHING is persisted.\n\nRuns the INGEST graph inline (the same pure engine a real run uses) against either an uploaded\nfile OR an already-ingested ``document_id``, optionally with a candidate ``blob`` instead of the\ncollection's stored pipeline. Returns an IR summary, the first N chunks, the run's ACTUAL metered\ncost, and the full execution trace. No document row, S3 object or Qdrant point is written. The run\nis bounded by the interactive guardrails (PREVIEW_RUN_TIMEOUT_SECONDS wall-clock cap + PREVIEW_MAX_BYTES\nbody cap). A node that fails is DATA (ok=false + the trace showing where it died), never a 500.\nA run a provider refused until a known instant is a 503 with ``Retry-After``: ``detail.code`` is\n``provider_quota_exhausted`` (as on search), ``provider_busy`` or ``schedule_window_closed``, with\n``resume_at`` and the wait's ``scope``.\n\nReturns:\n    PreviewResponse: The bounded dry-run report (404 unknown collection/document; 422 on a bad\n    blob, a missing/oversized source, or neither/both of file and document_id supplied; 503 when\n    a provider refuses the run until ``resume_at``).",
                 "operationId": "preview_pipeline_api_v1_collections__collection_id__pipeline_preview_post",
                 "parameters": [
                     {
@@ -1027,7 +1027,7 @@
                     "collections"
                 ],
                 "summary": "Get Preview Job",
-                "description": "Poll an asynchronous dry-run preview by its id \u2014 the bounded report appears once status is 'done'.\n\nA failed NODE is DATA: status 'done' with ``result.ok`` = false (never a 500). 'failed' is reserved\nfor the rare case the worker job itself crashed/timed out. An unknown or expired id is a 404.\n\nReturns:\n    PreviewJobResult: status + (the report when done); 404 when the collection is out of scope or\n    the preview id is unknown/expired.",
+                "description": "Poll an asynchronous dry-run preview by its id \u2014 the bounded report appears once status is 'done'.\n\nA failed NODE is DATA: status 'done' with ``result.ok`` = false (never a 500). So is a run a provider\nrefused until a known instant: ``result.wait`` says why and ``resume_at``. 'failed' is reserved\nfor the rare case the worker job itself crashed/timed out. An unknown or expired id is a 404.\n\nReturns:\n    PreviewJobResult: status + (the report when done); 404 when the collection is out of scope or\n    the preview id is unknown/expired.",
                 "operationId": "get_preview_job_api_v1_collections__collection_id__pipeline_preview_jobs__preview_id__get",
                 "parameters": [
                     {
@@ -12382,6 +12382,17 @@
                         ],
                         "title": "Error",
                         "description": "The failure reason when ok is false (else null)."
+                    },
+                    "wait": {
+                        "anyOf": [
+                            {
+                                "$ref": "#/components/schemas/PreviewWait"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "description": "Set when ok is false because a provider refused the run until a known instant (its quota used up, busy, or outside its allowed hours): retry after resume_at."
                     }
                 },
                 "type": "object",
@@ -12508,6 +12519,48 @@
                 ],
                 "title": "PreviewTraceNode",
                 "description": "One node of the execution trace, flattened to materialized-path coordinates (no raw payloads)."
+            },
+            "PreviewWait": {
+                "properties": {
+                    "reason": {
+                        "type": "string",
+                        "title": "Reason",
+                        "description": "Why the run stopped \u2014 the waiting job's fixed code: 'provider_quota' (the account's quota for the model is used up until its window resets), 'provider_busy' (the provider is overloaded and asked for a delay) or 'schedule_window' (the provider may only be called inside the collection's allowed hours, closed now)."
+                    },
+                    "resume_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "title": "Resume At",
+                        "description": "When the provider accepts calls again (UTC)."
+                    },
+                    "stage": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Stage",
+                        "description": "The pipeline stage the run stopped in."
+                    },
+                    "scope": {
+                        "additionalProperties": {
+                            "type": "string"
+                        },
+                        "type": "object",
+                        "title": "Scope",
+                        "description": "What the wait is about \u2014 'model', 'dimension' ('requests' or 'tokens') and 'window' ('minute' or 'day') only. Never a URL, a host, a key or a provider message."
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "reason",
+                    "resume_at"
+                ],
+                "title": "PreviewWait",
+                "description": "Why and until when a dry-run stopped: a provider refused it until a known instant."
             },
             "ProbeOutcome": {
                 "type": "string",

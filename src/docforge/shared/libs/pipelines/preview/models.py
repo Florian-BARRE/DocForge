@@ -6,6 +6,7 @@
 # so the service/projector builds it without importing a router — the same placement as CostEstimate.
 
 # ====== Standard Library Imports ======
+from datetime import datetime
 from typing import Any
 
 # ====== Third-Party Library Imports ======
@@ -83,6 +84,24 @@ class PreviewTraceNode(BaseModel):
     )
 
 
+class PreviewWait(BaseModel):
+    """Why and until when a dry-run stopped: a provider refused it until a known instant."""
+
+    reason: str = Field(
+        description="Why the run stopped — the waiting job's fixed code: 'provider_quota' (the "
+        "account's quota for the model is used up until its window resets), 'provider_busy' (the "
+        "provider is overloaded and asked for a delay) or 'schedule_window' (the provider may only "
+        "be called inside the collection's allowed hours, closed now)."
+    )
+    resume_at: datetime = Field(description="When the provider accepts calls again (UTC).")
+    stage: str | None = Field(default=None, description="The pipeline stage the run stopped in.")
+    scope: dict[str, str] = Field(
+        default_factory=dict,
+        description="What the wait is about — 'model', 'dimension' ('requests' or 'tokens') and "
+        "'window' ('minute' or 'day') only. Never a URL, a host, a key or a provider message.",
+    )
+
+
 class PreviewResponse(BaseModel):
     """The bounded dry-run report — what an ingestion WOULD produce on one document, nothing persisted."""
 
@@ -121,9 +140,15 @@ class PreviewResponse(BaseModel):
     error: str | None = Field(
         default=None, description="The failure reason when ok is false (else null)."
     )
+    wait: PreviewWait | None = Field(
+        default=None,
+        description="Set when ok is false because a provider refused the run until a known "
+        "instant (its quota used up, busy, or outside its allowed hours): retry after resume_at.",
+    )
 
 
 __all__ = [
+    "PreviewWait",
     "PreviewIrSummary",
     "PreviewChunk",
     "PreviewCost",

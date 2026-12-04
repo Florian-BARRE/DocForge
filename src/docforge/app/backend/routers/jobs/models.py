@@ -94,23 +94,23 @@ class JobWait(BaseModel):
             return None
         # 2. Serve only known codes and well-formed scope entries: the row is data, never trusted.
         return cls(
-            reason=cls._served_reason(getattr(job, "wait_reason", None)),
+            reason=cls.served_reason(getattr(job, "wait_reason", None)),
             resume_at=getattr(job, "wait_resume_at", None),
             since=getattr(job, "wait_since", None),
             # A waiting job has waited at least once, this wait included (a NULL count reads 1).
             count=max(1, int(getattr(job, "wait_count", 0) or 0)),
-            stage=cls._served_stage(getattr(job, "wait_stage", None)),
+            stage=cls.served_stage(getattr(job, "wait_stage", None)),
             scope=cls.served_scope(getattr(job, "wait_scope", None)),
         )
 
     @staticmethod
-    def _served_reason(raw: object) -> str:
+    def served_reason(raw: object) -> str:
         """The stored reason when it is a known code, else ``unknown``."""
         known = {reason.value for reason in QuotaWaitReason}
         return raw if isinstance(raw, str) and raw in known else _UNKNOWN_REASON
 
     @staticmethod
-    def _served_stage(raw: object) -> str | None:
+    def served_stage(raw: object) -> str | None:
         """The stage when it is a stage id (lowercase code), else None."""
         return raw if isinstance(raw, str) and _STAGE_ID.match(raw) else None
 
