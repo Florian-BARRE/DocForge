@@ -10,6 +10,7 @@ import uuid
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 
 # ====== Internal Project Imports ======
+from shared_libs.pipelines.base import RunSuspended
 from shared_libs.pipelines.ingest import BlobNormalizationError
 from shared_libs.pipelines.preview import PreviewGraphError, PreviewInputError, PreviewResponse
 
@@ -19,6 +20,7 @@ from ...libs.auth import AuthPrincipal, AuthzGuard, Capability, require
 from ...libs.collection_ref import CollectionRef
 from ...libs.error_redaction import TechnicalTextRedactor
 from ...utils.error_handling import auto_handle_errors
+from ..jobs.wait_response import ProviderWaitResponse
 from .models_preview import PreviewJobAccepted, PreviewJobResult
 from .preview_helpers import CollectionPreviewHelpers
 
@@ -58,10 +60,14 @@ async def preview_pipeline(
     cost, and the full execution trace. No document row, S3 object or Qdrant point is written. The run
     is bounded by the interactive guardrails (PREVIEW_RUN_TIMEOUT_SECONDS wall-clock cap + PREVIEW_MAX_BYTES
     body cap). A node that fails is DATA (ok=false + the trace showing where it died), never a 500.
+    A run a provider refused until a known instant is a 503 with ``Retry-After``: ``detail.code`` is
+    ``provider_quota_exhausted`` (as on search), ``provider_busy`` or ``schedule_window_closed``, with
+    ``resume_at`` and the wait's ``scope``.
 
     Returns:
         PreviewResponse: The bounded dry-run report (404 unknown collection/document; 422 on a bad
-        blob, a missing/oversized source, or neither/both of file and document_id supplied).
+        blob, a missing/oversized source, or neither/both of file and document_id supplied; 503 when
+        a provider refuses the run until ``resume_at``).
     """
     # 1. The collection must exist and be in the caller's scope (WRITE — a preview consumes provider spend).
     collection = await CONTEXT.database.collections.get(collection_id)
@@ -100,6 +106,9 @@ async def preview_pipeline(
         )
     except (PreviewGraphError, BlobNormalizationError) as exc:
         raise HTTPException(status_code=422, detail=f"Collection {collection_id}: {exc}")
+    except RunSuspended as signal:
+        # A provider refused the run until a known instant: a 503 saying when to retry.
+        raise CollectionPreviewHelpers.wait_error(signal)
     if result is None:
         raise HTTPException(status_code=404, detail=f"Collection {collection_id} not found.")
     # 6. The failure texts are served raw to this read_technical caller, never their credentials.
@@ -201,7 +210,8 @@ async def get_preview_job(
     """
     Poll an asynchronous dry-run preview by its id — the bounded report appears once status is 'done'.
 
-    A failed NODE is DATA: status 'done' with ``result.ok`` = false (never a 500). 'failed' is reserved
+    A failed NODE is DATA: status 'done' with ``result.ok`` = false (never a 500). So is a run a provider
+    refused until a known instant: ``result.wait`` says why and ``resume_at``. 'failed' is reserved
     for the rare case the worker job itself crashed/timed out. An unknown or expired id is a 404.
 
     Returns:
@@ -221,7 +231,9 @@ async def get_preview_job(
     return PreviewJobResult(
         preview_id=preview_id,
         status=status,
-        result=TechnicalTextRedactor.preview(PreviewResponse(**result))
+        result=ProviderWaitResponse.served_preview(
+            TechnicalTextRedactor.preview(PreviewResponse(**result))
+        )
         if result is not None
         else None,
         error=TechnicalTextRedactor.text(error),

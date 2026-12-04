@@ -783,10 +783,14 @@ export interface paths {
          *     cost, and the full execution trace. No document row, S3 object or Qdrant point is written. The run
          *     is bounded by the interactive guardrails (PREVIEW_RUN_TIMEOUT_SECONDS wall-clock cap + PREVIEW_MAX_BYTES
          *     body cap). A node that fails is DATA (ok=false + the trace showing where it died), never a 500.
+         *     A run a provider refused until a known instant is a 503 with ``Retry-After``: ``detail.code`` is
+         *     ``provider_quota_exhausted`` (as on search), ``provider_busy`` or ``schedule_window_closed``, with
+         *     ``resume_at`` and the wait's ``scope``.
          *
          *     Returns:
          *         PreviewResponse: The bounded dry-run report (404 unknown collection/document; 422 on a bad
-         *         blob, a missing/oversized source, or neither/both of file and document_id supplied).
+         *         blob, a missing/oversized source, or neither/both of file and document_id supplied; 503 when
+         *         a provider refuses the run until ``resume_at``).
          */
         post: operations["preview_pipeline_api_v1_collections__collection_id__pipeline_preview_post"];
         delete?: never;
@@ -837,7 +841,8 @@ export interface paths {
          * Get Preview Job
          * @description Poll an asynchronous dry-run preview by its id — the bounded report appears once status is 'done'.
          *
-         *     A failed NODE is DATA: status 'done' with ``result.ok`` = false (never a 500). 'failed' is reserved
+         *     A failed NODE is DATA: status 'done' with ``result.ok`` = false (never a 500). So is a run a provider
+         *     refused until a known instant: ``result.wait`` says why and ``resume_at``. 'failed' is reserved
          *     for the rare case the worker job itself crashed/timed out. An unknown or expired id is a 404.
          *
          *     Returns:
@@ -7239,6 +7244,8 @@ export interface components {
              * @description Number of chunk vector sets the embed stage produced.
              */
             vector_set_count: number;
+            /** @description Set when ok is false because a provider refused the run until a known instant (its quota used up, busy, or outside its allowed hours): retry after resume_at. */
+            wait?: components["schemas"]["PreviewWait"] | null;
             /**
              * Warnings
              * @description Non-fatal notices (e.g. 0 chunks).
@@ -7305,6 +7312,35 @@ export interface components {
              * @description Outcome: success / failed / skipped.
              */
             status: string;
+        };
+        /**
+         * PreviewWait
+         * @description Why and until when a dry-run stopped: a provider refused it until a known instant.
+         */
+        PreviewWait: {
+            /**
+             * Reason
+             * @description Why the run stopped — the waiting job's fixed code: 'provider_quota' (the account's quota for the model is used up until its window resets), 'provider_busy' (the provider is overloaded and asked for a delay) or 'schedule_window' (the provider may only be called inside the collection's allowed hours, closed now).
+             */
+            reason: string;
+            /**
+             * Resume At
+             * Format: date-time
+             * @description When the provider accepts calls again (UTC).
+             */
+            resume_at: string;
+            /**
+             * Scope
+             * @description What the wait is about — 'model', 'dimension' ('requests' or 'tokens') and 'window' ('minute' or 'day') only. Never a URL, a host, a key or a provider message.
+             */
+            scope?: {
+                [key: string]: string;
+            };
+            /**
+             * Stage
+             * @description The pipeline stage the run stopped in.
+             */
+            stage?: string | null;
         };
         /**
          * ProbeOutcome

@@ -100,6 +100,7 @@ class PreviewService(LoggerClass):
         Raises:
             BlobNormalizationError: The chosen blob cannot be migrated to the current engine (422).
             PreviewGraphError: The blob is unbuildable/invalid or is not an ingestion pipeline (422).
+            RunSuspended: A provider refused the run until a known instant (the route's 503).
         """
         # 1. The collection is the contract + pipeline source. Reuse the one the router loaded.
         if collection is None:

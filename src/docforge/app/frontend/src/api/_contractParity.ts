@@ -57,6 +57,7 @@ import type {
   PreviewJobResult,
   PreviewResponse,
   PreviewTraceNode,
+  PreviewWait,
 } from "./preview";
 import type {
   ChainSpec,
@@ -271,6 +272,7 @@ export type _PreviewIrSummaryParity = Expect<Equal<Normalize<PreviewIrSummary>, 
 export type _PreviewChunkParity = Expect<Equal<Normalize<PreviewChunk>, Normalize<Schemas["PreviewChunk"]>>>;
 export type _PreviewCostParity = Expect<Equal<Normalize<PreviewCost>, Normalize<Schemas["PreviewCost"]>>>;
 export type _PreviewTraceNodeParity = Expect<Equal<Normalize<PreviewTraceNode>, Normalize<Schemas["PreviewTraceNode"]>>>;
+export type _PreviewWaitParity = Expect<Equal<Normalize<PreviewWait>, Normalize<Schemas["PreviewWait"]>>>;
 export type _PreviewResponseParity = Expect<Equal<Normalize<PreviewResponse>, Normalize<Schemas["PreviewResponse"]>>>;
 export type _PreviewJobAcceptedParity = Expect<Equal<Normalize<PreviewJobAccepted>, Normalize<Schemas["PreviewJobAccepted"]>>>;
 export type _PreviewJobResultParity = Expect<Equal<Normalize<PreviewJobResult>, Normalize<Schemas["PreviewJobResult"]>>>;

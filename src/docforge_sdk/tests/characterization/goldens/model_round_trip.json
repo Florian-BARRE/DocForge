@@ -5926,6 +5926,14 @@
           }
         ],
         "vector_set_count": 1,
+        "wait": {
+          "reason": "text",
+          "resume_at": "2026-01-02T03:04:05Z",
+          "scope": {
+            "key0": "text"
+          },
+          "stage": "text"
+        },
         "warnings": [
           "text"
         ]
@@ -5988,6 +5996,10 @@
       "vector_set_count": {
         "annotation": "int",
         "required": true
+      },
+      "wait": {
+        "annotation": "PreviewWait | None",
+        "required": false
       },
       "warnings": {
         "annotation": "list[str]",
@@ -6056,6 +6068,14 @@
         }
       ],
       "vector_set_count": 1,
+      "wait": {
+        "reason": "text",
+        "resume_at": "2026-01-02T03:04:05Z",
+        "scope": {
+          "key0": "text"
+        },
+        "stage": "text"
+      },
       "warnings": [
         "text"
       ]
@@ -6088,6 +6108,7 @@
       "source_filename": "text",
       "trace": [],
       "vector_set_count": 1,
+      "wait": null,
       "warnings": []
     }
   },
@@ -6163,6 +6184,40 @@
       "parent_path": "text",
       "score": 0.5,
       "status": "text"
+    }
+  },
+  "PreviewWait": {
+    "fields": {
+      "reason": {
+        "annotation": "str",
+        "required": true
+      },
+      "resume_at": {
+        "annotation": "datetime.datetime",
+        "required": true
+      },
+      "scope": {
+        "annotation": "dict[str, str]",
+        "required": false
+      },
+      "stage": {
+        "annotation": "str | None",
+        "required": false
+      }
+    },
+    "full": {
+      "reason": "text",
+      "resume_at": "2026-01-02T03:04:05Z",
+      "scope": {
+        "key0": "text"
+      },
+      "stage": "text"
+    },
+    "minimal": {
+      "reason": "text",
+      "resume_at": "2026-01-02T03:04:05Z",
+      "scope": {},
+      "stage": null
     }
   },
   "ProviderProbeResult": {

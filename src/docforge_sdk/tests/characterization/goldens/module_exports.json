@@ -92,6 +92,7 @@
       "PreviewJobResult",
       "PreviewResponse",
       "PreviewTraceNode",
+      "PreviewWait",
       "ProviderQuotaExhaustedError",
       "QdrantFootprintModel",
       "RebuildIndexAccepted",
@@ -564,6 +565,10 @@
         "kind": "model",
         "qualified_name": "docforge_sdk.models.preview.PreviewTraceNode"
       },
+      "PreviewWait": {
+        "kind": "model",
+        "qualified_name": "docforge_sdk.models.preview.PreviewWait"
+      },
       "ProviderQuotaExhaustedError": {
         "kind": "class",
         "methods": {},
@@ -856,6 +861,7 @@
       "PreviewJobResult",
       "PreviewResponse",
       "PreviewTraceNode",
+      "PreviewWait",
       "ProbeStatus",
       "ProviderProbeResult",
       "QdrantFootprintModel",
@@ -1452,6 +1458,10 @@
       "PreviewTraceNode": {
         "kind": "model",
         "qualified_name": "docforge_sdk.models.preview.PreviewTraceNode"
+      },
+      "PreviewWait": {
+        "kind": "model",
+        "qualified_name": "docforge_sdk.models.preview.PreviewWait"
       },
       "ProbeStatus": {
         "kind": "enum",
@@ -2400,7 +2410,8 @@
       "PreviewJobAccepted",
       "PreviewJobResult",
       "PreviewResponse",
-      "PreviewTraceNode"
+      "PreviewTraceNode",
+      "PreviewWait"
     ],
     "exports": {
       "PreviewChunk": {
@@ -2430,6 +2441,10 @@
       "PreviewTraceNode": {
         "kind": "model",
         "qualified_name": "docforge_sdk.models.preview.PreviewTraceNode"
+      },
+      "PreviewWait": {
+        "kind": "model",
+        "qualified_name": "docforge_sdk.models.preview.PreviewWait"
       }
     }
   },

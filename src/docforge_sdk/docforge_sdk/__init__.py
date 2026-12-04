@@ -148,6 +148,7 @@ from .models.preview import (
     PreviewJobResult,
     PreviewResponse,
     PreviewTraceNode,
+    PreviewWait,
 )
 
 # ------------------- Collection schema ops ------------------- #
@@ -287,6 +288,7 @@ __all__ = [
     "PreviewChunk",
     "PreviewCost",
     "PreviewTraceNode",
+    "PreviewWait",
     "PreviewResponse",
     "PreviewJobAccepted",
     "PreviewJobResult",

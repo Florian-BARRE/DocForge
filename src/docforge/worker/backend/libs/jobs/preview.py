@@ -7,7 +7,9 @@
 # bounded PreviewResponse as the arq job result (kept in Redis with a short TTL for the client to poll).
 # It writes NOTHING durable: no document/chunk row, no S3 blob, no Qdrant point, no execution-tree row —
 # the RunTranslator and every ingestion writer are never invoked. A failed node (or a bad/unmigratable
-# blob) is DATA (ok=false), never an exception, so a poll always resolves to a PreviewResponse.
+# blob) is DATA (ok=false), never an exception, so a poll always resolves to a PreviewResponse. A run a
+# provider refused until a known instant (RunSuspended: a quota used up, a busy provider, a closed
+# schedule window) is DATA too: a preview never parks, its report names the wait and when to retry.
 
 # ====== Standard Library Imports ======
 import uuid
@@ -15,6 +17,7 @@ from typing import Any
 
 # ====== Internal Project Imports (worker) ======
 from backend.context import CONTEXT
+from shared_libs.pipelines.base import RunSuspended
 from shared_libs.pipelines.ingest import BlobNormalizationError, BlobNormalizer, IngestPipeline
 from shared_libs.pipelines.ingest.estimate import RateTable
 from shared_libs.pipelines.preview import (
@@ -25,6 +28,7 @@ from shared_libs.pipelines.preview import (
     PreviewResponse,
     PreviewRunner,
     PreviewSourceResolver,
+    PreviewWaitReport,
 )
 from shared_libs.public_models import SourceDocument
 
@@ -109,7 +113,8 @@ async def preview_pipeline(
 
     Returns:
         dict: The ``PreviewResponse`` as a JSON-mode dict. A failed node / bad blob / bad input is
-            DATA (ok=false) in the result, never a raised exception.
+            DATA (ok=false) in the result, never a raised exception; a suspended run is ok=false
+            with ``wait`` set.
     """
     settings = CONTEXT.jobs_settings.preview
     cid = uuid.UUID(collection_id)
@@ -149,6 +154,14 @@ async def preview_pipeline(
     except PreviewGraphError as exc:
         CONTEXT.logger.info(f"Preview {preview_id} graph failure: {exc}")
         return PreviewProjector.failed_precheck(source_filename, str(exc)).model_dump(mode="json")
+    except RunSuspended as signal:
+        # A provider refused the run until a known instant: the served report names the wait
+        # (reason, resume_at, scope), never the signal's own text.
+        CONTEXT.logger.info(
+            f"Preview {preview_id} suspended (reason={signal.reason.value}, "
+            f"resume_at={signal.resume_at.isoformat()}, stage={signal.stage})"
+        )
+        return PreviewWaitReport.report(source_filename, signal).model_dump(mode="json")
 
     # 4. Price the ACTUAL spend against the collection's rates (same meter as a real run), project the
     #    bounded report, and RETURN it — arq stores it as the job result for the client to poll.

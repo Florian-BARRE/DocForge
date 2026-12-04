@@ -3,9 +3,11 @@
 # app/backend/libs/preview/models.py. A preview runs the ingestion graph inline on ONE document and
 # persists NOTHING; the response is a bounded report — an IR summary, the first N chunks (text
 # truncated), the run's ACTUAL metered cost, the full execution trace, and any warnings. A failed node
-# is DATA here (ok=false + the failing node + the partial trace), never an error response.
+# is DATA here (ok=false + the failing node + the partial trace), never an error response. So is a run
+# a provider refused until a known instant on the worker path: ``wait`` says why and when to retry.
 
 # ====== Standard Library Imports ======
+from datetime import datetime
 from typing import Any
 
 # ====== Third-Party Library Imports ======
@@ -83,6 +85,21 @@ class PreviewTraceNode(BaseModel):
     )
 
 
+class PreviewWait(BaseModel):
+    """Why and until when a dry-run stopped: a provider refused it until a known instant."""
+
+    reason: str = Field(
+        description="Why the run stopped — a fixed code: 'provider_quota', 'provider_busy' or "
+        "'schedule_window' ('unknown' for a code this SDK's server did not know)."
+    )
+    resume_at: datetime = Field(description="When the provider accepts calls again (UTC).")
+    stage: str | None = Field(default=None, description="The pipeline stage the run stopped in.")
+    scope: dict[str, str] = Field(
+        default_factory=dict,
+        description="What the wait is about — model, dimension and window only, never a URL or a key.",
+    )
+
+
 class PreviewResponse(BaseModel):
     """The bounded dry-run report — what an ingestion WOULD produce on one document, nothing persisted."""
 
@@ -121,6 +138,11 @@ class PreviewResponse(BaseModel):
     error: str | None = Field(
         default=None, description="The failure reason when ok is false (else null)."
     )
+    wait: PreviewWait | None = Field(
+        default=None,
+        description="Set when ok is false because a provider refused the run until a known "
+        "instant: retry after resume_at.",
+    )
 
 
 class PreviewJobAccepted(BaseModel):
@@ -157,6 +179,7 @@ __all__ = [
     "PreviewChunk",
     "PreviewCost",
     "PreviewTraceNode",
+    "PreviewWait",
     "PreviewResponse",
     "PreviewJobAccepted",
     "PreviewJobResult",
