@@ -22,6 +22,7 @@ describe("DocumentWaitBanner", () => {
     render(<NavigateProvider navigate={navigate}><DocumentWaitBanner document={documentFixture({})} collectionId="col-1" /></NavigateProvider>);
 
     expect(screen.getByText("Waiting for the allowed hours")).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toContain("cancel its waiting job first");
     fireEvent.click(screen.getByText("View jobs"));
     expect(navigate).toHaveBeenCalledWith({ name: "collection-activity", collectionId: "col-1" });
   });

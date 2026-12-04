@@ -9,6 +9,7 @@
 import type { ReactNode } from "react";
 import { formatResumeAt, waitReasonSentence, type JobWait } from "../../api/jobs";
 import { theme } from "../../theme";
+import { formatDateTime } from "../../utils/format";
 import { humanizeStageId } from "./stageLabels";
 
 const TITLE_BY_REASON: Record<string, string> = {
@@ -21,6 +22,8 @@ interface WaitNoticeProps {
   wait: JobWait;
   /** The caller's control, shown at the right of the title (wraps under it on a narrow screen). */
   action?: ReactNode;
+  /** A caller's own closing line (the document page's "cancel before re-ingesting"). */
+  note?: ReactNode;
 }
 
 function Fact({ label, value }: { label: string; value: string }) {
@@ -32,10 +35,11 @@ function Fact({ label, value }: { label: string; value: string }) {
   );
 }
 
-export function WaitNotice({ wait, action }: WaitNoticeProps) {
+export function WaitNotice({ wait, action, note }: WaitNoticeProps) {
   const now = new Date();
   const resumesAt = wait.resume_at ? formatResumeAt(wait.resume_at, now) : null;
-  const since = wait.since ? new Date(wait.since).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : null;
+  // The same date-time format as the job's started/finished times on the same page.
+  const since = wait.since ? formatDateTime(wait.since) : null;
   const model = wait.scope?.model;
   return (
     <div
@@ -65,6 +69,7 @@ export function WaitNotice({ wait, action }: WaitNoticeProps) {
       </div>
       <div style={{ color: theme.color.dim, fontSize: theme.font.size.xs }}>
         The stages already finished are kept. A job still waiting 14 days after its first wait fails.
+        {note && <> {note}</>}
       </div>
     </div>
   );

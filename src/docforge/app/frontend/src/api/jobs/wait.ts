@@ -1,8 +1,8 @@
 // ====== Code Summary ======
 // The wait of a parked job — the `JobWait` mirror of the backend model (set on a job, and on its
 // document, only while the status is `waiting`) and its display helpers: the reason in plain words,
-// the resume time ("14:30", "tomorrow 21:00", "Sat 5 Dec, 21:00") and the chip label "waiting until
-// 14:30". Pure functions: `now` and the locale are parameters, so tests pin them.
+// the resume time ("14:30", "tomorrow 21:00", "06/12/2026 21:00": numeric, no localised day name in
+// the English UI) and the chip label "waiting until 14:30". Pure functions: `now` and the locale are parameters, so tests pin them.
 
 /** The fixed wait reasons the server sends (`unknown` for a code it does not know). Open with
  *  `| string` like JobStatusValue, so a future reason degrades to the generic sentence. */
@@ -63,7 +63,7 @@ export function waitReasonSentence(wait: Pick<JobWait, "reason" | "scope">): str
   }
 }
 
-/** "14:30" today, "tomorrow 21:00", else "Sat 5 Dec, 21:00" — in the viewer's time zone. */
+/** "14:30" today, "tomorrow 21:00", else "06/12/2026 21:00" — in the viewer's time zone. */
 export function formatResumeAt(iso: string, now: Date = new Date(), locale?: string): string {
   const at = new Date(iso);
   if (Number.isNaN(at.getTime())) return "—";
@@ -72,8 +72,7 @@ export function formatResumeAt(iso: string, now: Date = new Date(), locale?: str
   const dayOffset = Math.floor((at.getTime() - startOfToday) / DAY_MS);
   if (dayOffset === 0) return time;
   if (dayOffset === 1) return `tomorrow ${time}`;
-  const day = at.toLocaleDateString(locale, { weekday: "short", day: "numeric", month: "short" });
-  return `${day}, ${time}`;
+  return `${at.toLocaleDateString(locale)} ${time}`;
 }
 
 /** The status chip's label: "waiting until 14:30", "resuming…" once due, or "waiting". */

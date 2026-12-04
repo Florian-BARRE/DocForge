@@ -6274,8 +6274,7 @@ export interface components {
          *         since (datetime | None): When the job's FIRST wait started (the base of the wait ceiling).
          *         count (int): How many times the job waited (this wait included).
          *         stage (str | None): The pipeline stage the job stopped in.
-         *         scope (dict[str, str]): What the wait is about: short codes and names only (e.g. ``model``,
-         *             ``dimension``, ``window``), never a URL or a key.
+         *         scope (dict[str, str]): What the wait is about: ``model``, ``dimension``, ``window`` only.
          */
         JobWait: {
             /**
@@ -6296,7 +6295,7 @@ export interface components {
             resume_at?: string | null;
             /**
              * Scope
-             * @description What the wait is about — short codes and names only, e.g. 'model' (the model name configured on the node), 'dimension' (requests or tokens) and 'window' (minute or day). Never a URL, a key or a provider message.
+             * @description What the wait is about — a closed set: 'model' (the model name configured on the node), 'dimension' ('requests' or 'tokens') and 'window' ('minute' or 'day'). Never a URL, a host, a key or a provider message.
              */
             scope?: {
                 [key: string]: string;

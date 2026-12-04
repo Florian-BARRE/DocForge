@@ -12,6 +12,7 @@ import { JobCancelControl } from "./JobCancelControl";
 import { JobIdentity } from "./JobIdentity";
 import { humanizeJobError } from "./jobErrorHumanize";
 import { ProgressBar } from "./ProgressBar";
+import { formatDateTime } from "../../utils/format";
 
 interface JobRowProps {
   job: JobStatus;
@@ -23,10 +24,6 @@ interface JobRowProps {
    *  wide All Jobs view's worker-attribution line (see features/jobs/WorkerAttributionLine.tsx).
    *  Omitted everywhere else, so every other JobRow caller renders byte-identically to before. */
   footer?: ReactNode;
-}
-
-function formatTimestamp(value: string | null): string {
-  return value ? new Date(value).toLocaleString() : "—";
 }
 
 function idleFor(updatedAt: string): string {
@@ -63,7 +60,7 @@ export function JobRow({ job, onClick, onUpdated, footer }: JobRowProps) {
           <JobStatusChip status={job.status} wait={job.wait} />
           {job.stalled && (
             <span
-              title={`No progress since ${formatTimestamp(job.updated_at)} — the worker reaper will fail it if it stays wedged.`}
+              title={`No progress since ${formatDateTime(job.updated_at)} — the worker reaper will fail it if it stays wedged.`}
               style={{
                 color: theme.color.warn, background: theme.color.warnSoft,
                 fontSize: theme.font.size.xs, fontWeight: theme.font.weight.semibold,
@@ -82,8 +79,8 @@ export function JobRow({ job, onClick, onUpdated, footer }: JobRowProps) {
       </div>
       <ProgressBar progress={job.progress} status={job.status} />
       <div style={{ display: "flex", justifyContent: "space-between", color: theme.color.dim, fontSize: theme.font.size.xs }}>
-        <span>started: {formatTimestamp(job.started_at)}</span>
-        <span>finished: {formatTimestamp(job.finished_at)}</span>
+        <span>started: {formatDateTime(job.started_at)}</span>
+        <span>finished: {formatDateTime(job.finished_at)}</span>
       </div>
       {job.status === "waiting" && job.wait && (
         <div style={{ color: theme.color.infoStrong, fontSize: theme.font.size.xs }}>{waitReasonSentence(job.wait)}</div>

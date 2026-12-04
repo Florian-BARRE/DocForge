@@ -30,6 +30,9 @@ interface TabNavProps<K extends string> {
   ariaLabel: string;
   /** "tablist" (default) switches distinct content panels; "group" is a segmented filter/toggle. */
   role?: "tablist" | "group";
+  /** Wrap the tabs onto a second line when the strip is wider than its container (instead of the
+   *  default sideways scroll) — for a filter strip whose every tab must stay visible on a phone. */
+  wrap?: boolean;
   /** id of the single panel this strip controls — only meaningful when `role="tablist"`. */
   panelId?: string;
 }
@@ -79,13 +82,21 @@ function Tab<K extends string>({ navId, itemKey, label, isActive, isGroup, panel
   );
 }
 
-export function TabNav<K extends string>({ tabs, active, onSelect, navId, ariaLabel, role = "tablist", panelId }: TabNavProps<K>) {
+export function TabNav<K extends string>({ tabs, active, onSelect, navId, ariaLabel, role = "tablist", panelId, wrap = false }: TabNavProps<K>) {
   const order = tabs.map((tab) => tab.key);
   const roving = useRovingTabIndex(order, onSelect);
 
   return (
-    // A strip wider than a narrow screen scrolls sideways instead of hiding its last tabs.
-    <div role={role} aria-label={ariaLabel} style={{ display: "flex", gap: theme.space.l, borderBottom: `1px solid ${theme.color.line}`, overflowX: "auto", scrollbarWidth: "thin" }}>
+    // A strip wider than a narrow screen scrolls sideways (or wraps, with `wrap`) instead of hiding
+    // its last tabs.
+    <div
+      role={role}
+      aria-label={ariaLabel}
+      style={{
+        display: "flex", columnGap: theme.space.l, borderBottom: `1px solid ${theme.color.line}`,
+        ...(wrap ? { flexWrap: "wrap" } : { overflowX: "auto", scrollbarWidth: "thin" }),
+      }}
+    >
       {tabs.map((tab) => (
         <Tab
           key={tab.key}

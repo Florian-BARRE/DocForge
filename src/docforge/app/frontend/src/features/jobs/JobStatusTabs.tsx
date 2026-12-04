@@ -1,6 +1,7 @@
 // ====== Code Summary ======
 // The six fleet-status tabs for Activity ▸ Jobs — a segmented filter (not distinct panels), same
-// pattern as CollectionsToolbar's health filter / Auth Keys' Active-Revoked-All.
+// pattern as CollectionsToolbar's health filter / Auth Keys' Active-Revoked-All. The strip wraps on a
+// phone so the Done and Failed triage tabs never hide off screen.
 
 import { TabNav } from "../../components/TabNav";
 import type { JobStatusValue } from "../../api/jobs";
@@ -40,6 +41,7 @@ export function JobStatusTabs({ active, onSelect }: JobStatusTabsProps) {
       navId="all-jobs-status-filter"
       ariaLabel="Filter jobs by status"
       role="group"
+      wrap
     />
   );
 }

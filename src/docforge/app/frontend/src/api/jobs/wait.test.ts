@@ -21,8 +21,8 @@ describe("formatResumeAt", () => {
     expect(formatResumeAt(at(5, 21, 0), NOW, "en-GB")).toBe("tomorrow 21:00");
   });
 
-  it("names the day further away", () => {
-    expect(formatResumeAt(at(8, 9, 5), NOW, "en-GB")).toBe("Tue 8 Dec, 09:05");
+  it("gives the numeric date further away (no localised day name)", () => {
+    expect(formatResumeAt(at(8, 9, 5), NOW, "en-GB")).toBe("08/12/2026 09:05");
   });
 
   it("never throws on a malformed instant", () => {

@@ -11,7 +11,7 @@ import type { JobEvent, JobStatus } from "../../api/jobs";
 import { NavigateProvider } from "../../shell/navigation";
 import { ToastProvider } from "../../shell/toast";
 import { JobRow } from "./JobRow";
-import { TAB_STATUS } from "./JobStatusTabs";
+import { JobStatusTabs, TAB_STATUS } from "./JobStatusTabs";
 import { deriveJobProgress } from "./state/jobDetailModel";
 
 vi.mock("../../api/jobs", async (importOriginal) => ({
@@ -69,6 +69,14 @@ describe("a waiting job's row", () => {
 describe("the waiting state on the jobs screens", () => {
   it("has its own status tab", () => {
     expect(TAB_STATUS.waiting).toEqual(["waiting"]);
+  });
+
+  it("wraps the status strip so Done and Failed stay visible on a phone", () => {
+    render(<JobStatusTabs active="all" onSelect={vi.fn()} />);
+    const strip = screen.getByRole("group", { name: "Filter jobs by status" });
+    expect(strip.style.flexWrap).toBe("wrap");
+    expect(strip.style.overflowX).toBe("");
+    expect(screen.getByText("Failed")).toBeTruthy();
   });
 
   it("shows no ETA nor running-long while the job waits", () => {

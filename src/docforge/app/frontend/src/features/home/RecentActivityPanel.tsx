@@ -43,8 +43,9 @@ function RecentActivityRow({ job }: RecentActivityRowProps) {
         borderRadius: theme.radius.m, cursor: "pointer",
       }}
     >
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: theme.space.s }}>
-        <span style={{ color: theme.color.text, fontSize: theme.font.size.s, fontWeight: theme.font.weight.semibold, overflowWrap: "anywhere" }}>
+      {/* Wraps on a narrow column: the chip ("waiting until …" is long) goes under the title. */}
+      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: theme.space.s }}>
+        <span style={{ color: theme.color.text, fontSize: theme.font.size.s, fontWeight: theme.font.weight.semibold, overflowWrap: "anywhere", minWidth: 0 }}>
           {jobDisplayName(job)}
         </span>
         <JobStatusChip status={job.status} wait={job.wait} />
@@ -69,7 +70,7 @@ export function RecentActivityPanel() {
   return (
     <div
       style={{
-        flex: 1, minWidth: 320, border: `1px solid ${theme.color.line}`, borderRadius: theme.radius.l,
+        flex: 1, minWidth: "min(320px, 100%)", border: `1px solid ${theme.color.line}`, borderRadius: theme.radius.l,
         background: theme.color.surface, padding: theme.space.l, display: "flex", flexDirection: "column", gap: theme.space.s,
       }}
     >
