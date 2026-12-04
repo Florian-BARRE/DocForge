@@ -697,6 +697,7 @@ re-parses the PDF). `replay_from=<stage>` on `POST /documents/{id}/reingest`, `P
   (n = targets kept − documents already RUNNING) refuses with **429** `queue_saturated` + `Retry-After`
   (`QUEUE_RETRY_AFTER_SECONDS`) if `depth + n > QUEUE_MAX_DEPTH`. A single upload/reingest is never gated.
 - **Shared embedder limiter**: a Redis semaphore per endpoint (`ProviderLimiterRegistry`, see EMBED `max_concurrency`) — bounded wait → transient `ProviderSlotTimeout`, never a pass without a slot (except when Redis is unreachable).
+- **Shared provider-quota ledger**: a Redis budget per account and model (`QuotaGateRegistry` → `RedisQuotaLedger`, keys `docforge:quota:*`, `WORKER_QUOTA_LEDGER_ENABLED`) fed by the provider's `x-ratelimit-*` headers; a call that the reported budget minus the calls in flight cannot cover is deferred to the reset, one above the per-minute token limit is too large. A node's allowed hours (`AllowedHours`, e.g. 22:00–04:00 `Europe/Paris`, through `ScheduleWindowGate`) defer it to the next opening (`schedule_window`). Fails open when Redis is down or refuses the keys. Not consulted by any node yet: the quota-aware provider calls plug into it.
 - **Docling memory cap**: RSS watchdog **on by default** `WORKER_PARSE_RSS_LIMIT_MB` (`-1` = auto, 80 % of the container/host memory − 1 GiB) when the blob leaves `parse_rss_limit_mb=0`, + opt-in RLIMIT_AS fallback `WORKER_PARSE_MEMORY_MB` (default 0 = off) when it leaves `parse_memory_mb=0` (see PARSE).
 
 ---

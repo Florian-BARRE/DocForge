@@ -55,6 +55,9 @@ dependencies = [
     "psutil>=7.2.2,<8",
     # Snowball stemming for the local metadata BM25 encoder (pure Python, no model download)
     "snowballstemmer>=3.0,<4",
+    # IANA zone data for the quota allowed hours (zoneinfo): shipped with the code rather than
+    # relying on the image's /usr/share/zoneinfo, which slim Debian images may drop.
+    "tzdata>=2026.6",
 ]
 
 # Torch is a transitive dep of docling (worker group). Declared here as a DIRECT dep split across

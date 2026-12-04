@@ -50,6 +50,8 @@ class CONTEXT:
     jobs_settings: JobsSettings
     # Dedicated Redis client of the shared-embedder limiter (absent when the guard is disabled).
     limiter_redis: Redis
+    # Dedicated Redis client of the shared quota ledger (absent when the ledger is disabled).
+    quota_redis: Redis
 
     # ── Liveness ──
     heartbeat: HeartbeatWriter

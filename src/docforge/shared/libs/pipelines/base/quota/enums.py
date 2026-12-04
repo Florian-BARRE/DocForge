@@ -77,4 +77,23 @@ class AdmissionOutcome(StrEnum):
     TOO_LARGE = "too_large"
 
 
-__all__ = ["AdmissionOutcome", "QuotaDimension", "QuotaWindow", "RefusalClass"]
+class QuotaWaitReason(StrEnum):
+    """
+    Why a call (and the run behind it) must wait: the fixed reason code a parked job records.
+
+    A closed, public set: it names no provider, URL, key or provider message, so it can be stored on
+    the job row and served as is.
+
+    Attributes:
+        PROVIDER_QUOTA: The account's quota for the model is used up until its window resets.
+        PROVIDER_BUSY: The provider is overloaded and asked for a delay (503 with ``Retry-After``).
+        SCHEDULE_WINDOW: The node may call its provider only inside its allowed hours, which are
+            closed now: the call waits for their next opening.
+    """
+
+    PROVIDER_QUOTA = "provider_quota"
+    PROVIDER_BUSY = "provider_busy"
+    SCHEDULE_WINDOW = "schedule_window"
+
+
+__all__ = ["AdmissionOutcome", "QuotaDimension", "QuotaWaitReason", "QuotaWindow", "RefusalClass"]
