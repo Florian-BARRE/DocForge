@@ -267,6 +267,52 @@ def high_precision_state() -> PipelineState:
     return state
 
 
+# Albert API (the French State's OpenAI-compatible endpoint): its model ALIASES, not the model ids
+# behind them, so a collection follows the alias when Albert moves it to a newer model. Calls are
+# quota-aware (rate-limit headers, wait or suspend on a refusal); the per-minute token limit is the
+# smallest published one for the chat aliases (Experimentation tier), raised per collection on a
+# larger tier. The key stays empty: the studio flags it until the user sets it.
+ALBERT_BASE_URL = "https://albert.api.etalab.gouv.fr/v1"
+_ALBERT_QUOTA = {"mode": "headers", "minute_token_limit": 128_000}
+_ALBERT_CHAT = {"base_url": ALBERT_BASE_URL, "api_key": "", "model": "openweight-medium"}
+_ALBERT_LIGHT_VISION = {**_ALBERT_CHAT, "model": "openweight-small"}
+
+
+def albert_state() -> PipelineState:
+    """
+    Build the ALBERT pipeline state — the stock pipeline with every hosted call on Albert API.
+
+    Takes the stock state, turns figure enrichment and chunk/document metadata generation ON and
+    points each provider-hosted node at Albert's aliases: the figure descriptions (photo, chart,
+    diagram) and the metadata on ``openweight-medium``, the one-word figure classification on the
+    lighter ``openweight-small``. Every such call is quota-aware (``quota.mode=headers``). The
+    scanned-text OCR keeps only the local RapidOCR step (the stock Mistral escalation would need a
+    second provider's key). Parsing, contextualization and embedding stay local (bge_server).
+
+    Unlike the other presets, hosted stages are ON: a stage turned off is not stored in the blob, so
+    an off stage could not keep Albert's endpoint. The key is left empty for the user to set: the
+    studio flags it, and preflight stops a run before any spend until it is set. Metadata generation
+    calls nothing until the collection's contract declares a generated field.
+
+    Returns:
+        PipelineState: The Albert canonical state (assembled into albert_blob()).
+    """
+    state = default_state()
+    state.enrich_on = state.metachunk_on = state.metadoc_on = True
+    state.classify_config = {**_ALBERT_LIGHT_VISION, "quota": dict(_ALBERT_QUOTA)}
+    state.chains["scanned_text_ocr"] = ChainSpec(
+        family="ocr", steps=[ChainStep(kind="rapidocr", config={})]
+    )
+    for slot in ("photo_vlm", "chart_vlm", "diagram_vlm"):
+        step = state.chains[slot].steps[0]
+        step.config = {**step.config, **_ALBERT_CHAT, "quota": dict(_ALBERT_QUOTA)}
+    state.metachunk_config = dict(_ALBERT_CHAT)
+    state.metadoc_config = dict(_ALBERT_CHAT)
+    for chain in (state.metachunk_chain, state.metadoc_chain):
+        chain.steps = [ChainStep(kind="openai_compatible", config={"quota": dict(_ALBERT_QUOTA)})]
+    return state
+
+
 __all__ = [
     "ChainSpec",
     "PipelineState",
@@ -274,4 +320,6 @@ __all__ = [
     "light_state",
     "ocr_scan_state",
     "high_precision_state",
+    "albert_state",
+    "ALBERT_BASE_URL",
 ]

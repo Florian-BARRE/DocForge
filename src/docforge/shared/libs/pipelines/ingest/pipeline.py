@@ -24,6 +24,7 @@ from shared_libs.pipelines.validation import PaletteScopeValidator
 from .stages import (
     IngestAssembler,
     StageAction,
+    albert_state,
     default_state,
     high_precision_state,
     light_state,
@@ -192,9 +193,24 @@ class IngestPipeline:
         """
         return IngestAssembler.assemble(high_precision_state())
 
+    @classmethod
+    def albert_blob(cls) -> GroupNodeBlob:
+        """
+        The ALBERT ingestion pipeline — the stock pipeline with its hosted calls on Albert API.
+
+        The stock skeleton with figure enrichment and metadata generation ON, pointed at Albert's
+        model aliases with quota-aware calls. The key is empty: the studio flags it and preflight
+        stops a run before any spend until it is set. Assembled through the very same assembler.
+
+        Returns:
+            GroupNodeBlob: The serialised Albert topology (nodes, transitions, bindings).
+        """
+        return IngestAssembler.assemble(albert_state())
+
     # The creation presets this pipeline offers — each a curated, validation-passing stock blob (a
     # starting point, NOT a new engine). The first entry is the default a collection gets when no
-    # preset is selected. All keep every provider-hosted stage OFF, so each is preflight-clean.
+    # preset is selected. All but ``albert`` keep every provider-hosted stage OFF, so each is
+    # preflight-clean; ``albert`` turns them on against Albert API and waits for the user's key.
     _PRESETS: tuple[tuple[str, str, str, bool], ...] = (
         (
             "standard",
@@ -228,6 +244,15 @@ class IngestPipeline:
             "vectors per document.",
             False,
         ),
+        (
+            "albert",
+            "Albert API",
+            "The stock pipeline with figure enrichment and metadata generation pre-wired to Albert "
+            "API's model aliases (openweight-medium, openweight-small for the figure classifier), "
+            "with quota-aware calls that wait or suspend on a used-up quota. Set your Albert key on "
+            "those stages before ingesting; parsing and embedding stay local.",
+            False,
+        ),
     )
 
     # name -> the builder method that assembles its stock blob (resolved server-side, not UI-sent).
@@ -236,6 +261,7 @@ class IngestPipeline:
         "light": "light_blob",
         "ocr_scan": "ocr_scan_blob",
         "high_precision": "high_precision_blob",
+        "albert": "albert_blob",
     }
 
     @classmethod

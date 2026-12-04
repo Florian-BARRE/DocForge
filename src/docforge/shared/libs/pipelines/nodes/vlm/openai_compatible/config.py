@@ -9,6 +9,7 @@ from pydantic import Field
 
 # ====== Internal Project Imports ======
 from shared_libs.pipelines.base.quota import QuotaPolicyField
+from shared_libs.pipelines.nodes.openai_compat import IMAGE_TOKENS
 from shared_libs.public_models import OpenAICompatConfig
 
 # ====== Local Project Imports ======
@@ -19,6 +20,10 @@ class VlmOpenAICompatibleConfig(BaseVlmConfig, OpenAICompatConfig, QuotaPolicyFi
     """OpenAI-compatible vision endpoint + model (endpoint + timeout/retry fields inherited)."""
 
     model: str = Field(description="Vision-capable model name (e.g. Qwen/Qwen2.5-VL-7B-Instruct).")
+
+    def quota_request_floor(self) -> int:
+        """Every description sends one image and reserves the completion cap."""
+        return self.max_tokens + IMAGE_TOKENS
 
 
 __all__ = ["VlmOpenAICompatibleConfig"]

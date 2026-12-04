@@ -20,8 +20,10 @@ from .models import (
 
 # ---------------------- State + assembly ---------------------- #
 from .state import (
+    ALBERT_BASE_URL,
     ChainSpec,
     PipelineState,
+    albert_state,
     default_state,
     high_precision_state,
     light_state,
@@ -64,6 +66,8 @@ __all__ = [
     "light_state",
     "ocr_scan_state",
     "high_precision_state",
+    "albert_state",
+    "ALBERT_BASE_URL",
     "IngestAssembler",
     "StateReader",
     "BlobNormalizer",
