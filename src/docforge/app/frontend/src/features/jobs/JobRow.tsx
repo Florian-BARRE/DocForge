@@ -3,7 +3,7 @@
 // WorkerCard (a worker's currently running jobs), since both work off the same JobStatus shape.
 
 import { useState, type ReactNode } from "react";
-import { isIngestJob, type JobStatus } from "../../api/jobs";
+import { isIngestJob, waitReasonSentence, type JobStatus } from "../../api/jobs";
 import { JobKindChip } from "../../components/trace/JobKindChip";
 import { JobStatusChip } from "../../components/trace/JobStatusChip";
 import { theme } from "../../theme";
@@ -12,6 +12,7 @@ import { JobCancelControl } from "./JobCancelControl";
 import { JobIdentity } from "./JobIdentity";
 import { humanizeJobError } from "./jobErrorHumanize";
 import { ProgressBar } from "./ProgressBar";
+import { formatDateTime } from "../../utils/format";
 
 interface JobRowProps {
   job: JobStatus;
@@ -23,10 +24,6 @@ interface JobRowProps {
    *  wide All Jobs view's worker-attribution line (see features/jobs/WorkerAttributionLine.tsx).
    *  Omitted everywhere else, so every other JobRow caller renders byte-identically to before. */
   footer?: ReactNode;
-}
-
-function formatTimestamp(value: string | null): string {
-  return value ? new Date(value).toLocaleString() : "—";
 }
 
 function idleFor(updatedAt: string): string {
@@ -52,14 +49,18 @@ export function JobRow({ job, onClick, onUpdated, footer }: JobRowProps) {
         transition: "transform .15s ease, box-shadow .15s ease, border-color .15s ease",
       }}
     >
-      <div style={{ display: "flex", alignItems: "flex-start", gap: theme.space.s }}>
-        <JobIdentity job={job} />
+      {/* Wraps on a narrow screen: the title keeps its line and the chips (a waiting job's
+          "waiting until …" is long) move under it instead of truncating it. */}
+      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "flex-start", gap: theme.space.s }}>
+        <div style={{ flex: "1 1 200px", minWidth: 0 }}>
+          <JobIdentity job={job} />
+        </div>
         <div style={{ marginLeft: "auto", display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "flex-end", gap: theme.space.xs }}>
           {!isIngestJob(job) && <JobKindChip kind={job.kind} />}
-          <JobStatusChip status={job.status} />
+          <JobStatusChip status={job.status} wait={job.wait} />
           {job.stalled && (
             <span
-              title={`No progress since ${formatTimestamp(job.updated_at)} — the worker reaper will fail it if it stays wedged.`}
+              title={`No progress since ${formatDateTime(job.updated_at)} — the worker reaper will fail it if it stays wedged.`}
               style={{
                 color: theme.color.warn, background: theme.color.warnSoft,
                 fontSize: theme.font.size.xs, fontWeight: theme.font.weight.semibold,
@@ -78,9 +79,12 @@ export function JobRow({ job, onClick, onUpdated, footer }: JobRowProps) {
       </div>
       <ProgressBar progress={job.progress} status={job.status} />
       <div style={{ display: "flex", justifyContent: "space-between", color: theme.color.dim, fontSize: theme.font.size.xs }}>
-        <span>started: {formatTimestamp(job.started_at)}</span>
-        <span>finished: {formatTimestamp(job.finished_at)}</span>
+        <span>started: {formatDateTime(job.started_at)}</span>
+        <span>finished: {formatDateTime(job.finished_at)}</span>
       </div>
+      {job.status === "waiting" && job.wait && (
+        <div style={{ color: theme.color.infoStrong, fontSize: theme.font.size.xs }}>{waitReasonSentence(job.wait)}</div>
+      )}
       {job.error && (
         <div style={{ color: job.status === "failed" ? theme.color.error : theme.color.skip, fontSize: theme.font.size.xs }}>
           {humanizeJobError(job.error)}

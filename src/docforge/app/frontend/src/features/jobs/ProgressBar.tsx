@@ -12,6 +12,8 @@ const COLOR_BY_STATUS: Record<string, string> = {
   failed: theme.color.error,
   done: theme.color.ok,
   cancelled: theme.color.skip,
+  // Parked: the bar holds where the run stopped, in the waiting ink (not the running accent).
+  waiting: theme.color.mute,
 };
 
 // `cancelled` additionally gets the brand's "deliberate stop" hatch (see Chip's `skip` tone —

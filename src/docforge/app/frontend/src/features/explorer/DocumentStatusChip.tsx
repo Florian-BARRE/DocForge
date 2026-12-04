@@ -12,6 +12,8 @@ import { theme } from "../../theme";
 const TONE_BY_STATUS: Record<DocumentStatus, ChipTone> = {
   pending: "warn",
   processing: "accent",
+  // Parked until a provider quota opens again: live but not working, never the running accent.
+  waiting: "info",
   done: "ok",
   failed: "error",
   cancelled: "skip",

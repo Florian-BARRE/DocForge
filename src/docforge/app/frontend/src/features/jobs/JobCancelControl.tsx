@@ -1,7 +1,7 @@
 // ====== Code Summary ======
 // The stop/cancel control for one job — inline two-step confirm (no modal), same shape as
 // CorpusRowActions' delete confirm. Renders nothing once the job is terminal. Labels "Cancel" on a
-// queued job, "Stop" on a running one (cooperative, force=false); a running job also gets a
+// queued or waiting (parked, no worker holds it: cancelled at once) job, "Stop" on a running one (cooperative, force=false); a running job also gets a
 // separate danger "Force" action (force=true) for a wedged/looping job. Stop is neutral/steel —
 // forge orange stays reserved for the job's own "running" state, never this control. While a
 // cooperative stop is pending (`cancel_requested`) the Stop button is replaced by a "stopping…"
@@ -29,10 +29,11 @@ export function JobCancelControl({ job, onUpdated }: JobCancelControlProps) {
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState<ConfirmMode>(null);
 
-  const cancellable = job.status === "pending" || job.status === "running";
+  const cancellable = job.status === "pending" || job.status === "waiting" || job.status === "running";
   if (!cancellable) return null;
 
-  const isQueued = job.status === "pending";
+  // A queued or parked job has no worker to stop: the server cancels it at once.
+  const isQueued = job.status === "pending" || job.status === "waiting";
   const stopping = job.status === "running" && job.cancel_requested;
 
   const fire = async (force: boolean) => {
@@ -67,7 +68,7 @@ export function JobCancelControl({ job, onUpdated }: JobCancelControlProps) {
     return (
       <span onClick={(e) => e.stopPropagation()} style={{ display: "inline-flex", alignItems: "center", gap: theme.space.xs }}>
         <span style={{ color: forcing ? theme.color.error : theme.color.dim, fontSize: theme.font.size.xs }}>
-          {forcing ? "Force stop now?" : isQueued ? "Cancel this job?" : "Stop at the next stage boundary?"}
+          {forcing ? "Force stop now?" : job.status === "waiting" ? "Cancel this waiting job?" : isQueued ? "Cancel this job?" : "Stop at the next stage boundary?"}
         </span>
         <Button variant={forcing ? "danger" : "secondary"} size="sm" disabled={busy} onClick={() => fire(forcing)}>
           {busy ? "…" : "Confirm"}

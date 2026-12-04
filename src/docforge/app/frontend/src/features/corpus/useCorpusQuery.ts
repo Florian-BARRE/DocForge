@@ -32,8 +32,9 @@ export interface UseCorpusQueryResult {
   patchRow: (id: string, patch: Partial<DocumentGridRow>) => void;
 }
 
+/** A row whose ingestion is not over yet (a waiting row resumes by itself): the grid keeps polling. */
 function isActive(row: DocumentGridRow): boolean {
-  return row.status === "pending" || row.status === "processing";
+  return row.status === "pending" || row.status === "processing" || row.status === "waiting";
 }
 
 export function useCorpusQuery({ collectionId, filter, sort, limit, offset }: UseCorpusQueryArgs): UseCorpusQueryResult {

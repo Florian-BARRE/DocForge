@@ -1174,7 +1174,7 @@ export interface paths {
          *
          *     Returns:
          *         DocumentDetail: Facts + metadata (field names joined from the schema), plus the failure
-         *         reason for a non-successful run; 404 when unknown.
+         *         reason for a non-successful run and the wait of a parked one; 404 when unknown.
          */
         get: operations["get_document_api_v1_documents__document_id__get"];
         put?: never;
@@ -1564,8 +1564,10 @@ export interface paths {
          * @description Stop an ingestion job — cooperatively for a running job, immediately for a queued or wedged one.
          *
          *     Behaviour by the job's current state:
-         *       * queued (pending) → CANCELLED now; the worker skips it when it dequeues (its arq task id was
-         *         never captured, so it cannot be pulled from the queue) — the document is marked CANCELLED.
+         *       * queued (pending) or parked (waiting) → CANCELLED now; the worker skips it when it dequeues
+         *         (its arq task id was never captured, so it cannot be pulled from the queue) — the document is
+         *         marked CANCELLED.
+         *         A job a worker claimed between the read and the write is handled as the running job it is.
          *       * running, ``force=false`` → a cooperative-cancel flag is raised; the worker's runner stops at
          *         its next stage boundary and marks job + document CANCELLED. The job stays ``running`` (with
          *         ``cancel_requested=true``) until it does.
@@ -1756,14 +1758,14 @@ export interface paths {
         };
         /**
          * Queue Depth
-         * @description Return the backlog depth — pending (queued, unclaimed) and running job counts.
+         * @description Return the backlog depth — pending (queued, unclaimed), running and waiting (parked) job counts.
          *
          *     Fleet-wide counts are FULL-ACCESS only: a collection-scoped key must pass a ``collection_id`` (a
          *     query-less call would otherwise leak the whole fleet's backlog to a single-tenant key). A scoped
          *     request is gated the same way the list route is.
          *
          *     Returns:
-         *         QueueDepth: The pending and running counts (both zero when nothing is queued).
+         *         QueueDepth: The pending, running and waiting counts (all zero when nothing is live).
          */
         get: operations["queue_depth_api_v1_jobs_queue_get"];
         put?: never;
@@ -4465,6 +4467,8 @@ export interface components {
              * @description Parser-learned title ('' before parse).
              */
             title: string;
+            /** @description Why and until when the document's ingestion is parked; set only while its status is 'waiting' (the same object as the job's `wait`). */
+            wait?: components["schemas"]["JobWait"] | null;
             /**
              * Warning Reason
              * @description Non-fatal warning on a DONE document (e.g. a 0-chunk run); None when none.
@@ -4598,7 +4602,7 @@ export interface components {
              * @description Pages once parsed (None before).
              */
             page_count?: number | null;
-            /** @description Ingestion lifecycle: pending/processing/done/failed. */
+            /** @description Ingestion lifecycle: pending/processing/waiting/done/failed/cancelled. */
             status: components["schemas"]["DocumentStatus"];
             /**
              * Title
@@ -4693,7 +4697,7 @@ export interface components {
              * @description Pages once parsed (None before).
              */
             page_count?: number | null;
-            /** @description Ingestion lifecycle: pending/processing/done/failed. */
+            /** @description Ingestion lifecycle: pending/processing/waiting/done/failed/cancelled. */
             status: components["schemas"]["DocumentStatus"];
             /**
              * Title
@@ -6040,7 +6044,7 @@ export interface components {
          *         job_id (str): The job row's UUID.
          *         document_id (str | None): The document being ingested (None for a rebuild_index job).
          *         collection_id (str): Its collection.
-         *         status (str): queued / running / done / failed.
+         *         status (str): pending / running / waiting / done / failed / cancelled.
          *         kind (str): ingest, metadata_sync (per-document metadata re-embed) or rebuild_index.
          *         replay_from (str | None): The stage an ingest job replays from (None = a full run).
          *         progress (int): 0–100 (completed pipeline nodes over total).
@@ -6061,6 +6065,7 @@ export interface components {
          *         failed_node_kind (str | None): That node's kind/family label (only set on a failed job).
          *         failed_item_index (int | None): The fan-out item index the failure sits in (None outside one).
          *         error_type (str | None): The exception class name (e.g. "TimeoutError") — set on failure.
+         *         wait (JobWait | None): Why and until when a WAITING job is parked (None otherwise).
          */
         JobStatus: {
             /**
@@ -6191,7 +6196,7 @@ export interface components {
             started_at?: string | null;
             /**
              * Status
-             * @description queued / running / done / failed / cancelled.
+             * @description pending / running / waiting / done / failed / cancelled. 'waiting' is a live, unclaimed state: the job is parked until a provider quota (or an allowed time window) opens again and resumes by itself; `wait` says why and until when.
              */
             status: string;
             /**
@@ -6210,6 +6215,8 @@ export interface components {
              * @description Last progress/lifecycle write (freezes on a wedge).
              */
             updated_at: string;
+            /** @description Why and until when the job is parked; set only while status is 'waiting'. */
+            wait?: components["schemas"]["JobWait"] | null;
         };
         /**
          * JobTimeseries
@@ -6256,6 +6263,53 @@ export interface components {
              * @description The traced job.
              */
             job_id: string;
+        };
+        /**
+         * JobWait
+         * @description Why and until when a WAITING job is parked; set only while the job's status is ``waiting``.
+         *
+         *     Attributes:
+         *         reason (str): The fixed reason code: provider_quota, provider_busy or schedule_window.
+         *         resume_at (datetime | None): When the job is due again (UTC).
+         *         since (datetime | None): When the job's FIRST wait started (the base of the wait ceiling).
+         *         count (int): How many times the job waited (this wait included).
+         *         stage (str | None): The pipeline stage the job stopped in.
+         *         scope (dict[str, str]): What the wait is about: ``model``, ``dimension``, ``window`` only.
+         */
+        JobWait: {
+            /**
+             * Count
+             * @description How many times the job waited, this wait included.
+             * @default 1
+             */
+            count: number;
+            /**
+             * Reason
+             * @description Why the job waits — a fixed code: 'provider_quota' (the account's quota for the model is used up until its window resets), 'provider_busy' (the provider is overloaded and asked for a delay) or 'schedule_window' (the provider may only be called inside the collection's allowed hours, closed now). 'unknown' for a code this server does not know.
+             */
+            reason: string;
+            /**
+             * Resume At
+             * @description When the job is due again (UTC); it resumes by itself.
+             */
+            resume_at?: string | null;
+            /**
+             * Scope
+             * @description What the wait is about — a closed set: 'model' (the model name configured on the node), 'dimension' ('requests' or 'tokens') and 'window' ('minute' or 'day'). Never a URL, a host, a key or a provider message.
+             */
+            scope?: {
+                [key: string]: string;
+            };
+            /**
+             * Since
+             * @description When the job's first wait started; a job waiting longer than the wait ceiling (14 days) fails as provider_quota_wait_expired.
+             */
+            since?: string | null;
+            /**
+             * Stage
+             * @description The pipeline stage the job stopped in.
+             */
+            stage?: string | null;
         };
         /**
          * KeyInfo
@@ -7420,7 +7474,7 @@ export interface components {
         };
         /**
          * QueueDepth
-         * @description Backlog counters — pending (queued, unclaimed) and running jobs, fleet-wide or per-collection.
+         * @description Backlog counters — pending, running and waiting jobs, fleet-wide or per-collection.
          */
         QueueDepth: {
             /**
@@ -7433,6 +7487,12 @@ export interface components {
              * @description Jobs a worker is currently executing.
              */
             running: number;
+            /**
+             * Waiting
+             * @description Jobs parked until a provider quota (or an allowed time window) opens again: no worker holds them and they resume by themselves at their resume time.
+             * @default 0
+             */
+            waiting: number;
         };
         /**
          * RateOverrides
@@ -8991,10 +9051,13 @@ export interface components {
          *         status (str): pending / running / done / failed.
          *         progress (int): Coarse 0-100 percentage.
          *         stage (str | None): The current engine stage label, when running.
-         *         counts (dict | None): Per-table counts snapshot ({"documents": n, "chunks": m, ...}).
+         *         counts (dict | None): Per-table counts snapshot ({"documents": n, "chunks": m, ...}); a done
+         *             import adds ``secrets_to_reenter`` (a list of labels) when provider keys were imported
+         *             blank and must be entered again.
          *         error (str | None): The failure message, verbatim, when failed.
          *         collection_id (str | None): Export → the source collection; import → the NEW collection once
-         *             done (None while an import is still in flight).
+         *             the import is over: done, or failed with the incomplete collection it kept (None while
+         *             an import is still in flight).
          *         collection_name (str | None): The source (export) or produced (import) collection name.
          *         size_bytes (int | None): The produced export bundle's size (done export only).
          *         format_version (int | None): The bundle format version (done export only).
@@ -9008,7 +9071,7 @@ export interface components {
         TransferStatus: {
             /**
              * Collection Id
-             * @description Export: source collection. Import: the new collection once done.
+             * @description Export: source collection. Import: the new collection once the import is over (done, or failed with the incomplete collection it kept).
              */
             collection_id?: string | null;
             /**
@@ -12287,6 +12350,7 @@ export enum PathsApiV1JobsGetParametersQuerySort {
 export enum PathsApiV1JobsGetParametersQueryStatusAnyOf0 {
     pending = "pending",
     running = "running",
+    waiting = "waiting",
     done = "done",
     failed = "failed",
     cancelled = "cancelled"
@@ -12370,7 +12434,8 @@ export enum DocumentStatus {
     processing = "processing",
     done = "done",
     failed = "failed",
-    cancelled = "cancelled"
+    cancelled = "cancelled",
+    waiting = "waiting"
 }
 export enum EnableStageAction {
     enable_stage = "enable_stage"

@@ -1,11 +1,16 @@
 // ====== Code Summary ======
 // TypeScript mirror of the jobs (ingestion monitoring) REST contract: status/kind enums and their
-// display helpers, job/event/trace/worker read models and the list-query parameters.
+// display helpers, job/event/trace/worker read models and the list-query parameters. The wait of a
+// parked job lives in wait.ts.
+
+import type { JobWait } from "./wait";
 
 // Mirrors the backend's JobStatus StrEnum verbatim (`pending`, not `queued`) — the `| string`
 // fallback keeps this open to a future status without breaking the build. `cancelled` is the
 // terminal state for a stopped job (queued-before-it-ran, cooperative stop honoured, or forced).
-export type JobStatusValue = "pending" | "running" | "done" | "failed" | "cancelled" | string;
+// `waiting` is live but unclaimed: the job is parked until a provider quota (or the collection's
+// allowed hours) opens again, and resumes by itself (`JobStatus.wait` says why and until when).
+export type JobStatusValue = "pending" | "running" | "waiting" | "done" | "failed" | "cancelled" | string;
 
 /** What a job tracks: a full pipeline run or a lightweight per-document metadata re-embed. Open
  *  `| string` like JobStatusValue so a future backend kind degrades to its raw label. */
@@ -84,6 +89,8 @@ export interface JobStatus {
   /** The stage an ingest job replays from on the persisted IR (a `replay_from` reingest); absent/null
    *  for a full pipeline run. */
   replay_from?: string | null;
+  /** Why and until when the job is parked — set only while `status` is `waiting`. */
+  wait?: JobWait | null;
 }
 
 /** The one human label to show for a job, everywhere it's shown (job rows, worker cards, the job
@@ -218,6 +225,8 @@ export interface WorkersLive {
 export interface QueueDepth {
   pending: number;
   running: number;
+  /** Jobs parked until a provider quota opens again (absent from an older server). */
+  waiting?: number;
 }
 
 /** One paginated page of a collection's jobs — mirrors the backend's bounded-list envelope. */

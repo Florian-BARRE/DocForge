@@ -6,7 +6,8 @@
 // via fetch + ReadableStream (see api/jobs.streamJobEvents). If the stream errors or is unsupported,
 // it falls back to the original ~2.5s poll of getJob + getJobTrace. All of that — plus every
 // derived metric (ETA, running-long, token totals) — lives in `useJobDetail`; the summary card is
-// `JobSummaryCard`. This component is pure top-level layout.
+// `JobSummaryCard`; a parked job's reason and resume time are the shared `WaitNotice`. This component
+// is pure top-level layout.
 
 import { isIngestJob, jobDisplayName } from "../../api/jobs";
 import { Breadcrumb } from "../../shell/Breadcrumb";
@@ -16,6 +17,7 @@ import { PageHeader } from "../../components/PageHeader";
 import { JobEventItem } from "../../components/trace/JobEventItem";
 import { JobKindChip } from "../../components/trace/JobKindChip";
 import { JobStatusChip } from "../../components/trace/JobStatusChip";
+import { WaitNotice } from "../../components/trace/WaitNotice";
 import type { Navigate } from "../../shell/view";
 import { theme } from "../../theme";
 import { JobCancelControl } from "./JobCancelControl";
@@ -86,7 +88,7 @@ export function JobDetailPage({ jobId, collectionId, onNavigate }: JobDetailPage
             </button>
             <span>attempt {job.attempt}</span>
             <JobKindChip kind={job.kind ?? "ingest"} />
-            <JobStatusChip status={job.status} />
+            <JobStatusChip status={job.status} wait={job.wait} />
             {live && running && (
               <span style={{ display: "inline-flex", alignItems: "center", gap: theme.space.xs, color: theme.color.accentSafe, fontSize: theme.font.size.xs, fontWeight: theme.font.weight.semibold }}>
                 <span style={{ width: 7, height: 7, borderRadius: theme.radius.pill, background: theme.color.accent }} />
@@ -100,6 +102,11 @@ export function JobDetailPage({ jobId, collectionId, onNavigate }: JobDetailPage
       />
 
       <JobFailureBanner job={job} />
+      {job.status === "waiting" && job.wait && (
+        <div style={{ marginBottom: theme.space.l }}>
+          <WaitNotice wait={job.wait} />
+        </div>
+      )}
 
       <JobSummaryCard
         job={job}

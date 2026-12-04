@@ -63,7 +63,7 @@ export function NeedsAttentionPanel() {
   return (
     <div
       style={{
-        flex: 1, minWidth: 320, border: `1px solid ${theme.color.line}`, borderRadius: theme.radius.l,
+        flex: 1, minWidth: "min(320px, 100%)", border: `1px solid ${theme.color.line}`, borderRadius: theme.radius.l,
         background: theme.color.surface, padding: theme.space.l, display: "flex", flexDirection: "column", gap: theme.space.s,
       }}
     >

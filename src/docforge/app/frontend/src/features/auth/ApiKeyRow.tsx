@@ -15,6 +15,7 @@ import { humanizeAgo } from "./relativeTime";
 import { isRootKey } from "./rootKey";
 import { RootKeyConfirmGate } from "./RootKeyConfirmGate";
 import { StaleChip } from "./StaleChip";
+import { formatDateTime } from "../../utils/format";
 
 interface ApiKeyRowProps {
   apiKey: ApiKeyInfo;
@@ -26,10 +27,6 @@ interface ApiKeyRowProps {
   collectionNames: Map<string, string>;
   /** True when auth is off — write actions (rotate/revoke) are hidden, never just disabled. */
   writesDisabled?: boolean;
-}
-
-function formatTimestamp(value: string | null): string {
-  return value ? new Date(value).toLocaleString() : "—";
 }
 
 export function ApiKeyRow({ apiKey, onRevoked, onRotate, onOpen, collectionNames, writesDisabled = false }: ApiKeyRowProps) {
@@ -121,8 +118,8 @@ export function ApiKeyRow({ apiKey, onRevoked, onRotate, onOpen, collectionNames
         {describeScope(apiKey.permissions, collectionNames)}
       </div>
       <div style={{ color: theme.color.mute, fontSize: theme.font.size.xs }}>
-        created: {formatTimestamp(apiKey.created_at)}
-        {revoked && <> · revoked: {formatTimestamp(apiKey.revoked_at)}</>}
+        created: {formatDateTime(apiKey.created_at)}
+        {revoked && <> · revoked: {formatDateTime(apiKey.revoked_at)}</>}
         {" · "}
         {apiKey.last_used_at ? `last used ${humanizeAgo(apiKey.last_used_at)}` : "never used"}
       </div>

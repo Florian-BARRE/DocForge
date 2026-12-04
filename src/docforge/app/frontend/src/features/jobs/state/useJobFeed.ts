@@ -8,6 +8,9 @@ import { getJob, getJobTrace, streamJobEvents, type JobEvent, type JobStatus } f
 import { TERMINAL, upsertEvent } from "./jobDetailModel";
 
 const POLL_MS = 2500;
+// A parked (waiting) job does not move before its resume time (often hours away): the fallback poll
+// slows down to this, and the trace reconciliation below stops until the job is claimed again.
+const WAITING_POLL_MS = 30_000;
 // How often the trace is re-fetched wholesale from GET /jobs/{id}/events while a job runs, ON TOP
 // OF the SSE stream. The stream's delta cursor only counts newly-INSERTED rows: a root stage's
 // event row is opened "running" at START and FINALIZED IN PLACE (same row) at END, so once its
@@ -37,6 +40,7 @@ export function useJobFeed(jobId: string) {
             setEvents(traceData.events);
             setError(null);
             if (jobData.status === "pending" || jobData.status === "running") pollTimer = window.setTimeout(load, POLL_MS);
+            else if (jobData.status === "waiting") pollTimer = window.setTimeout(load, WAITING_POLL_MS);
           })
           .catch((e) => { if (!cancelled) setError(e instanceof Error ? e.message : String(e)); });
       };
@@ -92,7 +96,7 @@ export function useJobFeed(jobId: string) {
   // keeps the SSE-driven timeline from ever showing a stage frozen "running" past its actual end.
   const jobStatus = job?.status;
   useEffect(() => {
-    if (!jobStatus || TERMINAL.has(jobStatus)) return;
+    if (!jobStatus || TERMINAL.has(jobStatus) || jobStatus === "waiting") return;
     let cancelled = false;
     const id = window.setInterval(() => {
       getJobTrace(jobId)
