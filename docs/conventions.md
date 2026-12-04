@@ -27,6 +27,10 @@ structure and its guards are in [architecture.md](architecture.md).
   and it logs. One logger per unit (`loggerplusplus`), narrated as `START`/`END` with key=value, no
   debugging `print`, no secret in a log.
 - One unit, one responsibility, at most 400 lines per file (Python, TypeScript and TSX).
+- The IR is canonical; Markdown/PDF/HTML are generated views. Pipeline nodes are pure: `Config` +
+  Consume → Produce, no DB/S3 I/O; persistence happens in the worker through the façades.
+- Provider URLs and secrets live per collection in the DB, never in `.env`. Blob validation checks
+  topology and config shape, not connectivity.
 
 The mechanical guards of these rules (node purity, layers, config reads, file size, canonical IR, the
 frontend layering and navigation) and their allowlists are listed in [architecture.md](architecture.md)
@@ -50,6 +54,18 @@ These tests live under `src/docforge/tests/units/` (`coherence/` for the first o
 
 ## 3. Traps of the local checks
 
+- The `src/docforge` suite reads `services/docforge/.env` at import: without a local one, copy
+  `services/docforge/.env.example` there first, as the CI does (placeholder config, nothing is dialed).
+- Every Python project's job also runs `uv lock --check` first: run it too when its `pyproject.toml` or
+  `uv.lock` moved. The `src/docforge` coverage floor is `fail_under` in its `pyproject.toml`.
+- Besides the checks, `ci.yml` runs a `secrets` job: no tracked secret file, gitleaks on the pull
+  request's commits.
+- Left to the CI: `db-tests` (`tests/db`, `-m db`, a real Postgres) and `docker-build` (the seven CPU
+  images, no push). Manual, never on a pull request: `retrieval-quality.yml` (workflow_dispatch, the
+  whole dev-cpu stack on a GitHub runner); only florian dispatches it.
+- The dev stack also reads the other `services/*/.env` files of the services it starts (copy their
+  `.env.example`): the worktree setup brings only `.env` and `services/docforge/.env`. The archive hook
+  stops a recorded stack without `-v`, since the `docforge` volumes are shared by every checkout.
 - `tests/rag_eval` runs as `python -m pytest` (it imports `tests.rag_eval.*`; `tests/` has no `__init__`).
 - `tests/db` (`-m db`) needs a real Postgres (`TEST_POSTGRES_*`): only the CI's `db-tests` job runs it.
 - `src/bge_server`, `src/paddle_server`: sync with `--extra cpu`, then `uv run --no-sync`
@@ -58,3 +74,4 @@ These tests live under `src/docforge/tests/units/` (`coherence/` for the first o
   (`os.sched_getaffinity` is Linux-only); the CI runs on Linux. Its `mypy .` types against Linux on any host.
 - A local stack whose seaweedfs dies with "permission denied": `services/docforge/s3_config.json` must
   be mode 644 (`compose/README.md`, "Dev scenario notes").
+
