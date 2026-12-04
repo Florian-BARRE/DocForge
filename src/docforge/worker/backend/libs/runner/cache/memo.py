@@ -6,11 +6,18 @@
 #     bytes); nothing is written, so a run that never suspends costs no I/O.
 #   * WHEN the run suspends, ``flush`` writes ONE cumulative artefact (everything served or produced
 #     so far) to the existing artifact cache, keyed by (job, pipeline fingerprint, wait number).
-#   * WHEN the job resumes, ``load`` reads the artefact of its last wait back; ``recall`` serves an
-#     entry by (node id, input fingerprint).
+#   * WHEN the job resumes, ``load`` reads the artefact of its last wait back, or, when that write
+#     failed (the earlier artefacts are then still there, a failed flush deletes nothing) or a
+#     cleanup failed, the latest earlier one still there; ``recall`` serves an entry by (node id,
+#     input fingerprint). A last artefact the cache cap evicted has no earlier one left (its flush
+#     dropped them): that resume starts afresh, as before the fallback.
+#   * Only the latest artefact is kept: a successful ``flush`` drops the earlier ones (the new one
+#     holds everything they held), and ``discard`` drops them all once the job ends.
 # The key holds the job id, so another job or a re-ingest never reuses a model output, and the
 # pipeline fingerprint, so a pipeline edited during the wait starts afresh. The cache GC (TTL, size
-# cap, document delete) bounds the rows. Best effort: a store or load error is logged, never raised.
+# cap, document delete) bounds what a crash leaves behind. Best effort: a store, load or delete error
+# is logged, never raised. Memory: a run keeps its paid outputs in memory, up to MEMO_MAX_BYTES per
+# job (plus one packed copy at a flush), whether it suspends or not.
 
 # ====== Standard Library Imports ======
 import hashlib
@@ -34,6 +41,8 @@ from .codec import ArtifactCodec
 # The largest memo one job keeps (entries, then packed bytes); past it new outputs are not kept.
 MEMO_MAX_ENTRIES = 20_000
 MEMO_MAX_BYTES = 64 * 1024 * 1024
+# The most earlier waits a load falls back through, and a cleanup reaches back to.
+MEMO_MAX_LOOKBACK = 16
 _SEP = "\x1f"
 
 
@@ -95,9 +104,15 @@ class RunMemo(LoggerClass):
         input_fp = ArtifactCodec.sha256(ArtifactCodec.pack(resolved_input))
         return hashlib.sha256(_SEP.join((node_id, input_fp)).encode()).hexdigest()
 
+    def _recent_waits(self, newest: int) -> range:
+        """The wait numbers from ``newest`` down, at most MEMO_MAX_LOOKBACK of them, never below 1."""
+        return range(newest, max(0, newest - MEMO_MAX_LOOKBACK), -1)
+
     async def load(self) -> int:
         """
-        Read back the memo of the job's last wait (a resumed run only); never raises.
+        Read back the memo of the job's last wait, else of the latest earlier one; never raises.
+
+        Each artefact is cumulative, so the latest one found holds everything the job kept up to it.
 
         Returns:
             int: How many entries were loaded (0 for a first run, a miss or an error).
@@ -105,8 +120,11 @@ class RunMemo(LoggerClass):
         if self._wait_count < 1:
             return 0
         try:
-            row = await self._facade.lookup(self._artifact_key(self._wait_count))
-            if row is None:
+            for wait_number in self._recent_waits(self._wait_count):
+                row = await self._facade.lookup(self._artifact_key(wait_number))
+                if row is not None:
+                    break
+            else:
                 self.logger.info(f"No resume memo for job {self._job_id} (it starts afresh)")
                 return 0
             entries = msgpack.unpackb(await self._facade.load_bytes(row.content_hash), raw=False)
@@ -117,7 +135,10 @@ class RunMemo(LoggerClass):
             return 0
         for key, data in entries.items():
             self._keep(key, data)
-        self.logger.info(f"Resume memo of job {self._job_id}: {len(self._entries)} entries loaded")
+        self.logger.info(
+            f"Resume memo of job {self._job_id}: {len(self._entries)} entries loaded "
+            f"(wait {wait_number} of {self._wait_count})"
+        )
         return len(self._entries)
 
     async def recall(
@@ -185,7 +206,25 @@ class RunMemo(LoggerClass):
             f"Resume memo of job {self._job_id} stored: {len(self._entries)} entries "
             f"({self._fresh} new, {len(data)} bytes)"
         )
+        # The new artefact holds everything the earlier ones held: drop them (cache cap, TTL).
+        await self._forget(self._recent_waits(self._wait_count))
         return self._fresh
+
+    async def discard(self) -> None:
+        """Drop the job's memo artefacts once it ended (done, failed, cancelled); never raises."""
+        await self._forget(self._recent_waits(self._wait_count + 1))
+
+    async def _forget(self, wait_numbers: range) -> None:
+        """Delete the artefacts of these waits (absent ones are a no-op); a failure is logged."""
+        if not wait_numbers:
+            return
+        try:
+            await self._facade.forget([self._artifact_key(number) for number in wait_numbers])
+        except Exception as exc:
+            self.logger.warning(
+                f"Earlier resume memos of job {self._job_id} not deleted (left to the cache GC): "
+                f"{exc}"
+            )
 
 
 __all__ = ["MEMO_MAX_BYTES", "MEMO_MAX_ENTRIES", "RunMemo"]

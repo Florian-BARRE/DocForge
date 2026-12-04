@@ -93,6 +93,22 @@ async def test_the_limit_fails_the_job_with_a_public_category(jobs_core, monkeyp
     assert "http" not in failed["error"]
     database.ingestion.mark_failed.assert_awaited_once_with(document_id)
     assert await redis.zcard("arq:queue") == 0
+    # The job ended: its resume memo is dropped (the earlier waits' artefacts included).
+    assert len(database.artifact_cache.forgotten) == 5
+
+
+async def test_a_failed_run_drops_the_memo_of_the_job(jobs_core, monkeypatch) -> None:
+    database, document_id = _wire(jobs_core, monkeypatch, _existing(wait_count=1))
+
+    async def fail(*args, **kwargs):
+        raise ValueError("boom")
+
+    jobs_core.CONTEXT.runner.run = fail
+
+    with pytest.raises(ValueError):
+        await jobs_core.ingest_document({}, str(document_id), str(uuid.uuid4()))
+
+    assert len(database.artifact_cache.forgotten) == 2
 
 
 @pytest.mark.parametrize("reason", [QuotaWaitReason.PROVIDER_BUSY, QuotaWaitReason.SCHEDULE_WINDOW])

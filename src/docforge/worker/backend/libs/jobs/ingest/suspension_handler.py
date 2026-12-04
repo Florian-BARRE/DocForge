@@ -135,6 +135,8 @@ class SuspensionHandler:
         stalled = self.stall_count(suspended.reason, kept, run.stalled_before)
         if stalled >= self._services.settings.max_stalled_waits:
             await ShieldedTerminalWrite.complete(lambda: self._fail_no_progress(run, stalled))
+            if run.memo is not None:
+                await run.memo.discard()
             return
 
         # 3. Park the job (conditional: still running, no cancel requested), to completion.

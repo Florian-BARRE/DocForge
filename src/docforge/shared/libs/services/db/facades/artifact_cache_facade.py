@@ -7,6 +7,7 @@
 # eviction, pointer rows first, S3 objects only once proven unreferenced.
 
 # ====== Standard Library Imports ======
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
@@ -58,6 +59,13 @@ class ArtifactCacheFacade(LoggerClass):
         """Read a cached artefact's raw bytes from the blob store by its content hash."""
         async with self._s3.client() as client:
             return await S3ObjectApi.get(client, self._s3.bucket, content_hash)
+
+    async def forget(self, cache_keys: Sequence[str]) -> None:
+        """Drop the pointer rows of these keys (the bytes go with the GC's orphan sweep)."""
+        if not cache_keys:
+            return
+        async with self._postgres.session() as session:
+            await ArtifactCacheApi.delete_keys(session, cache_keys)
 
     async def record_hit(self, cache_key: str) -> None:
         """Upsert-on-hit: bump hit_count and stamp last_hit_at for the served key."""

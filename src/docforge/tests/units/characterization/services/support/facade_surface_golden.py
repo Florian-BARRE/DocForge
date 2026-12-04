@@ -9,6 +9,7 @@ FACADE_SURFACE: dict[str, tuple[str, tuple[str, ...]]] = {
     "artifact_cache": (
         "ArtifactCacheFacade",
         (
+            "async forget(cache_keys: Sequence[str]) -> None",
             "async load_bytes(content_hash: str) -> bytes",
             "async lookup(cache_key: str) -> ArtifactCache | None",
             "async prune(now: datetime, ttl: timedelta, max_bytes_per_collection: int, blob_grace: timedelta = timedelta(seconds=600)) -> ArtifactCacheGcSummary",
