@@ -25,9 +25,9 @@ from shared_libs.pipelines.base import (
     OnFailure,
     OnSuccess,
     RunSuspended,
-    SuspensionReason,
     Transition,
 )
+from shared_libs.pipelines.base.quota import QuotaWaitReason
 from shared_libs.pipelines.engine import ProgressEvent
 
 # ====== Local Project Imports ======
@@ -49,7 +49,7 @@ class Suspender(ActionNode):
     ERROR_POLICY = ErrorPolicy.SKIP
 
     async def run(self, data: Empty) -> DocOut:
-        raise RunSuspended(SuspensionReason.PROVIDER_QUOTA, _RESUME_AT, {"model": "m"})
+        raise RunSuspended(QuotaWaitReason.PROVIDER_QUOTA, _RESUME_AT, {"model": "m"})
 
 
 class DocsOut(NodeOutput):
@@ -94,12 +94,12 @@ class ItemWorker(ActionNode):
         if label == "signal-then-wait":
             # Wake the sibling that aborts, then suspend: this item's suspension escapes FIRST.
             self.signal.set()
-            raise RunSuspended(SuspensionReason.PROVIDER_QUOTA, _RESUME_AT)
+            raise RunSuspended(QuotaWaitReason.PROVIDER_QUOTA, _RESUME_AT)
         if label.startswith("wait:"):
             # Let the blocking siblings start first, so the cancel has something to stop.
             await asyncio.sleep(0.01)
             hours = int(label.split(":")[1])
-            raise RunSuspended(SuspensionReason.PROVIDER_QUOTA, _RESUME_AT + timedelta(hours=hours))
+            raise RunSuspended(QuotaWaitReason.PROVIDER_QUOTA, _RESUME_AT + timedelta(hours=hours))
         if label == "block":
             try:
                 await asyncio.sleep(3600)
@@ -138,13 +138,13 @@ def _foreach(labels: list[str], max_concurrency: int = 4) -> tuple[Group, ItemWo
 def test_a_naive_resume_time_is_refused() -> None:
     """A resume time without a zone would depend on the worker's clock zone: refused at once."""
     with pytest.raises(ValueError, match="timezone-aware"):
-        RunSuspended(SuspensionReason.PROVIDER_QUOTA, datetime(2026, 12, 5, 4, 0))
+        RunSuspended(QuotaWaitReason.PROVIDER_QUOTA, datetime(2026, 12, 5, 4, 0))
 
 
 def test_the_stage_set_by_the_raiser_is_kept_and_latest_picks_the_last_resume() -> None:
     """``in_stage`` fills only a missing stage; ``latest`` keeps the signal that resumes last."""
-    early = RunSuspended(SuspensionReason.PROVIDER_QUOTA, _RESUME_AT, stage="inner")
-    late = RunSuspended(SuspensionReason.SCHEDULE_WINDOW, _RESUME_AT + timedelta(hours=1))
+    early = RunSuspended(QuotaWaitReason.PROVIDER_QUOTA, _RESUME_AT, stage="inner")
+    late = RunSuspended(QuotaWaitReason.SCHEDULE_WINDOW, _RESUME_AT + timedelta(hours=1))
 
     assert early.in_stage("outer").stage == "inner"
     assert RunSuspended.latest([early, late]) is late
@@ -165,7 +165,7 @@ def test_the_stage_set_by_the_raiser_is_kept_and_latest_picks_the_last_resume() 
 def test_a_scope_that_is_not_a_few_short_codes_is_refused(scope: dict) -> None:
     """The scope is stored and served: a URL, a provider text or a bulk payload never gets in."""
     with pytest.raises(ValueError) as refused:
-        RunSuspended(SuspensionReason.PROVIDER_QUOTA, _RESUME_AT, scope)
+        RunSuspended(QuotaWaitReason.PROVIDER_QUOTA, _RESUME_AT, scope)
 
     assert "secret" not in str(refused.value) and "429" not in str(refused.value)
 
@@ -174,7 +174,7 @@ def test_a_scope_of_names_is_kept() -> None:
     """A profile, a model with its organisation and a window are short codes: kept as given."""
     scope = {"profile": "albert", "model": "google/gemma-4-31B-it", "window": "day"}
 
-    assert RunSuspended(SuspensionReason.PROVIDER_QUOTA, _RESUME_AT, scope).scope == scope
+    assert RunSuspended(QuotaWaitReason.PROVIDER_QUOTA, _RESUME_AT, scope).scope == scope
 
 
 # ---------------------- Root and nested stages ---------------------- #
@@ -202,7 +202,7 @@ def test_a_suspension_leaves_the_run_stamped_with_its_stage_and_is_never_recover
         asyncio.run(engine.execute(group, {}, progress_callback=record))
 
     assert caught.value.stage == "quota"
-    assert caught.value.reason is SuspensionReason.PROVIDER_QUOTA
+    assert caught.value.reason is QuotaWaitReason.PROVIDER_QUOTA
     assert caught.value.resume_at == _RESUME_AT and caught.value.scope == {"model": "m"}
     # The fallback never ran: its START never fired.
     assert "fallback" not in {event.node_id for event in events}

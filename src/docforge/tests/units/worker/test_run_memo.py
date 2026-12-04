@@ -30,9 +30,9 @@ from shared_libs.pipelines.base import (
     NodeOutput,
     OnSuccess,
     RunSuspended,
-    SuspensionReason,
     Transition,
 )
+from shared_libs.pipelines.base.quota import QuotaWaitReason
 from shared_libs.pipelines.engine import FlowEngine
 from shared_libs.public_models import Artifact
 
@@ -99,7 +99,7 @@ class PaidDescriber(ActionNode):
 
     async def run(self, data: TextIn) -> TextOut:
         if self._quota.left == 0:
-            raise RunSuspended(SuspensionReason.PROVIDER_QUOTA, _RESUME_AT)
+            raise RunSuspended(QuotaWaitReason.PROVIDER_QUOTA, _RESUME_AT)
         self._quota.left -= 1
         self._quota.paid += 1
         return TextOut(text=Text(value=f"described {data.text.value}"))

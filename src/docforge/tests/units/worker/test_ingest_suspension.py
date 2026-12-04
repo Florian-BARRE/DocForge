@@ -20,14 +20,15 @@ from test_jobs_core import _fake_database, _wire
 
 # ====== Internal Project Imports ======
 from shared_libs.observability import CorrelationContext
-from shared_libs.pipelines.base import RunSuspended, SuspensionReason
+from shared_libs.pipelines.base import RunSuspended
+from shared_libs.pipelines.base.quota import QuotaWaitReason
 
 _RESUME_AT = datetime(2026, 12, 5, 4, 0, tzinfo=UTC)
 
 
 def _suspended() -> RunSuspended:
     return RunSuspended(
-        SuspensionReason.PROVIDER_QUOTA, _RESUME_AT, {"profile": "p", "model": "m"}, "enrich"
+        QuotaWaitReason.PROVIDER_QUOTA, _RESUME_AT, {"profile": "p", "model": "m"}, "enrich"
     )
 
 

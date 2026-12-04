@@ -11,7 +11,9 @@
 import re
 from collections.abc import Iterable, Mapping
 from datetime import datetime
-from enum import StrEnum
+
+# ====== Local Project Imports ======
+from .quota.enums import QuotaWaitReason
 
 # A scope entry is a short code or name (a profile, a model, a window): no space, no query string, no
 # message. Enforced so a provider text, a URL with credentials or a stack line can never be stored.
@@ -21,22 +23,6 @@ _SCOPE_VALUE = re.compile(r"^[A-Za-z0-9_.:/-]{1,64}$")
 _SCOPE_MAX_ENTRIES = 8
 
 
-class SuspensionReason(StrEnum):
-    """
-    Why a run was suspended (the job's ``wait_reason``).
-
-    Attributes:
-        PROVIDER_QUOTA: A provider quota is exhausted until its reset (the only reason whose wait
-            without progress counts toward failing the job).
-        PROVIDER_BUSY: The provider is overloaded (not the account's quota) until a told instant.
-        SCHEDULE_WINDOW: The collection's allowed hours are closed until the window opens.
-    """
-
-    PROVIDER_QUOTA = "provider_quota"
-    PROVIDER_BUSY = "provider_busy"
-    SCHEDULE_WINDOW = "schedule_window"
-
-
 class RunSuspended(Exception):  # noqa: N818 — a control-flow signal, like StopIteration, not an error
     """
     Raised by a node to suspend the whole run until ``resume_at``; the engine propagates it.
@@ -44,7 +30,7 @@ class RunSuspended(Exception):  # noqa: N818 — a control-flow signal, like Sto
     Nodes must let it through: a node that catches every exception re-raises this one.
 
     Attributes:
-        reason (SuspensionReason): Why the run stops.
+        reason (QuotaWaitReason): Why the run stops.
         resume_at (datetime): When the run may go on (timezone-aware).
         scope (dict[str, str]): What the wait is about (codes and names only, e.g. the quota's
             profile and model), never a provider message, a URL or a key.
@@ -53,14 +39,14 @@ class RunSuspended(Exception):  # noqa: N818 — a control-flow signal, like Sto
 
     def __init__(
         self,
-        reason: SuspensionReason,
+        reason: QuotaWaitReason,
         resume_at: datetime,
         scope: Mapping[str, str] | None = None,
         stage: str | None = None,
     ) -> None:
         """
         Args:
-            reason (SuspensionReason): Why the run stops.
+            reason (QuotaWaitReason): Why the run stops.
             resume_at (datetime): When the run may go on; must be timezone-aware.
             scope (Mapping[str, str] | None): What the wait is about (codes and names only).
             stage (str | None): The root stage, when the raiser knows it (the engine sets it).
@@ -131,4 +117,4 @@ class RunSuspended(Exception):  # noqa: N818 — a control-flow signal, like Sto
         return max(ordered, key=lambda signal: signal.resume_at)
 
 
-__all__ = ["RunSuspended", "SuspensionReason"]
+__all__ = ["RunSuspended"]

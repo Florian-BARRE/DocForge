@@ -26,7 +26,8 @@ from typing import Any
 
 # ====== Internal Project Imports ======
 from shared_libs.observability import CorrelationContext
-from shared_libs.pipelines.base import RunSuspended, SuspensionReason
+from shared_libs.pipelines.base import RunSuspended
+from shared_libs.pipelines.base.quota import QuotaWaitReason
 from shared_libs.services.db.postgresql.apis.job_api import WaitingJob
 
 # ====== Local Project Imports ======
@@ -87,12 +88,12 @@ class SuspensionHandler:
         self._clock = clock
 
     @staticmethod
-    def stall_count(reason: SuspensionReason, kept: int, stalled_before: int) -> int:
+    def stall_count(reason: QuotaWaitReason, kept: int, stalled_before: int) -> int:
         """
         The quota waits in a row without progress, this one included.
 
         Args:
-            reason (SuspensionReason): Why the run stopped.
+            reason (QuotaWaitReason): Why the run stopped.
             kept (int): The new paid outputs the run kept for its resume.
             stalled_before (int): The count when the run started.
 
@@ -100,7 +101,7 @@ class SuspensionHandler:
             int: 0 after a quota wait that kept something, +1 after one that kept nothing, unchanged
                 after a wait that is not about the quota (a busy provider, a closed window).
         """
-        if reason is not SuspensionReason.PROVIDER_QUOTA:
+        if reason is not QuotaWaitReason.PROVIDER_QUOTA:
             return stalled_before
         return 0 if kept > 0 else stalled_before + 1
 

@@ -6,6 +6,22 @@ decision for the maintainer.
 
 ## 04/12/2026
 
+- **One shared quota budget per account and model, kept in Redis, failing open**: N workers each
+  retrying into a budget the provider already reported spent waste calls and, on a daily cap, the
+  day's requests. The ledger (`RedisQuotaLedger`, the worker's `QuotaGate`) stores what the last
+  `x-ratelimit-*` headers said and the calls in flight, and defers a call to the reset when they cannot
+  cover it. The headers stay the truth: no share is reserved for the account's other applications,
+  and two spellings of one model (an alias and its id) are two ledgers the next header recalibrates.
+  It is written with WATCH/MULTI transactions like the embed limiter, not a Lua script: the same
+  pattern, ordinary commands for the Redis ACL, and testable with the fakeredis already in the dev
+  group. Redis unreachable, slow (5 s) or refusing `~docforge:*` grants the call without the budget,
+  warned once: a real refusal still parks the run.
+- **Allowed hours live in a node's quota policy, not on the collection row**: a window such as 22:00
+  to 04:00 Paris time (`AllowedHours`, read on the timezone's wall clock, across midnight and
+  daylight-saving changes; an empty window is refused) is a per-node setting of the pipeline blob, so a
+  profile sets it per collection with no migration. Outside it a call is deferred to the next opening
+  with the reason `schedule_window` (`QuotaWaitReason`, the closed set of wait reasons a parked job
+  records). `tzdata` is a direct dependency, so the window does not rely on the image's zone files.
 - **A suspended run resumes from the start and is served what it already paid for**: a node raises
   `RunSuspended` and the engine lets it out of the run, so a wait never leaves a worker slot held for
   hours; the worker parks the job and queues one resume task deferred to the resume time, under the

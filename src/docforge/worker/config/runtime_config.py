@@ -196,6 +196,13 @@ class RUNTIME_CONFIG(EnvConfigLoader):
     WORKER_EMBED_SLOT_MAX_WAIT_SECONDS = env(
         "WORKER_EMBED_SLOT_MAX_WAIT_SECONDS", cast=float, default=600.0
     )
+    # Shared provider-quota budget (keys docforge:quota:*): every worker admits quota-aware calls
+    # against one Redis ledger per account and model. Fails open when Redis refuses it. A call never
+    # settled (crashed worker) counts against the budget for WORKER_QUOTA_RESERVATION_SECONDS.
+    WORKER_QUOTA_LEDGER_ENABLED = env("WORKER_QUOTA_LEDGER_ENABLED", cast=bool, default=True)
+    WORKER_QUOTA_RESERVATION_SECONDS = env(
+        "WORKER_QUOTA_RESERVATION_SECONDS", cast=float, default=300.0
+    )
     # Fallback docling subprocess memory cap (MiB, RLIMIT_AS) applied when a collection's
     # parse_memory_mb is 0/unset. OFF (0) by default: RLIMIT_AS bounds VIRTUAL address space, and the
     # docling child (torch + onnxruntime, mmapped layout weights, per-thread arenas) reserves far more

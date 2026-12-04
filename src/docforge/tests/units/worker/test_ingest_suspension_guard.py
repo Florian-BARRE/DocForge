@@ -22,7 +22,8 @@ from test_ingest_suspension import _queue, _suspended, _suspending_run
 from test_run_memo import MemoryArtifactCache, Text, TextIn, TextOut
 
 # ====== Internal Project Imports ======
-from shared_libs.pipelines.base import RunSuspended, SuspensionReason
+from shared_libs.pipelines.base import RunSuspended
+from shared_libs.pipelines.base.quota import QuotaWaitReason
 from shared_libs.services.db.postgresql.tables import JobStatus
 
 _RESUME_AT = _suspended().resume_at
@@ -36,7 +37,7 @@ def _existing(wait_count: int = 0, wait_stalled: int = 0, replay_from: str | Non
     )
 
 
-def _paying_then_suspending(context, reason=SuspensionReason.PROVIDER_QUOTA, paid: int = 1):
+def _paying_then_suspending(context, reason=QuotaWaitReason.PROVIDER_QUOTA, paid: int = 1):
     """The runner: the engine pays ``paid`` MEMOIZE calls through the run's hook, then suspends."""
 
     async def run(*args, **kwargs):
@@ -94,9 +95,7 @@ async def test_the_limit_fails_the_job_with_a_public_category(jobs_core, monkeyp
     assert await redis.zcard("arq:queue") == 0
 
 
-@pytest.mark.parametrize(
-    "reason", [SuspensionReason.PROVIDER_BUSY, SuspensionReason.SCHEDULE_WINDOW]
-)
+@pytest.mark.parametrize("reason", [QuotaWaitReason.PROVIDER_BUSY, QuotaWaitReason.SCHEDULE_WINDOW])
 async def test_a_wait_not_about_the_quota_never_counts(jobs_core, monkeypatch, reason) -> None:
     database, document_id = _wire(
         jobs_core, monkeypatch, _existing(wait_count=4, wait_stalled=4), reason=reason, paid=0
