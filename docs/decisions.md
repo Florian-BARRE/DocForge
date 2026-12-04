@@ -6,6 +6,9 @@ decision for the maintainer.
 
 ## 04/12/2026
 
+- **A worktree gets a minimal `orca.yaml`**: setup only copies the local env files (`.env`,
+  `services/docforge/.env`), installs and starts nothing; archive stops only the compose stack the
+  worktree recorded, volumes kept. The per-worktree dev stack removed by #354 does not come back.
 - **Quota-aware provider calls are opt-in per node, and only a refusal is sent again**: a node's
   `quota` policy (`QuotaPolicy`, absent from the stored blob while unset) selects `mode: off` (the
   default: the client, its SDK retries and every error exactly as before, the characterization

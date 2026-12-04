@@ -1,17 +1,26 @@
 # DocForge — rules for coding agents
 
-Read by every agent session (Claude Code through `CLAUDE.md`, Codex directly). Project-specific facts
-only; the detail lives in `docs/` (map below). A document intelligence platform: any document (PDF,
-Office, images…) becomes a canonical intermediate representation (IR), is enriched, chunked, embedded
-(BGE-M3, Qdrant) and served through hybrid search, behind a REST API, a typed Python SDK (`docforge-sdk`
-on PyPI) and an MCP server. Public repository. Production runs the published GHCR images with
-`compose/compose.prod-cpu.yml` (`docs/deployment.md`).
+A document intelligence platform: any document (PDF, Office, images…) becomes a canonical intermediate
+representation (IR), is enriched, chunked, embedded (BGE-M3, Qdrant) and served through hybrid search,
+behind a REST API, a typed Python SDK (`docforge-sdk` on PyPI) and an MCP server. Public repository.
+Production runs the GHCR images with `compose/compose.prod-cpu.yml` (`docs/deployment.md`).
+
+<!-- ai-dev-kit:begin public - common block, public variant (no workplace reference), written by kit project check --fix --public from the kit's template; change the template, never this copy -->
+## How work is done here
+
+- **Memory, always**: before any work, load `workspace` and `brain-memory`, read the directives and recall this project's tag (given by the lead's
+  spec, never written in this public repository).
+  A worker retains nothing and reports what lasts to its lead; alone with the owner, retain it.
+- **Writing code**: load `dev-cycle` (Developer part) and `coding-standards`.
+- **Reviewing a merge request**: load `dev-cycle` (Reviewer part) and `coding-standards`.
+- **Results and questions** go to whoever gave you the task.
+- The project's own rules follow below: they add to the skills, they never repeat them.
+<!-- ai-dev-kit:end -->
 
 ## Checks (the CI gate)
 
-The gate is `.github/workflows/gate.yml`, run by `ci.yml` on every pull request (with its `secrets` job:
-no tracked secret file, gitleaks on the pull request's commits). Before pushing, run its commands for
-each project you touched, from that project's directory:
+The gate is `.github/workflows/gate.yml` (`ci.yml`, every pull request). Before pushing, run its commands for each
+project touched, from its directory; first read `docs/conventions.md` §3 (`.env`, `uv lock --check`, CI-only, traps).
 
 | Project | Commands |
 |---|---|
@@ -24,46 +33,36 @@ each project you touched, from that project's directory:
 | `src/docforge/app/frontend` | `npm ci`; `npm run lint`; `npx tsc --noEmit`; `npm run test`; `npm run build` |
 | SDK parity (`sdk-parity` job) | from `src/docforge`: `uv run python app/scripts/dump_openapi.py > /tmp/current_openapi.json`; then from `src/docforge_sdk`: `uv run python tests/check_schema_drift.py /tmp/current_openapi.json` |
 
-- The `src/docforge` suite reads `services/docforge/.env` at import: without a local one, copy
-  `services/docforge/.env.example` there first, as the CI does (placeholder config, nothing is dialed).
-- Every Python project's job also runs `uv lock --check` first: run it too when its `pyproject.toml` or
-  `uv.lock` moved. The `src/docforge` coverage floor is `fail_under` in its `pyproject.toml`.
-- Left to the CI: `db-tests` (`tests/db`, `-m db`, a real Postgres) and `docker-build` (the seven CPU
-  images, no push). Manual, never on a pull request: `retrieval-quality.yml` (workflow_dispatch, the
-  whole dev-cpu stack on a GitHub runner); only florian dispatches it.
-- Traps of these commands: `docs/conventions.md` §3.
+## On-demand commands
+
+A new worktree only gets the local env files (`orca.yaml`, `scripts/worktree.py`): start only what is needed.
+
+- Install, per project, from its directory: the `uv sync` of the table above (`npm ci` for the frontend).
+- Start: `docker compose -f compose/compose.dev-cpu.yml --profile full up -d --build`, then write
+  `docforge` in `.worktree/compose` so the archive hook stops it. One stack per host (`compose/README.md`).
+- Stop, before reporting: `docker compose -f compose/compose.dev-cpu.yml --profile full down`, then delete
+  `.worktree/compose`.
 
 ## General
 
 - Code, comments, commit messages and pull request text in English.
-- Commits: `type(scope): summary` (feat, fix, docs, test, refactor, chore, ci).
-- Never commit secrets: `.env` files stay local; `.env.example` lists the variables.
+- Commits: `type(scope): summary` (feat, fix, docs, test, refactor, chore, ci). Max 400 lines per file.
+- Before changing code, read `docs/conventions.md` §1 (code, pipeline and secret invariants) and §2 (X → Y).
+- Ratchet allowlists (`src/docforge/tests/units/coherence/`, frontend `*.structure.test.ts`) only shrink:
+  never add an entry without a deliberate decision, never weaken a coherence test to get through.
 
 ## Map of the documents (indexed in `docs/README.md`)
 
-- `docs/architecture.md`: layout (§2), the pure graph engine and its invariants (§3), storage, layers
-  and façades (§4), quality gates and the structural ratchets with their allowlists (§6).
-- `docs/conventions.md`: code conventions, the « if you change X, also change Y » table, check traps.
-- `docs/dependencies.md`: how a dependency moves, the standing holds, the Dependabot settings.
-- `docs/decisions.md`: the technical decisions, newest first. `docs/deployment.md`: deploy, releases.
-- `CONTRIBUTING.md`: the SDK parity steps; `src/docforge/PIPELINE.md`: the pipeline; `compose/README.md`.
-
-## Invariants and ratchets
-
-- The IR is canonical; Markdown/PDF/HTML are generated views. Pipeline nodes are pure: `Config` +
-  Consume → Produce, no DB/S3 I/O; persistence happens in the worker through the façades.
-- Provider URLs and secrets live per collection in the DB, never in `.env`. Blob validation checks
-  topology and config shape, not connectivity.
-- Ratchet allowlists (`src/docforge/tests/units/coherence/`, frontend `*.structure.test.ts`) only
-  shrink: lower or drop an entry with the code change that earns it, never add one without a deliberate
-  decision. Max 400 lines per file. Never weaken a coherence test to get through.
+`docs/architecture.md` (layout, graph engine, layers, ratchets), `docs/conventions.md`, `docs/decisions.md`,
+`docs/dependencies.md` (moves, holds, Dependabot), `docs/deployment.md` (deploy, releases), `compose/README.md`,
+`CONTRIBUTING.md` (SDK parity), `src/docforge/PIPELINE.md`.
 
 ## Public repository: never
 
+- Never commit secrets: `.env` files stay local; `.env.example` lists the variables.
 - No internal dev-process notes tracked: `AUDIT-REMEDIATION.md`, `docs/rpi/`, the UI-screenshot tooling,
   `docs/archive/agent-memory-legacy/` and `.mcp.json` stay gitignored; `test_no_internal_artifacts_leak.py`
-  fails the gate otherwise. `AGENTS.md` and `CLAUDE.md` (which includes it) are tracked; local agent
-  settings (`.claude/`, `.codex/`) are not.
+  fails the gate otherwise. `AGENTS.md` and `CLAUDE.md` are tracked; `.claude/` and `.codex/` are not.
 - gitleaks scans the commits (`.gitleaks.toml`: test dirs and `docs/rest-api.md` allowlisted); mark a
   deliberate fake secret elsewhere with an inline `# gitleaks:allow` comment.
 - Never push a `v*` or `sdk-v*` tag: a tag publishes the images (GHCR) and the SDK (PyPI) through
@@ -71,9 +70,9 @@ each project you touched, from that project's directory:
 
 ## Merging
 
-A pull request merges once the CI is green (`gh pr checks <n>`: `main` has no branch protection, so
-nothing blocks in your place) and it is reviewed. A pull request touching one of these paths goes to
-florian, who merges it (the same list is in `CONTRIBUTING.md`):
+A pull request merges once the CI is green (`gh pr checks <n>`: `main` has no branch protection, so nothing
+blocks in your place) and it is reviewed. One touching these paths goes to florian, who merges it (same list in
+`CONTRIBUTING.md`):
 
 - `.github/workflows/**`, `.github/dependabot.yml`, `scripts/set_version.sh`
 - `src/docforge/shared/migrations/**`, `compose/compose.prod-*.yml`, `.gitleaks.toml`
