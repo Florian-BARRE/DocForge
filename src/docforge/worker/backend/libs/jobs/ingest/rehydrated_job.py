@@ -2,7 +2,8 @@
 # RehydratedJob — everything the Rehydrator loads for one run (document + collection rows, the
 # collection's metadata schema, the run input, the contract, the normalized blob, the wall-clock job
 # timeout and the effective trace level). It doubles as the replay run's input: ReplayRun consumes the
-# same fields, so both modes share ONE shape (ReplayInputs below adds only the job id and the stage).
+# same fields, so both modes share ONE shape (ReplayInputs below adds the job id, the stage and the
+# memo-only cache hook that keeps a suspended replay's paid outputs).
 
 # ====== Standard Library Imports ======
 import uuid
@@ -42,10 +43,15 @@ class ReplayInputs:
     stage: str
     timeout_seconds: float
     trace_level: TraceLevel
+    cache_hook: Any | None = None
 
     @classmethod
     def from_rehydrated(
-        cls, job_id: uuid.UUID, rehydrated: RehydratedJob, stage: str
+        cls,
+        job_id: uuid.UUID,
+        rehydrated: RehydratedJob,
+        stage: str,
+        cache_hook: Any | None = None,
     ) -> "ReplayInputs":
         """Build the replay run's input from a rehydrated job and the stage to replay from."""
         return cls(
@@ -59,6 +65,7 @@ class ReplayInputs:
             stage=stage,
             timeout_seconds=rehydrated.timeout_seconds,
             trace_level=rehydrated.trace_level,
+            cache_hook=cache_hook,
         )
 
 

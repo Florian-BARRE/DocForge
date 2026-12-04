@@ -109,6 +109,13 @@ class ActionNode(AbstractNode, ABC):
     CACHEABLE: bool = False
     CACHE_VERSION: str = "0"
 
+    # Resume-memo opt-in (read by the engine's memo seam, at any depth: a ForEach item included). A
+    # node that pays a provider per call (a model call) sets MEMOIZE True: when its run is suspended
+    # and later resumed, the outputs it already produced in that same job are served instead of paid
+    # again, so a resumed run always keeps what the previous one bought. Scoped to one job by the
+    # worker, so it never changes what another run produces. Default: not memoized.
+    MEMOIZE: bool = False
+
     def __init__(self, id: str, config: BaseModel) -> None:
         """
         Args:

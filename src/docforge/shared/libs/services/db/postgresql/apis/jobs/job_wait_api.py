@@ -57,6 +57,7 @@ class JobWaitApi:
         now: datetime,
         scope: dict[str, Any] | None = None,
         stage: str | None = None,
+        stalled: int = 0,
     ) -> int | None:
         """
         Park a RUNNING ingest job until ``resume_at`` (RUNNING → WAITING); report the wait number.
@@ -77,6 +78,8 @@ class JobWaitApi:
             now (datetime): The current time: the start of the wait when it is the job's first.
             scope (dict[str, Any] | None): What the wait is about (codes and names only).
             stage (str | None): The stage the job stopped in.
+            stalled (int): The quota waits in a row without a new kept paid output, this one
+                included (``job.wait_stalled``).
 
         Returns:
             int | None: The job's wait number (1 for its first wait) when this call parked it; None
@@ -100,6 +103,7 @@ class JobWaitApi:
                 wait_count=Job.wait_count + 1,
                 wait_scope=scope,
                 wait_stage=stage,
+                wait_stalled=stalled,
             )
             .returning(Job.document_id, Job.wait_count)
         )

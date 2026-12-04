@@ -12,7 +12,7 @@
 from typing import Any
 
 # ====== Local Project Imports ======
-from runner.cache import StageCacheHook
+from runner.cache import RunCacheHook, RunMemo, StageCacheHook
 
 # ====== Internal Project Imports (worker) ======
 from backend.context import CONTEXT
@@ -39,6 +39,8 @@ async def ingest_document(
         IngestServices.from_context(CONTEXT),
         replay_run=ReplayRun,
         cache_hook_factory=StageCacheHook,
+        memo_factory=RunMemo,
+        run_hook_factory=RunCacheHook,
     )
     await job.execute(ctx, document_id, job_id, force)
 

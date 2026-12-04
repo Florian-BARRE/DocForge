@@ -27,6 +27,7 @@ _DEFAULTS = {
     "WORKER_JOB_TIMEOUT_MAX_SECONDS": 7200.0,
     "WORKER_JOB_TIMEOUT_GRACE_SECONDS": 60.0,
     "WORKER_TRANSFER_REAP_STALE_SECONDS": 10800,
+    "WORKER_QUOTA_MAX_STALLED_WAITS": 5,
 }
 
 _SUBPROCESS_SCRIPT = f"""
@@ -83,6 +84,7 @@ def test_defaults_and_boundaries_are_accepted() -> None:
             {"WORKER_TRANSFER_REAP_STALE_SECONDS": 7259},
             "WORKER_TRANSFER_REAP_STALE_SECONDS must be >= the arq job_timeout ceiling",
         ),
+        ({"WORKER_QUOTA_MAX_STALLED_WAITS": 0}, "WORKER_QUOTA_MAX_STALLED_WAITS must be >= 1"),
     ],
 )
 def test_an_inconsistent_configuration_is_refused(overrides: dict, named: str) -> None:

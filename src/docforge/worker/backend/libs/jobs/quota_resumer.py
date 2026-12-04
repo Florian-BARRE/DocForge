@@ -145,20 +145,45 @@ class QuotaResumer(LoggerClass):
             kwargs["correlation_id"] = job.correlation_id
         return kwargs
 
+    @classmethod
+    async def enqueue_resume(
+        cls, redis: Any, job: WaitingJob, defer_until: datetime | None = None
+    ) -> bool:
+        """
+        Queue the task that resumes a parked job, under its deterministic id.
+
+        The one way a resume task is queued: by the worker when it parks the job (deferred to the
+        job's resume time) and by this net when the queue lost that task (due now).
+
+        Args:
+            redis (Any): arq's Redis connection.
+            job (WaitingJob): The parked job, with its wait number and replayed task arguments.
+            defer_until (datetime | None): When the task may run (timezone-aware); None runs it now.
+
+        Returns:
+            bool: True when queued; False when arq already holds a task with that id.
+
+        Raises:
+            Exception: Whatever the Redis call raised (the caller logs it: the net is the fallback).
+        """
+        defer: dict[str, Any] = {"_defer_until": defer_until} if defer_until is not None else {}
+        queued = await redis.enqueue_job(
+            TRACKED_TASKS[JobKind.INGEST],
+            str(job.document_id),
+            str(job.job_id),
+            _job_id=cls.resume_task_id(job.job_id, job.wait_count),
+            **defer,
+            **cls.resume_task_kwargs(job),
+        )
+        return queued is not None
+
     async def _enqueue(self, job: WaitingJob) -> bool:
         """Queue the resume task of one job; False when arq already holds that id or it failed."""
         try:
-            queued = await self._redis.enqueue_job(
-                TRACKED_TASKS[JobKind.INGEST],
-                str(job.document_id),
-                str(job.job_id),
-                _job_id=self.resume_task_id(job.job_id, job.wait_count),
-                **self.resume_task_kwargs(job),
-            )
+            return await self.enqueue_resume(self._redis, job)
         except Exception as exc:
             self.logger.warning(f"Could not queue waiting job {job.job_id} again ({exc})")
             return False
-        return queued is not None
 
 
 __all__ = ["QUOTA_WAIT_CEILING", "QuotaResumer", "QuotaResumerOutcome"]

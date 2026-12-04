@@ -22,6 +22,31 @@ decision for the maintainer.
   profile sets it per collection with no migration. Outside it a call is deferred to the next opening
   with the reason `schedule_window` (`QuotaWaitReason`, the closed set of wait reasons a parked job
   records). `tzdata` is a direct dependency, so the window does not rely on the image's zone files.
+- **A suspended run resumes from the start and is served what it already paid for**: a node raises
+  `RunSuspended` and the engine lets it out of the run, so a wait never leaves a worker slot held for
+  hours; the worker parks the job and queues one resume task deferred to the resume time, under the
+  same deterministic id as the quota resumer's (arq refuses the second, so the two never double a
+  run). Resuming mid-graph was not kept: the stage outputs live in memory. Without more, a stage
+  needing more paid calls than one quota window gives would restart from its first item at every
+  resume and never finish (a ForEach of 4 paid items at 2 calls a day paid 10 calls in 5 days and kept
+  none). So every resume makes progress: the paid-call nodes (`MEMOIZE`: llm, vlm, structgen,
+  figure_classify, Mistral OCR) are memoized at any depth, ForEach items included, in the existing
+  artifact cache (`run_memo` rows, no migration: the column is a VARCHAR), as ONE cumulative artefact
+  written only when a run suspends (a run that never waits writes nothing) and read back by its
+  resume. The memo is keyed by the job and the pipeline's fingerprint: another job, a re-ingest or a
+  pipeline edited during the wait never reuses a model output, so a forced run keeps its memo too;
+  the cache GC bounds the rows, and the memo is capped (20 000 entries, 64 MiB). With the cache off
+  (`WORKER_CACHE_ENABLED=false`), a resume pays again.
+- **A job that waits without progress fails instead of spending the quota for 14 days**: a quota wait
+  whose run kept no new paid output is a stalled wait; `job.wait_stalled` (migration `d7a2c5e9f1b3`)
+  counts them in a row, reset by a wait that kept something. At `WORKER_QUOTA_MAX_STALLED_WAITS`
+  (default 5, a worker setting: a shared quota drained by the account's other users must not fail a
+  job too fast) the job fails `provider_quota_no_progress` (a public category, document
+  re-ingestable). A wait on a busy provider or a closed schedule window never counts.
+- **A ForEach that aborts cancels its other items**: an item that suspends cancels the others (they
+  would otherwise keep spending unobserved); several suspended items resume at the latest instant
+  (earlier would be refused again); any other abort (the cooperative-cancel guard, an engine
+  invariant) wins over a wait, whichever item raised it.
 
 ## 03/12/2026
 

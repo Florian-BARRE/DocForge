@@ -138,4 +138,9 @@ waits, only the deferred task that resumes it. No reaper pass fails it for its s
 last pass is its safety net: a waiting job due for two minutes whose resume task the queue no longer
 carries is queued again (same snapshot of the queue, then arq's own enqueue), and a job still waiting
 14 days after its first wait fails as `provider_quota_wait_expired`, its document re-ingestable. With
-the reaper off, only the job's own deferred task resumes it.
+the reaper off, only the job's own deferred task resumes it. A job that waits on its quota
+`WORKER_QUOTA_MAX_STALLED_WAITS` times in a row (default 5) without keeping a single new paid output
+fails earlier, as `provider_quota_no_progress`. What a suspended run paid for is kept in the artifact
+cache (`run_memo` rows, bounded by the cache GC), so leave `WORKER_CACHE_ENABLED` on where jobs wait.
+Migration `d7a2c5e9f1b3` adds `job.wait_stalled` (one NOT NULL column with a constant default: no table
+rewrite); its downgrade only drops it.

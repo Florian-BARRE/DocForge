@@ -17,6 +17,8 @@ class FailureCategory(StrEnum):
         PROVIDER_AUTH_FAILED: A provider refused the configured credentials.
         PROVIDER_BUSY: A provider is overloaded or rate-limited; a later retry may succeed.
         PROVIDER_QUOTA_WAIT_EXPIRED: The job waited for a provider quota longer than allowed.
+        PROVIDER_QUOTA_NO_PROGRESS: The job waited for a provider quota several times in a row
+            without getting any further.
         TIMEOUT: The work exceeded its time limit.
         CANCELLED: The work was cancelled.
         INVALID_CONFIGURATION: The collection's stored pipeline configuration is invalid.
@@ -30,6 +32,7 @@ class FailureCategory(StrEnum):
     PROVIDER_AUTH_FAILED = "provider_auth_failed"
     PROVIDER_BUSY = "provider_busy"
     PROVIDER_QUOTA_WAIT_EXPIRED = "provider_quota_wait_expired"
+    PROVIDER_QUOTA_NO_PROGRESS = "provider_quota_no_progress"
     TIMEOUT = "timeout"
     CANCELLED = "cancelled"
     INVALID_CONFIGURATION = "invalid_configuration"
@@ -51,6 +54,9 @@ _LABELS: dict[FailureCategory, str] = {
     FailureCategory.PROVIDER_BUSY: "A provider is overloaded or rate-limited.",
     FailureCategory.PROVIDER_QUOTA_WAIT_EXPIRED: (
         "A provider's quota stayed exhausted longer than the longest allowed wait."
+    ),
+    FailureCategory.PROVIDER_QUOTA_NO_PROGRESS: (
+        "A provider's quota ran out again and again before the job could get any further."
     ),
     FailureCategory.TIMEOUT: "The work exceeded its time limit.",
     FailureCategory.CANCELLED: "The work was cancelled.",

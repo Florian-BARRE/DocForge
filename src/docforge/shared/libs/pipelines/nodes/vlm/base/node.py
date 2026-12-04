@@ -49,6 +49,9 @@ _TABLE_INSTRUCTION = (
 class BaseVlmNode(ActionNode):
     """Abstract VLM provider: one figure in, its entry out; children implement _describe."""
 
+    # A paid provider call: a resumed run of the same job is served what this node already produced.
+    MEMOIZE = True
+
     Consumes = VlmConsumes
     Produces = VlmProduces
 

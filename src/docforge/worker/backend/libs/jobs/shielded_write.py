@@ -4,12 +4,16 @@
 # mechanism: the ingest failure handler, the rebuild_index task and the metadata_sync task all call it
 # from their ``except asyncio.CancelledError`` branch, then re-raise the cancellation. Best-effort by
 # contract: a write error is logged, never raised (the startup reclaim and the reaper are the backstops
-# for a hard kill that skips this path entirely).
+# for a hard kill that skips this path entirely). ``complete`` is the same mechanism for a write whose
+# result the caller needs (the park of a suspended job): it returns the result or raises the write's
+# error, and re-raises a cancellation that arrived meanwhile only once the write has committed.
 
 # ====== Standard Library Imports ======
 import asyncio
 from collections.abc import Awaitable, Callable
-from typing import Any
+from typing import Any, TypeVar
+
+_T = TypeVar("_T")
 
 
 class ShieldedTerminalWrite:
@@ -55,6 +59,35 @@ class ShieldedTerminalWrite:
                 f"Terminal write for {label} failed during a hard cancel "
                 f"(the reaper is the backstop): {task.exception()}"
             )
+
+    @staticmethod
+    async def complete(write: Callable[[], Awaitable[_T]]) -> _T:
+        """
+        Run ``write`` to completion even if the caller is cancelled meanwhile, then return its result.
+
+        Args:
+            write (Callable[[], Awaitable[_T]]): The write, as one unit.
+
+        Returns:
+            _T: What the write returned.
+
+        Raises:
+            asyncio.CancelledError: The caller was cancelled during the write (raised after it).
+            Exception: Whatever the write raised.
+        """
+        task: asyncio.Future[_T] = asyncio.ensure_future(write())
+        cancelled = False
+        while not task.done():
+            try:
+                await asyncio.shield(task)
+            except asyncio.CancelledError:
+                cancelled = True
+            except Exception:
+                break
+        result = task.result()
+        if cancelled:
+            raise asyncio.CancelledError
+        return result
 
 
 __all__ = ["ShieldedTerminalWrite"]

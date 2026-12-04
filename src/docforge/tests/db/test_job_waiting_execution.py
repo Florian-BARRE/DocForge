@@ -289,3 +289,19 @@ async def test_the_claim_records_the_arguments_the_resume_replays(
 
     due = {entry.job_id: entry for entry in await waits.list_due(now, 10_000)}
     assert (due[job_id].force, due[job_id].correlation_id) == (True, "req-9")
+
+
+async def test_the_stall_count_is_written_by_the_park_and_kept_by_the_claim(
+    engine: AsyncEngine, facades
+) -> None:
+    """``wait_stalled`` (migration d7a2c5e9f1b3) survives the resume's claim, like ``wait_count``."""
+    jobs, waits = facades
+    job_id, _doc = await _seed(engine, JobStatus.RUNNING, DocumentStatus.PROCESSING)
+    now = datetime.now(UTC)
+
+    assert await waits.mark_waiting(job_id, reason="q", resume_at=now, now=now, stalled=3) == 1
+    assert (await _job(engine, job_id)).wait_stalled == 3
+    assert await jobs.mark_running(job_id, "worker-1", 1, datetime.now(UTC))
+
+    job = await _job(engine, job_id)
+    assert (job.status, job.wait_count, job.wait_stalled) == (JobStatus.RUNNING, 1, 3)

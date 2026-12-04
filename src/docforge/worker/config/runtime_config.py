@@ -146,6 +146,11 @@ class RUNTIME_CONFIG(EnvConfigLoader):
     # nothing is read from or written to the cache. The cache is content+config+collection keyed, so a
     # wrong hit is impossible: turning it on out-of-box is safe.
     WORKER_CACHE_ENABLED = env("WORKER_CACHE_ENABLED", cast=bool, default=True)
+    # How many waits IN A ROW on a provider quota a job may make without keeping a single new paid
+    # output before it fails (``provider_quota_no_progress``) instead of waiting again. A wait on a
+    # busy provider or a closed schedule window never counts. >= 1; 5 leaves room for a quota the
+    # other users of the account drained.
+    WORKER_QUOTA_MAX_STALLED_WAITS = env("WORKER_QUOTA_MAX_STALLED_WAITS", cast=int, default=5)
     # The cache GC cron: evicts by TTL (LRU on last_hit_at) and a per-collection byte cap, then sweeps
     # any S3 stage-artifact blob whose last pointer was removed. ON by default; disable → no cron.
     WORKER_ARTIFACT_GC_ENABLED = env("WORKER_ARTIFACT_GC_ENABLED", cast=bool, default=True)

@@ -229,6 +229,12 @@ class Job(Base, UUIDPrimaryKey, TimestampedMixin):
     )
     wait_scope: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
     wait_stage: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # The provider-quota waits IN A ROW the job made without keeping a new paid output (migration
+    # d7a2c5e9f1b3), written by the park and kept by the claim: past the worker's limit the job fails
+    # ``provider_quota_no_progress`` instead of waiting again.
+    wait_stalled: Mapped[int] = mapped_column(
+        SmallInteger, nullable=False, server_default=text("0"), default=0
+    )
     # The task arguments a resumed run must replay (migration c4d8e2f6a9b1), written by the claim:
     # ``force`` (the run bypasses the stage cache) and the run's ``correlation_id`` (its logs keep
     # the id of the request that started it). A job only waits after a claim, so a parked job always

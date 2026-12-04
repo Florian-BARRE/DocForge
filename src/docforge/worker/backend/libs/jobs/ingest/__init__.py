@@ -10,6 +10,7 @@ from .rehydrated_job import RehydratedJob, ReplayInputs
 from .rehydrator import Rehydrator
 from .run_executor import RunExecutor
 from .run_limits import RunLimits
+from .suspension_handler import SuspendedRun, SuspensionHandler
 
 # ------------------- Public API ------------------- #
 __all__ = [
@@ -23,4 +24,6 @@ __all__ = [
     "Rehydrator",
     "RunExecutor",
     "RunLimits",
+    "SuspendedRun",
+    "SuspensionHandler",
 ]

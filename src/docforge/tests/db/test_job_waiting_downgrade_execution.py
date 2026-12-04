@@ -5,8 +5,9 @@
 # previous predicates back, and the document can then take a fresh pending job again.
 #
 # Sync test on purpose: Alembic's env.py calls asyncio.run() itself (see test_alembic_roundtrip.py).
-# The rows are seeded through the ORM while the schema is at the revision (it matches the models),
-# and read back with plain SQL once it is downgraded (the models no longer match).
+# The rows are seeded through the ORM while the schema is at head (it matches the models), then the
+# schema is downgraded through every later revision and this one (d7a2c5e9f1b3's downgrade included),
+# and read back with plain SQL (the models no longer match).
 
 # ====== Standard Library Imports ======
 import uuid
@@ -33,7 +34,6 @@ from .conftest import alembic_config, sqlalchemy_dsn
 
 pytestmark = pytest.mark.db
 
-_REVISION = "c4d8e2f6a9b1"
 _PREVIOUS = "a3e7c5d9b2f4"
 _INDEXES = (
     "ix_job_status_active",
@@ -91,7 +91,7 @@ def test_the_downgrade_fails_waiting_jobs_and_restores_the_previous_indexes(
     alembic_roundtrip_db: str,
 ) -> None:
     cfg = alembic_config(alembic_roundtrip_db)
-    command.upgrade(cfg, _REVISION)
+    command.upgrade(cfg, "head")
     engine = _sync_engine(alembic_roundtrip_db)
     try:
         job_id, document_id = _seed_waiting(engine)
