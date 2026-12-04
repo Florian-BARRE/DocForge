@@ -2,12 +2,13 @@
 # Runs a ForEach node for the engine: resolves the list it iterates over, announces the fan-out START
 # (carrying the item total), runs the body once per item bounded by ``max_concurrency`` (a semaphore;
 # ``asyncio.gather`` keeps item order) and collects each item's terminal value in order, failing
-# loudly on an item that failed or ended off-contract. The body is walked through the engine's own
-# group walker, injected as ``run_group``, so the runner never imports the engine.
+# loudly on an item that failed or ended off-contract. An item that suspends the run (RunSuspended)
+# cancels the other items and suspends the foreach as a whole. The body is walked through the
+# engine's own group walker, injected as ``run_group``, so the runner never imports the engine.
 
 # ====== Standard Library Imports ======
 import asyncio
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Coroutine
 from time import perf_counter
 from typing import Any
 
@@ -23,6 +24,7 @@ from shared_libs.pipelines.base import (
     NodeExecutionRecord,
     NodeOutput,
     NodeStatus,
+    RunSuspended,
 )
 
 # ====== Local Project Imports ======
@@ -33,6 +35,8 @@ from .resolver import InputResolver, ResolutionError
 
 # The engine's group walker: (group, context, group_input=...) -> (output, record).
 RunGroup = Callable[..., Awaitable[tuple[NodeOutput | None, NodeExecutionRecord]]]
+# One item's body run: its terminal output (None when it failed) and its record.
+ItemRun = tuple[NodeOutput | None, NodeExecutionRecord]
 
 
 class ForEachRunner(LoggerClass):
@@ -158,7 +162,7 @@ class ForEachRunner(LoggerClass):
                     node.body, context, group_input={node.item_field: item}
                 )
 
-        runs = await asyncio.gather(*(run_item(item) for item in over_value))
+        runs = await self._gather_items([run_item(item) for item in over_value])
 
         # 2. Collect each item's terminal value, failing loudly on any item that failed or whose
         #    runtime path ended off-contract (e.g. an unmatched switch value stopping mid-graph).
@@ -184,6 +188,38 @@ class ForEachRunner(LoggerClass):
             items.append(value)
 
         return child_records, items, failure
+
+    async def _gather_items(self, item_runs: list[Coroutine[Any, Any, ItemRun]]) -> list[ItemRun]:
+        """
+        Run the items concurrently and return their results in item order.
+
+        An item never fails by raising (the walker records a failure), so an exception that escapes
+        one is an abort of the whole foreach: a suspension (RunSuspended) or a caller's control-flow
+        error. The other items are then cancelled, never left running unobserved (and spending), and
+        the exception goes up; when several items suspended, the one that resumes last goes up.
+
+        Args:
+            item_runs (list[Coroutine[Any, Any, ItemRun]]): One body run per item, in item order.
+
+        Returns:
+            list[ItemRun]: Each item's ``(output, record)``, in item order.
+        """
+        tasks = [asyncio.ensure_future(item_run) for item_run in item_runs]
+        try:
+            return list(await asyncio.gather(*tasks))
+        except Exception as escaped:
+            # 1. Stop the items still running and wait until each has unwound.
+            for task in tasks:
+                task.cancel()
+            settled = await asyncio.gather(*tasks, return_exceptions=True)
+            # 2. Any other abort (a cancel raised by the caller's progress guard) wins over a wait.
+            if not isinstance(escaped, RunSuspended):
+                raise
+            # 3. Several items may have suspended before the cancel landed: resume at the latest.
+            suspensions = [result for result in settled if isinstance(result, RunSuspended)]
+            latest = RunSuspended.latest(suspensions)
+            self.logger.info(f"ForEach suspended ({len(suspensions)} item(s)): {latest}")
+            raise latest from None
 
 
 __all__ = ["ForEachRunner"]

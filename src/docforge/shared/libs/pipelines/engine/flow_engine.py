@@ -3,7 +3,8 @@
 # by their transitions, resolves each node's input from the wiring, runs it, and records what
 # happened — emitting a NodeExecutionRecord tree (even on success). Sequence, escalation and
 # fallback all fall out of the transitions + conditions; a failure with an OnFailure edge escalates,
-# a failure without one is decided by the node's ErrorPolicy. The engine is external and generic:
+# a failure without one is decided by the node's ErrorPolicy. A RunSuspended raised by a node is not a
+# failure: it leaves the run, stamped with the root stage it stopped in, for the caller to park. The engine is external and generic:
 # it hardcodes no stage order and knows nothing about specific node kinds. FlowEngine is the walker
 # (transition selection, the record-not-crash top loop, the timeout); running one action and
 # running a foreach are delegated to ActionRunner and ForEachRunner.
@@ -28,6 +29,7 @@ from shared_libs.pipelines.base import (
     NodeExecutionRecord,
     NodeOutput,
     NodeStatus,
+    RunSuspended,
 )
 
 # ====== Local Project Imports ======
@@ -177,10 +179,16 @@ class FlowEngine(LoggerClass):
             visited.add(node.id)
 
             # 1. Run the child (START/END progress + action-vs-sub-group dispatch). Only the root
-            #    group's direct children are stage-cache boundaries.
-            node_output, record = await self._run_child(
-                node, group, context, group_input, node_outputs, at_root=is_root
-            )
+            #    group's direct children are stage-cache boundaries. A suspension raised anywhere
+            #    below a root child leaves the walk, stamped with that root stage.
+            try:
+                node_output, record = await self._run_child(
+                    node, group, context, group_input, node_outputs, at_root=is_root
+                )
+            except RunSuspended as suspended:
+                if is_root:
+                    suspended.in_stage(node.id)
+                raise
             child_records.append(record)
             if node_output is not None:
                 node_outputs[node.id] = node_output
@@ -247,6 +255,10 @@ class FlowEngine(LoggerClass):
         Returns:
             tuple[NodeOutput | None, NodeExecutionRecord]: The final output (None if the run failed)
                 and the recursive execution record.
+
+        Raises:
+            RunSuspended: A node suspended the run (its ``stage`` names the root stage it stopped
+                in); nothing is recorded for the run, the caller parks it.
         """
         self.logger.info(f"Running pipeline '{group.id}'")
         context = RunContext(
@@ -275,6 +287,11 @@ class FlowEngine(LoggerClass):
                     error_type="TimeoutError", message=f"pipeline exceeded {timeout_seconds}s"
                 ),
             )
+        except RunSuspended as suspended:
+            # Control flow, not a failure: the run stops here and the caller parks it until
+            # ``resume_at`` (the stages it finished are served by the stage cache when it resumes).
+            self.logger.info(f"Pipeline '{group.id}' suspended: {suspended}")
+            raise
         except EngineInvariantError:
             # A genuinely-unrecoverable violation of the engine's OWN construction invariants (a
             # graph node whose type the engine does not support) — a code/build bug, not a run

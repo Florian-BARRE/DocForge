@@ -57,6 +57,9 @@ from .describe import IoSlot, NodeDescription
 from .enums import NodeType
 from .errors import ErrorPolicy
 
+# ---------------------- Run suspension (control flow) ---------------------- #
+from .suspension import RunSuspended, SuspensionReason
+
 # ---------------------- Execution trace ---------------------- #
 from .execution import ErrorInfo, NodeExecutionRecord, NodeStatus, NodeUsage
 
@@ -108,6 +111,9 @@ __all__ = [
     # classification enums
     "NodeType",
     "ErrorPolicy",
+    # run suspension
+    "RunSuspended",
+    "SuspensionReason",
     # execution trace
     "NodeStatus",
     "ErrorInfo",

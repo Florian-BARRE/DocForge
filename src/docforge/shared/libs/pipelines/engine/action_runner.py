@@ -1,7 +1,8 @@
 # ====== Code Summary ======
 # Runs ONE action node for the engine: resolves its input from the group's bindings, consults the
 # stage-cache seam at a root boundary, runs the node and records the outcome as a NodeExecutionRecord.
-# A wiring miss, an off-type input or a node exception is a FAILED record, never a whole-run crash.
+# A wiring miss, an off-type input or a node exception is a FAILED record, never a whole-run crash;
+# a RunSuspended raised by the node is the one exception let through (control flow, not a failure).
 # The runner is stateless across runs; the trace level lives in the shared TraceCapture.
 
 # ====== Standard Library Imports ======
@@ -21,6 +22,7 @@ from shared_libs.pipelines.base import (
     NodeExecutionRecord,
     NodeOutput,
     NodeStatus,
+    RunSuspended,
 )
 
 # ====== Local Project Imports ======
@@ -105,11 +107,15 @@ class ActionRunner(LoggerClass):
                     score=getattr(cached, "score", None),
                 )
 
-        # 2. Run the node, capturing success or failure.
+        # 2. Run the node, capturing success or failure. A suspension is control flow, not a failure:
+        #    it leaves the node unrecorded and goes up to the engine, which suspends the whole run.
         try:
             node_output: NodeOutput | None = await node.run(node_input)
             status = NodeStatus.SUCCESS
             error = None
+        except RunSuspended as suspended:
+            self.logger.info(f"Node '{node.id}' suspended the run: {suspended}")
+            raise
         except Exception as exc:
             node_output = None
             status = NodeStatus.FAILED

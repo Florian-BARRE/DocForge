@@ -3,9 +3,11 @@
 # skip a job that is already terminal, claim it (job RUNNING, document PROCESSING), rehydrate the
 # inputs (Rehydrator), then EITHER delegate to the replay run (job.replay_from set at admission) OR
 # run the full graph (RunExecutor), translate and persist the delivery (Persister: S3 → Postgres
-# one-tx → Qdrant) and close the job DONE. Every non-success ends in the FailureHandler, which owns
-# the terminal writes: cooperative cancel (no re-raise), hard cancel (shielded write, then re-raise)
-# and any other error (partial tree, both truths FAILED, re-raise so arq accounts the attempt).
+# one-tx → Qdrant) and close the job DONE. A run the engine SUSPENDED (RunSuspended) is parked by the
+# SuspensionHandler (job WAITING, a deferred resume task), never failed. Every other non-success ends
+# in the FailureHandler, which owns the terminal writes: cooperative cancel (no re-raise), hard
+# cancel (shielded write, then re-raise) and any other error (partial tree, both truths FAILED,
+# re-raise so arq accounts the attempt).
 # The replay run is injected (never imported) so the ``ingest`` package and replay.py stay acyclic.
 
 # ====== Standard Library Imports ======
@@ -17,6 +19,7 @@ from typing import Any
 
 # ====== Internal Project Imports ======
 from shared_libs.observability import CorrelationContext
+from shared_libs.pipelines.base import RunSuspended
 from shared_libs.services.db.postgresql.tables import JobStatus
 
 # ====== Local Project Imports ======
@@ -28,6 +31,7 @@ from .persister import Persister
 from .rehydrated_job import ReplayInputs
 from .rehydrator import Rehydrator
 from .run_executor import RunExecutor
+from .suspension_handler import SuspensionHandler
 
 
 class IngestJob:
@@ -51,6 +55,7 @@ class IngestJob:
         self._executor = RunExecutor(services, cache_hook_factory)
         self._persister = Persister(services)
         self._failures = FailureHandler(services)
+        self._suspensions = SuspensionHandler(services, self._failures)
 
     @staticmethod
     def _replay_stage(job: Any) -> str | None:
@@ -126,6 +131,11 @@ class IngestJob:
                 return
 
             await self._run_full(document_id, doc_uuid, job_uuid, rehydrated, force)
+
+        except RunSuspended as suspended:
+            # Not a failure: park the job until the signal's resume time; arq must not retry it.
+            await self._suspensions.on_suspended(ctx, document_id, job_uuid, force, suspended)
+            return
 
         except JobCancelledError as exc:
             await self._failures.on_cooperative_cancel(document_id, job_uuid, exc)

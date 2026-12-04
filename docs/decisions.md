@@ -4,6 +4,18 @@ The technical decisions recorded in this repository (merged pull requests and th
 first, one line each with its reason and its source. Apply them; a change that reverses one is a new
 decision for the maintainer.
 
+## 04/12/2026
+
+- **A suspended run resumes from the start, its finished stages served by the stage cache**: a node
+  raises `RunSuspended` and the engine lets it out of the run, so a wait never leaves a worker slot
+  held for hours; the worker parks the job and queues one resume task deferred to the resume time,
+  under the same deterministic id as the quota resumer's (arq refuses the second, so the two never
+  double a run). Resuming mid-graph was not kept: the stage outputs live in memory, and persisting
+  them would be a second cache. The cost is that a stage the cache does not cover runs again (a ForEach
+  item already described is described again; a memo per item can follow). A ForEach whose item
+  suspends cancels its other items (they would otherwise keep spending unobserved) and resumes at the
+  latest instant among the items that suspended: resuming earlier would be refused again.
+
 ## 03/12/2026
 
 - **A job whose provider quota is exhausted waits (`waiting`) instead of failing**: a quota window of a
