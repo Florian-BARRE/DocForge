@@ -1,0 +1,9 @@
+# The hooks of a task worktree (coding-standards, project-setup.md §3 bis).
+# setup, at creation: instant preparation only. It installs nothing and starts nothing.
+# archive, at removal (`orca worktree rm --run-hooks`): stops what the worktree recorded.
+setupAgentStartupPolicy: wait-for-setup
+scripts:
+  setup: |
+    uv run --no-project scripts/worktree.py setup
+  archive: |
+    uv run --no-project scripts/worktree.py stop
