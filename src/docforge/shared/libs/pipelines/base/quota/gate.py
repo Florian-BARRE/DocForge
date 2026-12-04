@@ -7,6 +7,7 @@
 # call and records nothing, so behaviour is unchanged. One call follows ``admit`` → the request →
 # exactly one of ``observe`` (the provider answered, success or refusal) or ``release`` (no answer).
 # Only a granted call is settled; a deferred call waits, a too-large call fails without being sent.
+# A deferred call says why it waits (QuotaWaitReason): the exhausted quota or a closed time window.
 
 # ====== Standard Library Imports ======
 from abc import ABC, abstractmethod
@@ -14,7 +15,7 @@ from dataclasses import dataclass
 from datetime import datetime
 
 # ====== Internal Project Imports ======
-from .enums import AdmissionOutcome, QuotaDimension, QuotaWindow
+from .enums import AdmissionOutcome, QuotaDimension, QuotaWaitReason, QuotaWindow
 from .key import QuotaKey
 from .rate_limit_headers import RateLimitHeaders
 from .usage import QuotaUsage
@@ -34,6 +35,7 @@ class QuotaAdmission:
         dimension (QuotaDimension | None): The budget that refused the call, when known.
         window (QuotaWindow | None): The window of that budget, when known.
         limit (int | None): For a too-large call, the per-minute token limit it exceeds.
+        reason (QuotaWaitReason | None): Why a deferred call waits; None for any other outcome.
     """
 
     key: QuotaKey
@@ -44,6 +46,7 @@ class QuotaAdmission:
     dimension: QuotaDimension | None = None
     window: QuotaWindow | None = None
     limit: int | None = None
+    reason: QuotaWaitReason | None = None
 
     def __post_init__(self) -> None:
         """Each outcome carries exactly the fields that make sense for it."""
@@ -63,6 +66,8 @@ class QuotaAdmission:
             raise ValueError("A too-large call needs the limit its estimate exceeds.")
         if self.outcome is not AdmissionOutcome.TOO_LARGE and self.limit is not None:
             raise ValueError("Only a too-large call carries a limit.")
+        if (self.outcome is AdmissionOutcome.DEFERRED) != (self.reason is not None):
+            raise ValueError("A deferred call, and only a deferred call, carries a wait reason.")
 
     @property
     def admitted(self) -> bool:
@@ -90,8 +95,9 @@ class QuotaAdmission:
         *,
         dimension: QuotaDimension | None = None,
         window: QuotaWindow | None = None,
+        reason: QuotaWaitReason = QuotaWaitReason.PROVIDER_QUOTA,
     ) -> "QuotaAdmission":
-        """The call must not go out before ``resume_at``."""
+        """The call must not go out before ``resume_at``, for ``reason``."""
         return cls(
             key=key,
             estimate_tokens=estimate_tokens,
@@ -99,6 +105,7 @@ class QuotaAdmission:
             resume_at=resume_at,
             dimension=dimension,
             window=window,
+            reason=reason,
         )
 
     @classmethod

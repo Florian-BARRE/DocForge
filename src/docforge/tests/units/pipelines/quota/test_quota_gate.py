@@ -2,7 +2,8 @@
 # The QuotaGate seam: the no-op default admits every call and records nothing (today's behaviour), the
 # registry installs and resets the process-wide gate, a custom gate plugs in through the contract, and
 # QuotaAdmission has three closed outcomes (granted, deferred, too large: never admissible) and
-# refuses the field combinations that do not fit its outcome.
+# refuses the field combinations that do not fit its outcome; a deferred call, and only it, says why it
+# waits (QuotaWaitReason, the provider's quota by default).
 
 # ====== Standard Library Imports ======
 from datetime import UTC, datetime
@@ -20,6 +21,7 @@ from shared_libs.pipelines.base.quota import (
     QuotaGateRegistry,
     QuotaKey,
     QuotaUsage,
+    QuotaWaitReason,
     QuotaWindow,
     RateLimitHeaders,
 )
@@ -115,6 +117,15 @@ def test_granted_and_deferred_have_their_outcome() -> None:
     deferred = QuotaAdmission.deferred(KEY, 1, RESUME)
     assert deferred.outcome is AdmissionOutcome.DEFERRED
     assert not deferred.admitted
+    assert deferred.reason is QuotaWaitReason.PROVIDER_QUOTA
+    assert QuotaAdmission.granted(KEY, 1).reason is None
+    assert QuotaAdmission.too_large(KEY, 2, 1).reason is None
+
+
+def test_a_deferred_call_carries_the_reason_it_was_given() -> None:
+    window = QuotaAdmission.deferred(KEY, 1, RESUME, reason=QuotaWaitReason.SCHEDULE_WINDOW)
+    assert window.reason is QuotaWaitReason.SCHEDULE_WINDOW
+    assert QuotaWaitReason.SCHEDULE_WINDOW == "schedule_window"
 
 
 _GRANTED = AdmissionOutcome.GRANTED
@@ -128,6 +139,9 @@ _TOO_LARGE = AdmissionOutcome.TOO_LARGE
         {"outcome": _DEFERRED},
         {"outcome": _DEFERRED, "resume_at": datetime(2026, 12, 3)},
         {"outcome": _DEFERRED, "resume_at": RESUME, "reservation_id": "r-1"},
+        {"outcome": _DEFERRED, "resume_at": RESUME},  # no reason
+        {"outcome": _GRANTED, "reason": QuotaWaitReason.PROVIDER_QUOTA},
+        {"outcome": _TOO_LARGE, "limit": 0, "reason": QuotaWaitReason.PROVIDER_QUOTA},
         {"outcome": _GRANTED, "resume_at": RESUME},
         {"outcome": _GRANTED, "estimate_tokens": -1},
         {"outcome": _GRANTED, "limit": 10},

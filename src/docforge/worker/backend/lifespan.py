@@ -20,6 +20,7 @@ from redis.asyncio import Redis
 from config import RUNTIME_CONFIG
 from shared_libs.observability import ConfigDumpHelpers, CorrelationContext
 from shared_libs.pipelines.base import ProviderLimiterRegistry
+from shared_libs.pipelines.base.quota import QuotaGateRegistry
 from shared_libs.pipelines.ingest.nodes.parse.parser.docling_base.subprocess import (
     ContainerMemoryBudget,
     ParseMemoryFallback,
@@ -46,6 +47,7 @@ from .libs.jobs import (
     TransferSettings,
 )
 from .libs.limiter import RedisProviderLimiter
+from .libs.quota_ledger import REDIS_TIMEOUT_SECONDS, RedisQuotaLedger
 from .libs.runner import PipelineRunner
 
 # Total number of startup steps — update when adding/removing steps.
@@ -220,6 +222,23 @@ async def startup(ctx: dict[str, Any]) -> None:
             )
         )
 
+    # 4a'''. Shared provider-quota ledger — install the Redis budget the quota-aware provider calls
+    #     consult (pure nodes see only the QuotaGate interface; unbound they get the no-op). Its own
+    #     client, with socket timeouts: a slow Redis makes the ledger fail open, never hang a call.
+    #     The write check warns when the Redis ACL refuses the ledger's keys (it then fails open).
+    if RUNTIME_CONFIG.WORKER_QUOTA_LEDGER_ENABLED:
+        CONTEXT.quota_redis = Redis.from_url(
+            RUNTIME_CONFIG.REDIS_URL,
+            socket_timeout=REDIS_TIMEOUT_SECONDS,
+            socket_connect_timeout=REDIS_TIMEOUT_SECONDS,
+        )
+        ledger = RedisQuotaLedger(
+            CONTEXT.quota_redis,
+            reservation_seconds=RUNTIME_CONFIG.WORKER_QUOTA_RESERVATION_SECONDS,
+        )
+        await ledger.check_writable()
+        QuotaGateRegistry.install(ledger)
+
     # 4b. Reclaim this worker's orphaned RUNNING jobs from a previous incarnation (hot-reload/crash):
     #     a just-started process owns no in-flight task, so any RUNNING row still stamped with our
     #     worker_id is dead — fail it now so the "stalled" pile-up clears instantly instead of lingering
@@ -268,6 +287,9 @@ async def shutdown(ctx: dict[str, Any]) -> None:
     ProviderLimiterRegistry.reset()
     if hasattr(CONTEXT, "limiter_redis"):
         await CONTEXT.limiter_redis.aclose()
+    QuotaGateRegistry.reset()
+    if hasattr(CONTEXT, "quota_redis"):
+        await CONTEXT.quota_redis.aclose()
     # Close the pooled provider HTTP clients the nodes kept alive for connection reuse.
     await HttpClientPool.shutdown()
     # Close the pooled LangChain clients (hosted LLM/VLM/embed) kept alive for connection reuse.

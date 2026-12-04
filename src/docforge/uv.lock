@@ -994,6 +994,7 @@ dependencies = [
     { name = "snowballstemmer" },
     { name = "sqlalchemy", extra = ["asyncio"] },
     { name = "tiktoken" },
+    { name = "tzdata" },
 ]
 
 [package.optional-dependencies]
@@ -1055,6 +1056,7 @@ requires-dist = [
     { name = "torch", marker = "extra == 'gpu'", index = "https://download.pytorch.org/whl/cu126", conflict = { package = "docforge", extra = "gpu" } },
     { name = "torchvision", marker = "extra == 'cpu'", index = "https://download.pytorch.org/whl/cpu", conflict = { package = "docforge", extra = "cpu" } },
     { name = "torchvision", marker = "extra == 'gpu'", index = "https://download.pytorch.org/whl/cu126", conflict = { package = "docforge", extra = "gpu" } },
+    { name = "tzdata", specifier = ">=2026.6" },
 ]
 provides-extras = ["cpu", "gpu"]
 
