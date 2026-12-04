@@ -9,7 +9,10 @@
 from .failure_category import FailureCategory
 
 # Explicit name → category table. Project errors, the reason codes the reaper and the cancel path
-# stamp, and the transport / provider SDK errors the nodes let through (httpx, openai).
+# stamp, and the transport / provider SDK errors the nodes let through (httpx, openai). A LangChain
+# chat model re-raises the openai errors as its own subclasses (langchain_openai's ``OpenAI*Error``):
+# each is listed with the category of its openai base, so a job failed through LangChain is served
+# its provider category, not ``internal`` (a structure test pins the pairing).
 _BY_ERROR_TYPE: dict[str, FailureCategory] = {
     # Provider unreachable / not ready.
     "PreflightError": FailureCategory.PROVIDER_UNREACHABLE,
@@ -22,18 +25,23 @@ _BY_ERROR_TYPE: dict[str, FailureCategory] = {
     "NetworkError": FailureCategory.PROVIDER_UNREACHABLE,
     "RemoteProtocolError": FailureCategory.PROVIDER_UNREACHABLE,
     "APIConnectionError": FailureCategory.PROVIDER_UNREACHABLE,
+    "OpenAIConnectionError": FailureCategory.PROVIDER_UNREACHABLE,
     # Credentials refused.
     "EndpointAuthError": FailureCategory.PROVIDER_AUTH_FAILED,
     "AuthenticationError": FailureCategory.PROVIDER_AUTH_FAILED,
     "PermissionDeniedError": FailureCategory.PROVIDER_AUTH_FAILED,
+    "OpenAIAuthenticationError": FailureCategory.PROVIDER_AUTH_FAILED,
+    "OpenAIPermissionDeniedError": FailureCategory.PROVIDER_AUTH_FAILED,
     "ProviderQuotaDeniedError": FailureCategory.PROVIDER_AUTH_FAILED,
     # Provider refusals no wait lifts (quota-aware calls).
     "ProviderBillingError": FailureCategory.PROVIDER_BILLING,
     "ProviderRequestTooLargeError": FailureCategory.PROVIDER_REQUEST_TOO_LARGE,
     # Provider overloaded / rate-limited.
     "RateLimitError": FailureCategory.PROVIDER_BUSY,
+    "OpenAIRateLimitError": FailureCategory.PROVIDER_BUSY,
     "QueryEncodeError": FailureCategory.PROVIDER_BUSY,
     "InternalServerError": FailureCategory.PROVIDER_BUSY,
+    "OpenAIAPIError": FailureCategory.PROVIDER_BUSY,
     # Time limits.
     "TimeoutError": FailureCategory.TIMEOUT,
     "ConnectTimeout": FailureCategory.TIMEOUT,
@@ -41,6 +49,7 @@ _BY_ERROR_TYPE: dict[str, FailureCategory] = {
     "WriteTimeout": FailureCategory.TIMEOUT,
     "PoolTimeout": FailureCategory.TIMEOUT,
     "APITimeoutError": FailureCategory.TIMEOUT,
+    "OpenAITimeoutError": FailureCategory.TIMEOUT,
     "ProviderSlotTimeout": FailureCategory.TIMEOUT,
     "job_timeout_exceeded": FailureCategory.TIMEOUT,
     # Cancellation.

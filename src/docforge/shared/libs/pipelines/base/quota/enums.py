@@ -97,6 +97,21 @@ class QuotaWaitReason(StrEnum):
     SCHEDULE_WINDOW = "schedule_window"
 
 
+class WaitScopeKey(StrEnum):
+    """
+    The keys a parked job's wait scope may hold: the closed set written and served.
+
+    Attributes:
+        MODEL: The model name configured on the node (a short name, never a URL).
+        DIMENSION: The budget that ran out (a ``QuotaDimension`` value).
+        WINDOW: The window it resets over (a ``QuotaWindow`` value).
+    """
+
+    MODEL = "model"
+    DIMENSION = "dimension"
+    WINDOW = "window"
+
+
 class QuotaMode(StrEnum):
     """
     Whether a node's provider calls are quota-aware.
@@ -118,4 +133,5 @@ __all__ = [
     "QuotaWaitReason",
     "QuotaWindow",
     "RefusalClass",
+    "WaitScopeKey",
 ]

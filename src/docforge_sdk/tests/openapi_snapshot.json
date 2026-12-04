@@ -10995,7 +10995,7 @@
                         },
                         "type": "object",
                         "title": "Scope",
-                        "description": "What the wait is about \u2014 short codes and names only, e.g. 'model' (the model name configured on the node), 'dimension' (requests or tokens) and 'window' (minute or day). Never a URL, a key or a provider message."
+                        "description": "What the wait is about \u2014 a closed set: 'model' (the model name configured on the node), 'dimension' ('requests' or 'tokens') and 'window' ('minute' or 'day'). Never a URL, a host, a key or a provider message."
                     }
                 },
                 "type": "object",
@@ -11003,7 +11003,7 @@
                     "reason"
                 ],
                 "title": "JobWait",
-                "description": "Why and until when a WAITING job is parked; set only while the job's status is ``waiting``.\n\nAttributes:\n    reason (str): The fixed reason code: provider_quota, provider_busy or schedule_window.\n    resume_at (datetime | None): When the job is due again (UTC).\n    since (datetime | None): When the job's FIRST wait started (the base of the wait ceiling).\n    count (int): How many times the job waited (this wait included).\n    stage (str | None): The pipeline stage the job stopped in.\n    scope (dict[str, str]): What the wait is about: short codes and names only (e.g. ``model``,\n        ``dimension``, ``window``), never a URL or a key."
+                "description": "Why and until when a WAITING job is parked; set only while the job's status is ``waiting``.\n\nAttributes:\n    reason (str): The fixed reason code: provider_quota, provider_busy or schedule_window.\n    resume_at (datetime | None): When the job is due again (UTC).\n    since (datetime | None): When the job's FIRST wait started (the base of the wait ceiling).\n    count (int): How many times the job waited (this wait included).\n    stage (str | None): The pipeline stage the job stopped in.\n    scope (dict[str, str]): What the wait is about: ``model``, ``dimension``, ``window`` only."
             },
             "KeyInfo": {
                 "properties": {

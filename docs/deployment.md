@@ -133,7 +133,10 @@ The lost-queued pass reads the queue with `ZCARD` and `ZRANGE` on `arq:queue`, t
 and `MGET` on the `arq:job:*` definitions, in chunks of 200, skipping any definition over 16 KiB. A
 Redis that restricts commands (an ACL, a managed offering) must allow these four for the worker's user,
 on top of what arq itself needs. A queue deeper than 50 000 members, or a Redis error, skips the pass
-for that tick; the other reaper passes still run.
+for that tick; the other reaper passes still run. The API reads the queue depth with `ZCOUNT` on `arq:queue` (every bulk
+upload's admission and every `/metrics` scrape): its Redis user must be allowed `ZCOUNT` too. Refused,
+both fail open with a warning in the API logs, and the bulk admission then stops refusing a saturated
+queue.
 
 A job parked `waiting` (its provider quota is exhausted) holds no queue message of its own while it
 waits, only the deferred task that resumes it. No reaper pass fails it for its silence; the reaper's

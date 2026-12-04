@@ -100,25 +100,67 @@ def test_an_unknown_stored_reason_is_served_as_unknown_never_as_its_text() -> No
     assert _FAKE_KEY not in wait.model_dump_json()
 
 
-def test_scope_and_stage_entries_that_are_not_short_codes_are_dropped() -> None:
+def test_only_the_closed_scope_set_is_served() -> None:
     row = _waiting_job(
         wait_scope={
             "model": "mistralai/Ministral-3-8B",
-            "base_url": "https://user:pw@10.0.3.7:8000/v1",
-            "api_key": _FAKE_KEY + " (raw)",
-            "bad key": "x",
-            "count": 3,
+            "dimension": "tokens",
+            "window": "day",
+            "api_key": _FAKE_KEY,
+            "base_url": "10.0.3.7:8000/v1",
+            "host": "internal-llm.corp.local:8443",
+            "Token": "ghp_x",
         },
-        wait_stage="enrich at http://10.0.3.7",
+        wait_stage="enrich",
     )
     wait = JobWait.from_row(row)
 
     assert wait is not None
-    assert wait.scope == {"model": "mistralai/Ministral-3-8B"}
-    assert wait.stage is None
+    assert wait.scope == {
+        "model": "mistralai/Ministral-3-8B",
+        "dimension": "tokens",
+        "window": "day",
+    }
+    assert wait.stage == "enrich"
+
+
+@pytest.mark.parametrize(
+    "scope",
+    [
+        {"model": _FAKE_KEY},
+        {"model": "10.0.3.7:8000/v1"},
+        {"model": "internal-llm.corp.local:8443"},
+        {"model": "https://user:pw@10.0.3.7:8000/v1"},
+        {"model": "m (raw text)"},
+        {"dimension": "10.0.3.7:8000/v1"},
+        {"window": "week"},
+        {"api_key": "m"},
+        {"count": 3},
+    ],
+)
+def test_a_scope_entry_outside_the_closed_set_is_dropped(scope) -> None:
+    wait = JobWait.from_row(_waiting_job(wait_scope=scope))
+
+    assert wait is not None
+    assert wait.scope == {}
     served = wait.model_dump_json()
-    for fragment in ("10.0.3.7", _FAKE_KEY, "://"):
+    for fragment in ("10.0.3.7", _FAKE_KEY, "corp.local", "://"):
         assert fragment not in served
+
+
+@pytest.mark.parametrize(
+    "stage", ["10.0.3.7:8000", "internal-llm.corp.local:8443", _FAKE_KEY.upper(), "Enrich at x", ""]
+)
+def test_a_stage_that_is_not_a_stage_id_is_dropped(stage) -> None:
+    wait = JobWait.from_row(_waiting_job(wait_stage=stage))
+
+    assert wait is not None and wait.stage is None
+
+
+def test_model_names_with_an_org_or_a_tag_are_served() -> None:
+    for model in ("openweight-medium", "google/gemma-4-31B-it", "llama3:8b", "gpt-4o-mini"):
+        wait = JobWait.from_row(_waiting_job(wait_scope={"model": model}))
+        assert wait is not None and wait.scope == {"model": model}
 
 
 def test_a_malformed_scope_column_reads_as_empty() -> None:
@@ -126,7 +168,7 @@ def test_a_malformed_scope_column_reads_as_empty() -> None:
 
     assert wait is not None
     assert wait.scope == {}
-    assert wait.count == 0
+    assert wait.count == 1  # a waiting job has waited at least once
 
 
 # ── the job poll model and the SSE frame ─────────────────────────────────────────────────────────
@@ -257,3 +299,19 @@ async def test_the_arq_depth_counts_only_the_members_due_now(monkeypatch) -> Non
     assert await client.queue_depth() == 5
     pool.zcount.assert_awaited_once_with(default_queue_name, "-inf", 1_000)
     pool.zcard.assert_not_awaited()
+
+
+async def test_the_arq_depth_leaves_out_a_deferred_task(monkeypatch) -> None:
+    """With arq's own enqueue: one job due now and one deferred an hour give a depth of 1."""
+    import fakeredis  # noqa: PLC0415
+    from arq.connections import ArqRedis  # noqa: PLC0415
+
+    fake = fakeredis.FakeAsyncRedis()
+    pool = ArqRedis(connection_pool=fake.connection_pool)
+    await pool.enqueue_job("ingest_document", "due")
+    await pool.enqueue_job("ingest_document", "parked", _defer_by=3600)
+    client = QueueClient("redis://localhost:6379/0", job_expires_seconds=60)
+    monkeypatch.setattr(client, "_QueueClient__get_pool", AsyncMock(return_value=pool))
+
+    assert await pool.zcard(default_queue_name) == 2
+    assert await client.queue_depth() == 1
