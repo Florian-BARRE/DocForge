@@ -29,7 +29,7 @@ export function QueueStatusTile() {
       value={depth.pending}
       label="Pending jobs"
       tone={depth.pending > 0 ? "warn" : "neutral"}
-      caption={`${depth.running} running — see Fleet`}
+      caption={`${depth.running} running${depth.waiting ? ` · ${depth.waiting} waiting` : ""} — see Fleet`}
       onClick={() => navigate({ name: "fleet" })}
     />
   );

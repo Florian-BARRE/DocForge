@@ -1,7 +1,7 @@
 // ====== Code Summary ======
-// The document's landing tab — the full "System metadata" picture (everything DocForge derives),
-// the download/view actions, and the resolved metadata table (declared + generated values, each
-// tagged with who filled it).
+// The document's landing tab — why a run failed or waits (when it did), the full "System metadata"
+// picture (everything DocForge derives), the download/view actions, and the resolved metadata table
+// (declared + generated values, each tagged with who filled it).
 
 import type { DocumentDetail, PageInfo } from "../../../api/explorer";
 import { theme } from "../../../theme";
@@ -9,6 +9,7 @@ import type { FieldSpec } from "../../../api/collections";
 import { MetadataSection } from "../metadata/edit/MetadataSection";
 import type { DraftValues } from "../metadata/edit/metadataDraft";
 import { DocumentFailureBanner } from "./DocumentFailureBanner";
+import { DocumentWaitBanner } from "./DocumentWaitBanner";
 import { DownloadsPanel } from "./DownloadsPanel";
 import { SystemMetadataPanel } from "./SystemMetadataPanel";
 
@@ -36,6 +37,7 @@ export function OverviewTab({ document, pages, collectionId, onMetadataSaved }: 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: theme.space.l }}>
       <DocumentFailureBanner document={document} collectionId={collectionId} />
+      <DocumentWaitBanner document={document} collectionId={collectionId} />
       <section style={sectionStyle}>
         <h2 style={sectionTitleStyle}>System metadata</h2>
         <SystemMetadataPanel document={document} pages={pages} />

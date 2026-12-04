@@ -66,6 +66,8 @@ export function deriveJobProgress(
   now: number,
 ): JobProgress {
   const running = !TERMINAL.has(job.status);
+  // A parked job is live but not working: no stage is open, so no ETA nor "running long" either.
+  const working = running && job.status !== "waiting";
 
   // The currently-open trace row for the active stage (worker writes it on START) gives the real
   // stage-start time — elapsed-in-stage vs. the collection average is the "running long" signal.
@@ -73,12 +75,12 @@ export function deriveJobProgress(
     ? [...timeline].reverse().find((e) => e.stage === job.current_stage && e.started_at && !e.finished_at)
     : undefined;
   const elapsedInStageSeconds =
-    running && activeStageEvent?.started_at
+    working && activeStageEvent?.started_at
       ? (now - new Date(activeStageEvent.started_at).getTime()) / 1000
       : null;
   const avgStageSeconds = job.current_stage ? stageSeconds[job.current_stage] : undefined;
   const runningLong =
-    running &&
+    working &&
     elapsedInStageSeconds !== null &&
     avgStageSeconds !== undefined &&
     avgStageSeconds > 0 &&
@@ -88,7 +90,7 @@ export function deriveJobProgress(
   const finishedStages = new Set(
     timeline.filter((e) => EVENT_FINISHED.has(e.status)).map((e) => e.stage),
   );
-  const etaSeconds = running
+  const etaSeconds = working
     ? Object.entries(stageSeconds)
         .filter(([stage]) => !finishedStages.has(stage))
         .reduce((sum, [, seconds]) => sum + seconds, 0)

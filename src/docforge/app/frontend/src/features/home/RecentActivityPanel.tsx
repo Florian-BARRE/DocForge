@@ -47,7 +47,7 @@ function RecentActivityRow({ job }: RecentActivityRowProps) {
         <span style={{ color: theme.color.text, fontSize: theme.font.size.s, fontWeight: theme.font.weight.semibold, overflowWrap: "anywhere" }}>
           {jobDisplayName(job)}
         </span>
-        <JobStatusChip status={job.status} />
+        <JobStatusChip status={job.status} wait={job.wait} />
       </div>
       <span style={{ color: theme.color.mute, fontSize: theme.font.size.xs }}>
         {job.collection_name ?? "unknown collection"} · <span style={{ fontFamily: theme.font.mono }}>{humanizeAgo(job.updated_at)}</span>

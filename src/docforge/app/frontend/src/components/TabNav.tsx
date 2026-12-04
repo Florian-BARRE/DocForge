@@ -67,7 +67,7 @@ function Tab<K extends string>({ navId, itemKey, label, isActive, isGroup, panel
       onMouseEnter={() => setHover(true)}
       onMouseLeave={() => setHover(false)}
       style={{
-        background: "none", border: "none", cursor: "pointer",
+        background: "none", border: "none", cursor: "pointer", flexShrink: 0, whiteSpace: "nowrap",
         padding: `${theme.space.s}px 2px`, marginBottom: -1, color,
         borderBottom: `2px solid ${isActive ? theme.color.accent : hover ? theme.color.line : "transparent"}`,
         fontSize: theme.font.size.m, fontWeight: isActive ? 600 : 400,
@@ -84,7 +84,8 @@ export function TabNav<K extends string>({ tabs, active, onSelect, navId, ariaLa
   const roving = useRovingTabIndex(order, onSelect);
 
   return (
-    <div role={role} aria-label={ariaLabel} style={{ display: "flex", gap: theme.space.l, borderBottom: `1px solid ${theme.color.line}` }}>
+    // A strip wider than a narrow screen scrolls sideways instead of hiding its last tabs.
+    <div role={role} aria-label={ariaLabel} style={{ display: "flex", gap: theme.space.l, borderBottom: `1px solid ${theme.color.line}`, overflowX: "auto", scrollbarWidth: "thin" }}>
       {tabs.map((tab) => (
         <Tab
           key={tab.key}

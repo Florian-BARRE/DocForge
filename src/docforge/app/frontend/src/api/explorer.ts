@@ -5,18 +5,18 @@
 
 import type { FieldOrigin } from "./collections";
 import { apiFetch, apiFetchBlob, jsonInit } from "./http";
-import type { JobEvent } from "./jobs";
+import type { JobEvent, JobWait } from "./jobs";
 
 const DOCUMENTS_BASE = "/api/v1/documents";
 const COLLECTIONS_BASE = "/api/v1/collections";
 const BLOBS_BASE = "/api/v1/blobs";
 const CHUNKS_BASE = "/api/v1/chunks";
 
-export type DocumentStatus = "pending" | "processing" | "done" | "failed" | "cancelled";
+export type DocumentStatus = "pending" | "processing" | "waiting" | "done" | "failed" | "cancelled";
 
 /** Every `DocumentStatus` value, single-sourced so a status filter/enum control never drifts from
  *  the type above (the corpus grid's status column and the estimate subset filter both use it). */
-export const DOCUMENT_STATUSES: DocumentStatus[] = ["pending", "processing", "done", "failed", "cancelled"];
+export const DOCUMENT_STATUSES: DocumentStatus[] = ["pending", "processing", "waiting", "done", "failed", "cancelled"];
 export type SourceKind = "digital_born" | "scanned" | "mixed";
 export type EnrichmentKind = "classify" | "ocr" | "vlm" | "chart_to_data" | "table_summary";
 export type EnrichmentStatus = "ok" | "failed" | "skipped";
@@ -88,6 +88,8 @@ export interface DocumentDetail {
   /** Why ingestion did not succeed (the failing job's error), surfaced on a failed/cancelled
    *  document; null when it did not fail. */
   failure_reason: string | null;
+  /** Why and until when the ingestion is parked — set only while `status` is `waiting`. */
+  wait?: JobWait | null;
   /** Whether the document is actually retrievable right now — enabled AND fully ingested AND not
    *  known-empty. A failed or 0-chunk document is never searchable, regardless of `enabled`. */
   searchable: boolean;
