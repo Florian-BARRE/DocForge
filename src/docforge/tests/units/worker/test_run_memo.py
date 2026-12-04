@@ -6,6 +6,8 @@
 # memo is scoped to its job and to the pipeline it ran (another job or an edited pipeline starts
 # afresh), served outputs are not counted as new, the bounds hold, and a store or load error degrades
 # to "nothing kept" (progress 0), never to a failed run. A hook without the memo never sees a recall.
+# Housekeeping: a resume whose last memo is missing falls back to the latest earlier one, a stored
+# memo drops the earlier ones, ``discard`` drops them all, and a delete error is only logged.
 
 # ====== Standard Library Imports ======
 import asyncio
@@ -113,6 +115,8 @@ class MemoryArtifactCache:
         self.blobs: dict[str, bytes] = {}
         self.fail_store = False
         self.fail_load = False
+        self.fail_forget = False
+        self.forgotten: list[str] = []
 
     async def lookup(self, key: str):
         return self.rows.get(key)
@@ -130,6 +134,13 @@ class MemoryArtifactCache:
 
     async def record_hit(self, key: str) -> None:
         return None
+
+    async def forget(self, keys) -> None:
+        if self.fail_forget:
+            raise ConnectionError("database down")
+        self.forgotten.extend(keys)
+        for key in keys:
+            self.rows.pop(key, None)
 
 
 def _graph(quota: Quota) -> Group:
@@ -264,3 +275,37 @@ def test_a_hook_without_the_memo_never_sees_a_recall() -> None:
     asyncio.run(FlowEngine().execute(_graph(quota), {}, cache_hook=hook))
 
     assert hook.calls == [] and quota.paid == 4
+
+
+def test_a_missing_last_memo_falls_back_to_the_latest_earlier_one() -> None:
+    """The wait-2 memo is gone (evicted, or its write failed): the resume is served wait 1's."""
+    cache, job_id = MemoryArtifactCache(), uuid.uuid4()
+    asyncio.run(_run_one_day(cache, Quota(per_day=2), job_id, wait_count=0))
+    quota = Quota(per_day=2)
+
+    finished, kept = asyncio.run(_run_one_day(cache, quota, job_id, wait_count=2))
+
+    assert (finished, kept, quota.paid) == (True, 2, 2)
+
+
+def test_a_stored_memo_drops_the_earlier_ones_and_discard_drops_the_last() -> None:
+    cache, job_id = MemoryArtifactCache(), uuid.uuid4()
+    asyncio.run(_run_one_day(cache, Quota(per_day=1), job_id, wait_count=0))
+    first = set(cache.rows)
+
+    asyncio.run(_run_one_day(cache, Quota(per_day=1), job_id, wait_count=1))
+
+    assert len(cache.rows) == 1 and not first & set(cache.rows)
+    asyncio.run(_memo(cache, job_id, wait_count=2).discard())
+    assert cache.rows == {}
+
+
+def test_a_delete_error_is_only_logged() -> None:
+    cache, job_id = MemoryArtifactCache(), uuid.uuid4()
+    asyncio.run(_run_one_day(cache, Quota(per_day=1), job_id, wait_count=0))
+    cache.fail_forget = True
+
+    _, kept = asyncio.run(_run_one_day(cache, Quota(per_day=1), job_id, wait_count=1))
+    asyncio.run(_memo(cache, job_id, wait_count=2).discard())
+
+    assert kept == 1 and len(cache.rows) == 2

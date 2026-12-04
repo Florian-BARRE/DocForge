@@ -7,7 +7,8 @@
 # SuspensionHandler (job WAITING, a deferred resume task), never failed. Every other non-success ends
 # in the FailureHandler, which owns the terminal writes: cooperative cancel (no re-raise), hard
 # cancel (shielded write, then re-raise) and any other error (partial tree, both truths FAILED,
-# re-raise so arq accounts the attempt).
+# re-raise so arq accounts the attempt). Once the job ended (done, failed, cooperatively cancelled), its
+# resume memo is dropped from the artifact cache.
 # The replay run is injected (never imported) so the ``ingest`` package and replay.py stay acyclic.
 
 # ====== Standard Library Imports ======
@@ -146,9 +147,11 @@ class IngestJob:
                 await self._replay_run.execute(
                     ReplayInputs.from_rehydrated(job_uuid, rehydrated, replay_from, replay_hook)
                 )
+                await self._discard(memo)
                 return
 
             await self._run_full(document_id, doc_uuid, job_uuid, rehydrated, force, memo)
+            await self._discard(memo)
 
         except RunSuspended as suspended:
             # Not a failure: keep what the run paid for, then park the job until the signal's resume
@@ -166,6 +169,7 @@ class IngestJob:
 
         except JobCancelledError as exc:
             await self._failures.on_cooperative_cancel(document_id, job_uuid, exc)
+            await self._discard(memo)
             return
 
         except asyncio.CancelledError:
@@ -174,7 +178,14 @@ class IngestJob:
 
         except Exception as exc:
             await self._failures.on_failure(document_id, doc_uuid, job_uuid, replay_from, exc)
+            await self._discard(memo)
             raise
+
+    @staticmethod
+    async def _discard(memo: Any | None) -> None:
+        """Drop the job's resume memo once it ended (a hard cancel leaves it to the cache GC)."""
+        if memo is not None:
+            await memo.discard()
 
     async def _run_full(
         self,
