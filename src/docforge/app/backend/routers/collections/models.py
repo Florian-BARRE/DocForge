@@ -135,15 +135,17 @@ class CollectionContractModel(BaseModel):
             "store (opt-in, clamped by the operator ceiling WORKER_TRACE_MAX_VERBOSITY)."
         ),
     )
-    preset: Literal["standard", "light", "ocr_scan", "high_precision"] | None = Field(
+    preset: Literal["standard", "light", "ocr_scan", "high_precision", "albert"] | None = Field(
         default=None,
         description=(
             "Stock INGESTION-blob selector used ONLY when ``pipeline`` is omitted. 'standard' (the "
             "default full pipeline), 'light' (a fast, local, free core — no figure enrich, "
-            "contextualise or metagen), 'ocr_scan' (a local OCR pass for scanned/image documents) "
-            "or 'high_precision' (finer chunks for sharper hybrid retrieval). Every preset keeps "
-            "provider-hosted stages off. Discover the full list (label + rationale) via "
-            "GET /pipelines/ingest → presets. An explicit ``pipeline`` always wins over this."
+            "contextualise or metagen), 'ocr_scan' (a local OCR pass for scanned/image documents), "
+            "'high_precision' (finer chunks for sharper hybrid retrieval) or 'albert' (figure "
+            "enrichment and metadata generation on Albert API's model aliases, quota-aware; set the "
+            "key before ingesting). Every other preset keeps provider-hosted stages off. Discover "
+            "the full list (label + rationale) via GET /pipelines/ingest → presets. An explicit "
+            "``pipeline`` always wins over this."
         ),
     )
     search_preset: Literal["hybrid", "hybrid_rerank", "dense_only"] | None = Field(

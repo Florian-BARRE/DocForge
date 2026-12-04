@@ -31,6 +31,11 @@ MODEL_PRICING: dict[str, tuple[float, float]] = {
     "gpt-5.6-sol": (4.00, 20.00),
     "gpt-5.6-terra": (2.00, 12.00),
     "gpt-5.6-luna": (0.20, 1.20),
+    # Albert API's chat aliases: free for its users (its public price list reads "gratuit" and every
+    # answer's usage carries cost 0), so a collection on Albert meters 0, not "—". Read 2026-12-04.
+    "openweight-large": (0.0, 0.0),
+    "openweight-medium": (0.0, 0.0),
+    "openweight-small": (0.0, 0.0),
 }
 
 # Embedding model id → USD per 1M tokens (a single input rate; embeddings have no completion side).

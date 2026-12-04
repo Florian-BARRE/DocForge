@@ -2,10 +2,11 @@
 // Regression test for round-4 T2: `isSecretFieldName` must mask real credentials only, never a
 // field whose name merely CONTAINS a secret-sounding substring — the exact bug that masked the
 // Chunk step's `tokenizer_encoding` (a public tiktoken encoding name, e.g. `cl100k_base`) as a
-// password field.
+// password field. Also pins the starting-pipeline help: it must not promise "no paid API calls" for
+// the Albert recipe, whose hosted stages are on and need a key.
 
 import { describe, expect, it } from "vitest";
-import { isSecretFieldName } from "./fieldLabels";
+import { humanizeFieldHelp, isSecretFieldName } from "./fieldLabels";
 
 describe("isSecretFieldName — exact-leaf allowlist, not substring matching", () => {
   it("masks every known real secret leaf (mirrors backend SECRET_FIELDS)", () => {
@@ -26,5 +27,13 @@ describe("isSecretFieldName — exact-leaf allowlist, not substring matching", (
     expect(isSecretFieldName("token_count")).toBe(false);
     expect(isSecretFieldName("max_tokens")).toBe(false);
     expect(isSecretFieldName("secret_score_label")).toBe(false);
+  });
+});
+
+describe("starting pipeline help", () => {
+  it("names Albert as the recipe that calls a hosted API and needs a key", () => {
+    const help = humanizeFieldHelp("preset", "backend text") ?? "";
+    expect(help).toContain("Every recipe but Albert");
+    expect(help).toContain("API key");
   });
 });

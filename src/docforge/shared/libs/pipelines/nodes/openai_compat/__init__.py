@@ -18,7 +18,7 @@ from .quota_errors import (
     ProviderRequestTooLargeError,
 )
 from .refusal_signal import DEFAULT_QUOTA_WAIT_SECONDS, ProviderRefusalSignal
-from .token_estimate import ChatTokenEstimate
+from .token_estimate import IMAGE_TOKENS, ChatTokenEstimate
 
 # ------------------- Public API ------------------- #
 __all__ = [
@@ -42,6 +42,7 @@ __all__ = [
     "ProviderQuotaDeniedError",
     "ProviderRequestTooLargeError",
     "ChatTokenEstimate",
+    "IMAGE_TOKENS",
     "DEFAULT_QUOTA_WAIT_SECONDS",
     "ProviderRefusalSignal",
 ]

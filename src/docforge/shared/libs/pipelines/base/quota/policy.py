@@ -6,7 +6,10 @@
 # off, every response's rate-limit headers feed the shared budget, a refusal waits in place up to
 # ``max_inline_wait_seconds`` and suspends the run beyond it, and ``allowed_hours`` restricts the calls
 # to a daily window. QuotaPolicyField is the mixin a node config adds to carry one: absent from the
-# stored blob while unset, so existing blobs, presets and their hashes are unchanged.
+# stored blob while unset, so existing blobs, presets and their hashes are unchanged. It also refuses
+# a config whose smallest possible request (its completion cap, plus an image for a vision node)
+# already exceeds the declared per-minute token limit: every call would be refused as too large, so
+# the blob is rejected when it is written, not at the first document.
 
 # ====== Third-Party Library Imports ======
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -90,6 +93,30 @@ class QuotaPolicyField(BaseModel):
         exclude_if=lambda value: value is None,
         description="Quota behaviour of this node's provider calls; unset = mode off.",
     )
+
+    def quota_request_floor(self) -> int:
+        """
+        The fewest tokens one call of this node counts, whatever its input (default: unknown, 0).
+
+        A node whose config fixes a completion cap overrides it; the provider reserves that cap in
+        full, so no request of the node can count less.
+
+        Returns:
+            int: The tokens every call counts at least.
+        """
+        return 0
+
+    @model_validator(mode="after")
+    def _floor_fits_the_minute_limit(self) -> "QuotaPolicyField":
+        """Refuse a node whose every call is larger than the declared per-minute token limit."""
+        limit = self.quota.minute_token_limit if self.quota is not None else None
+        floor = self.quota_request_floor()
+        if limit is not None and floor > limit:
+            raise ValueError(
+                f"every call of this node counts at least {floor} tokens (its completion cap), "
+                f"above quota.minute_token_limit={limit}: lower max_tokens or raise the limit."
+            )
+        return self
 
 
 __all__ = ["MAX_INLINE_WAIT_SECONDS", "QuotaPolicy", "QuotaPolicyField"]
