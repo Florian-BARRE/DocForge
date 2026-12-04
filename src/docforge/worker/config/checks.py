@@ -27,7 +27,8 @@ class WorkerConfigChecks:
 
         Raises:
             ValueError: When the reaper threshold is under a minute, the default job timeout exceeds
-                the hard ceiling, or the transfer-reap horizon sits below arq's job_timeout ceiling.
+                the hard ceiling, the transfer-reap horizon sits below arq's job_timeout ceiling, or
+                the stalled-wait limit is under 1.
         """
         # 1. The reaper threshold: below a minute it would race legitimate short runs.
         if config.WORKER_REAP_STALE_SECONDS < _MIN_REAP_STALE_SECONDS:
@@ -58,6 +59,13 @@ class WorkerConfigChecks:
                 "(WORKER_JOB_TIMEOUT_MAX_SECONDS + WORKER_JOB_TIMEOUT_GRACE_SECONDS) so a legitimately "
                 f"long transfer is never falsely reaped (got "
                 f"{config.WORKER_TRANSFER_REAP_STALE_SECONDS} < {arq_job_ceiling})."
+            )
+
+        # 4. At least one stalled wait: 0 would fail every job at its first wait.
+        if config.WORKER_QUOTA_MAX_STALLED_WAITS < 1:
+            raise ValueError(
+                "WORKER_QUOTA_MAX_STALLED_WAITS must be >= 1 "
+                f"(got {config.WORKER_QUOTA_MAX_STALLED_WAITS})."
             )
 
 

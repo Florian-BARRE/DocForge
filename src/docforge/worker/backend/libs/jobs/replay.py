@@ -115,6 +115,7 @@ class ReplayRun:
             progress_callback=guarded,
             trace_level=inputs.trace_level,
             resume=resume,
+            cache_hook=inputs.cache_hook,
         )
 
         # 5. The (downstream-only) execution tree onto the job timeline.

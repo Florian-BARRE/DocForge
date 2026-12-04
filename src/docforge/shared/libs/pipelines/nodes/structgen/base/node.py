@@ -28,6 +28,9 @@ from .io import StructGenConsumes, StructGenProduces
 class BaseStructGenNode(ActionNode):
     """Abstract structgen provider: one request in, its coerced values out; children do `_generate`."""
 
+    # A paid provider call: a resumed run of the same job is served what this node already produced.
+    MEMOIZE = True
+
     Consumes = StructGenConsumes
     Produces = StructGenProduces
 

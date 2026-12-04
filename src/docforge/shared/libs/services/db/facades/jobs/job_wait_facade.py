@@ -56,6 +56,7 @@ class JobWaitFacade(LoggerClass):
         now: datetime,
         scope: dict[str, Any] | None = None,
         stage: str | None = None,
+        stalled: int = 0,
     ) -> int | None:
         """
         Park a RUNNING ingest job until ``resume_at`` (the document follows to WAITING).
@@ -67,6 +68,7 @@ class JobWaitFacade(LoggerClass):
             now (datetime): The current time (the start of the job's first wait).
             scope (dict[str, Any] | None): What the wait is about (codes and names only).
             stage (str | None): The stage the job stopped in.
+            stalled (int): The quota waits in a row without a new kept paid output, this one included.
 
         Returns:
             int | None: The job's wait number when this call parked it (the deferred resume task's id
@@ -81,6 +83,7 @@ class JobWaitFacade(LoggerClass):
                 now=now,
                 scope=scope,
                 stage=stage,
+                stalled=stalled,
             )
         if wait_count is not None:
             self.logger.info(

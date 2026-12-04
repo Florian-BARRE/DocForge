@@ -54,6 +54,7 @@ _SETTINGS_ENV = {
     "WORKER_PREFLIGHT_CACHE_TTL_SECONDS": "304",
     "PROVIDER_EGRESS_ALLOWLIST": "bge_server, 10.0.0.0/8",
     "WORKER_CACHE_ENABLED": "false",
+    "WORKER_QUOTA_MAX_STALLED_WAITS": "7",
     "WORKER_TRACE_MAX_VERBOSITY": "shape",
     "WORKER_TRACE_PAYLOAD_MAX_BYTES": "1048577",
 }
@@ -102,6 +103,7 @@ _EXPECTED = {
         "preflight_cache_ttl_seconds": 304.0,
         "egress_policy": {"allow": ["bge_server", "10.0.0.0/8"]},
         "cache_enabled": False,
+        "max_stalled_waits": 7,
         "job_timeout_max_seconds": 7201.0,
         "trace_max_verbosity": "shape",
         "trace_payload_max_bytes": 1048577,

@@ -32,6 +32,9 @@ class BaseLlmChatNode(ActionNode):
     declare their KIND / NAME / SUMMARY / Config.
     """
 
+    # A paid provider call: a resumed run of the same job is served what this node already produced.
+    MEMOIZE = True
+
     Consumes = LlmChatConsumes
     Produces = LlmChatProduces
 

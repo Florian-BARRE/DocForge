@@ -1,9 +1,10 @@
 # ====== Code Summary ======
 # RunExecutor — the "run the pipeline" step shared by the full run and the replay run: the live
 # progress chain (JobProgressRecorder wrapped by the cooperative-cancel CancellationGuard), the
-# stage-cache hook (built only when the cache is enabled AND the run is not a forced full recompute)
-# and the PipelineRunner call with the worker's preflight / egress / trace settings. A full run hands
-# the cache hook, a replay hands the resume point — never both, exactly as before the extraction.
+# stage-cache hook (built only when the cache is enabled AND the run is not a forced full recompute),
+# the job's resume memo (opened when the cache is enabled, forced runs included: it is scoped to the
+# job) and the PipelineRunner call with the worker's preflight / egress / trace settings. A full run
+# hands the cache hook, a replay hands the resume point and a memo-only hook (no stage cache).
 
 # ====== Standard Library Imports ======
 import uuid
@@ -24,15 +25,27 @@ from .ingest_services import IngestServices
 class RunExecutor:
     """Build the progress chain / cache hook and run the PipelineRunner."""
 
-    def __init__(self, services: IngestServices, cache_hook_factory: Callable[..., Any]) -> None:
+    def __init__(
+        self,
+        services: IngestServices,
+        cache_hook_factory: Callable[..., Any] | None,
+        memo_factory: Callable[..., Any] | None = None,
+        run_hook_factory: Callable[..., Any] | None = None,
+    ) -> None:
         """
         Args:
             services (IngestServices): The run's services (runner, settings, logger, database).
-            cache_hook_factory (Callable[..., Any]): ``StageCacheHook`` — called as
+            cache_hook_factory (Callable[..., Any] | None): ``StageCacheHook`` — called as
                 ``(blob, collection_id, doc_uuid, database)`` to build the stage-cache hook.
+            memo_factory (Callable[..., Any] | None): ``RunMemo`` — the job's resume memo; None
+                (a caller without one) keeps no memo.
+            run_hook_factory (Callable[..., Any] | None): ``RunCacheHook`` — called as
+                ``(stage_hook_or_None, memo)`` to hand the engine both seams.
         """
         self._services = services
         self._cache_hook_factory = cache_hook_factory
+        self._memo_factory = memo_factory
+        self._run_hook_factory = run_hook_factory
 
     @staticmethod
     def root_ids(blob: dict) -> list[str]:
@@ -68,19 +81,56 @@ class RunExecutor:
         recorder = JobProgressRecorder(job_id, root_ids, planned_ids, rates)
         return CancellationGuard(job_id, root_ids, recorder)
 
-    def build_cache_hook(
-        self, blob: dict, collection_id: uuid.UUID, doc_uuid: uuid.UUID, force: bool
+    async def open_memo(
+        self, job_id: uuid.UUID, doc_uuid: uuid.UUID, rehydrated: Any, wait_count: int
     ) -> Any | None:
         """
-        Build the stage-cache hook, or None.
+        Open the job's resume memo (and read back its last wait's), or None when the cache is off.
 
-        Attached ONLY when enabled AND this is not a forced full recompute. When it is None the
-        engine runs byte-for-byte as if the cache did not exist. A cacheable stage (parse) is served
-        from / stored into the per-collection cache; the report surfaces hit/miss/stored.
+        Args:
+            job_id (uuid.UUID): The job (the memo is scoped to it).
+            doc_uuid (uuid.UUID): Its document.
+            rehydrated (Any): The rehydrated job (its document's collection, its normalised blob).
+            wait_count (int): How many times the job waited before this run.
+
+        Returns:
+            Any | None: The ``RunMemo``, loaded; None without the cache or a memo factory.
         """
-        if self._services.settings.cache_enabled and not force:
-            return self._cache_hook_factory(blob, collection_id, doc_uuid, self._services.database)
-        return None
+        if not self._services.settings.cache_enabled or self._memo_factory is None:
+            return None
+        memo = self._memo_factory(
+            self._services.database,
+            job_id=job_id,
+            collection_id=rehydrated.document.collection_id,
+            document_id=doc_uuid,
+            blob=rehydrated.blob,
+            wait_count=wait_count,
+        )
+        await memo.load()
+        return memo
+
+    def build_cache_hook(
+        self,
+        blob: dict,
+        collection_id: uuid.UUID,
+        doc_uuid: uuid.UUID,
+        force: bool,
+        memo: Any | None = None,
+    ) -> Any | None:
+        """
+        Build the run's cache hook, or None.
+
+        The stage cache is attached ONLY when enabled AND this is not a forced full recompute; the
+        memo rides along whenever there is one. With neither, None: the engine runs byte-for-byte as
+        if the cache did not exist. A cacheable stage (parse) is served from / stored into the
+        per-collection cache; the report surfaces hit/miss/stored.
+        """
+        stage = None
+        if self._services.settings.cache_enabled and not force and self._cache_hook_factory:
+            stage = self._cache_hook_factory(blob, collection_id, doc_uuid, self._services.database)
+        if memo is None or self._run_hook_factory is None:
+            return stage
+        return self._run_hook_factory(stage, memo)
 
     def _base_kwargs(
         self, timeout_seconds: float, progress_callback: Any, trace_level: TraceLevel
@@ -147,14 +197,18 @@ class RunExecutor:
         progress_callback: Any,
         trace_level: TraceLevel,
         resume: Any,
+        cache_hook: Any | None = None,
     ) -> tuple[Any, Any]:
-        """Run ONLY the downstream subgraph on the seeds (no cache: parse never runs)."""
+        """Run ONLY the downstream subgraph on the seeds (no stage cache: parse never runs; the
+        hook, when given, carries the job's resume memo only)."""
         return await self._services.runner.run(
             blob,
             source,
             contract,
             **self._base_kwargs(timeout_seconds, progress_callback, trace_level),
             resume=resume,
+            # Passed only when there is one, so a replay without a memo runs exactly as before.
+            **({"cache_hook": cache_hook} if cache_hook is not None else {}),
         )
 
 

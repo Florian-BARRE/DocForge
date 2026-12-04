@@ -64,6 +64,8 @@ async def test_a_suspended_run_parks_the_job_and_defers_its_resume_task(
     assert call.kwargs["resume_at"] == _RESUME_AT
     assert call.kwargs["scope"] == {"profile": "p", "model": "m"}
     assert call.kwargs["stage"] == "enrich"
+    # A first run that kept nothing new: its first stalled quota wait.
+    assert call.kwargs["stalled"] == 1
     database.jobs.mark_failed.assert_not_awaited()
     database.ingestion.mark_failed.assert_not_awaited()
     database.jobs.force_terminate.assert_not_awaited()

@@ -112,6 +112,7 @@ def build_jobs_settings() -> JobsSettings:
             preflight_cache_ttl_seconds=config.WORKER_PREFLIGHT_CACHE_TTL_SECONDS,
             egress_policy=ProviderEgressPolicy.from_spec(config.PROVIDER_EGRESS_ALLOWLIST),
             cache_enabled=config.WORKER_CACHE_ENABLED,
+            max_stalled_waits=config.WORKER_QUOTA_MAX_STALLED_WAITS,
             job_timeout_max_seconds=config.WORKER_JOB_TIMEOUT_MAX_SECONDS,
             trace_max_verbosity=config.WORKER_TRACE_MAX_VERBOSITY,
             trace_payload_max_bytes=config.WORKER_TRACE_PAYLOAD_MAX_BYTES,

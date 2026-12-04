@@ -26,6 +26,9 @@ from .config import OcrMistralConfig
 class OcrMistralNode(BaseOcrNode):
     """Hosted robust OCR (Mistral OCR API) — the chain's safety net."""
 
+    # A paid provider call: a resumed run of the same job is served what this node already produced.
+    MEMOIZE = True
+
     KIND = "mistral"
     NAME = "Mistral OCR"
     SUMMARY = "Hosted robust OCR via the Mistral document-OCR API."

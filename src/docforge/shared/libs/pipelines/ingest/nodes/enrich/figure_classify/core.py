@@ -56,6 +56,9 @@ class FigureClassifyProduces(ScoredOutput):
 class FigureClassifyNode(ActionNode):
     """Decide a figure's class — heuristics for the obvious, a vision model for the rest."""
 
+    # A paid provider call: a resumed run of the same job is served what this node already produced.
+    MEMOIZE = True
+
     KIND = "figure_classify"
     NAME = "Figure classify"
     SUMMARY = "Classify a figure (photo / scanned_text / chart / diagram / decorative)."

@@ -11,7 +11,7 @@ from .context import RunContext
 from .resume import ResumePoint
 
 # ---------------------- Cache seam ---------------------- #
-from .cache import CacheHook, ENGINE_CACHE_EPOCH
+from .cache import CacheHook, ENGINE_CACHE_EPOCH, MemoHook
 
 # ---------------------- Errors ---------------------- #
 from .errors import EngineInvariantError
@@ -31,6 +31,7 @@ __all__ = [
     "ResumePoint",
     "CacheHook",
     "ENGINE_CACHE_EPOCH",
+    "MemoHook",
     "EngineInvariantError",
     "InputResolver",
     "ResolutionError",

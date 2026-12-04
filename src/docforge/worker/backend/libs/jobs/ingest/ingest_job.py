@@ -31,7 +31,7 @@ from .persister import Persister
 from .rehydrated_job import ReplayInputs
 from .rehydrator import Rehydrator
 from .run_executor import RunExecutor
-from .suspension_handler import SuspensionHandler
+from .suspension_handler import SuspendedRun, SuspensionHandler
 
 
 class IngestJob:
@@ -42,17 +42,21 @@ class IngestJob:
         services: IngestServices,
         replay_run: Any,
         cache_hook_factory: Callable[..., Any],
+        memo_factory: Callable[..., Any] | None = None,
+        run_hook_factory: Callable[..., Any] | None = None,
     ) -> None:
         """
         Args:
             services (IngestServices): The worker services of this run.
             replay_run (Any): The replay runner class (``ReplayRun``): ``await execute(ReplayInputs)``.
             cache_hook_factory (Callable[..., Any]): ``StageCacheHook`` (see RunExecutor).
+            memo_factory (Callable[..., Any] | None): ``RunMemo`` (see RunExecutor).
+            run_hook_factory (Callable[..., Any] | None): ``RunCacheHook`` (see RunExecutor).
         """
         self._services = services
         self._replay_run = replay_run
         self._rehydrator = Rehydrator(services)
-        self._executor = RunExecutor(services, cache_hook_factory)
+        self._executor = RunExecutor(services, cache_hook_factory, memo_factory, run_hook_factory)
         self._persister = Persister(services)
         self._failures = FailureHandler(services)
         self._suspensions = SuspensionHandler(services, self._failures)
@@ -62,6 +66,12 @@ class IngestJob:
         """The job's ``replay_from`` stage, or None for a full run (or an unknown job)."""
         replay_from = getattr(job, "replay_from", None)
         return replay_from if isinstance(replay_from, str) and replay_from else None
+
+    @staticmethod
+    def _counter(job: Any, name: str) -> int:
+        """A wait counter of the job row read at dequeue (0 for an unknown job)."""
+        value = getattr(job, name, 0)
+        return value if isinstance(value, int) else 0
 
     async def execute(
         self, ctx: dict[str, Any], document_id: str, job_id: str, force: bool = False
@@ -118,23 +128,40 @@ class IngestJob:
         # PROCESSING, and the terminal DONE/FAILED writes still win.
         await database.ingestion.mark_processing(doc_uuid)
         replay_from = self._replay_stage(existing)
+        memo: Any | None = None
         try:
             # 1. Rehydrate the inputs: rows, original bytes (key = source_hash), contract + blob.
             rehydrated = await self._rehydrator.rehydrate(document_id, doc_uuid, replay_from)
+            # 1b. The job's resume memo: what its earlier runs paid for is served, not paid again.
+            memo = await self._executor.open_memo(
+                job_uuid, doc_uuid, rehydrated, self._counter(existing, "wait_count")
+            )
 
             # 1c. REPLAY mode (job.replay_from set at admission): re-run only that stage and its
             #     downstream on the persisted IR — no intake/parse, downstream-only persistence.
             if replay_from:
+                replay_hook = self._executor.build_cache_hook(
+                    rehydrated.blob, rehydrated.document.collection_id, doc_uuid, True, memo
+                )
                 await self._replay_run.execute(
-                    ReplayInputs.from_rehydrated(job_uuid, rehydrated, replay_from)
+                    ReplayInputs.from_rehydrated(job_uuid, rehydrated, replay_from, replay_hook)
                 )
                 return
 
-            await self._run_full(document_id, doc_uuid, job_uuid, rehydrated, force)
+            await self._run_full(document_id, doc_uuid, job_uuid, rehydrated, force, memo)
 
         except RunSuspended as suspended:
-            # Not a failure: park the job until the signal's resume time; arq must not retry it.
-            await self._suspensions.on_suspended(ctx, document_id, job_uuid, force, suspended)
+            # Not a failure: keep what the run paid for, then park the job until the signal's resume
+            # time (or fail it for waiting without progress); arq must not retry it.
+            run = SuspendedRun(
+                document_id=document_id,
+                job_id=job_uuid,
+                force=force,
+                replay_from=replay_from,
+                stalled_before=self._counter(existing, "wait_stalled"),
+                memo=memo,
+            )
+            await self._suspensions.on_suspended(ctx, run, suspended)
             return
 
         except JobCancelledError as exc:
@@ -156,6 +183,7 @@ class IngestJob:
         job_uuid: uuid.UUID,
         rehydrated: Any,
         force: bool,
+        memo: Any | None,
     ) -> None:
         """Steps 2-5 of a full run: progress → run → persist the tree → translate → save → index → DONE."""
         database = self._services.database
@@ -170,7 +198,9 @@ class IngestJob:
         #    collection's per-collection override when set, else the worker's global default —
         #    fail-fast (before any spend, in the Rehydrator) if the override exceeds arq's hard
         #    ceiling, never truncated.
-        cache_hook = self._executor.build_cache_hook(blob, document.collection_id, doc_uuid, force)
+        cache_hook = self._executor.build_cache_hook(
+            blob, document.collection_id, doc_uuid, force, memo
+        )
         bundle, record = await self._executor.run_full(
             blob,
             rehydrated.source,

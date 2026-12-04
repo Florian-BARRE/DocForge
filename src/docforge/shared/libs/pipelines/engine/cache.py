@@ -2,8 +2,9 @@
 # The engine's CACHE SEAM — a tiny, storage-agnostic contract the engine calls at a cacheable
 # root-stage boundary, plus the global ENGINE_CACHE_EPOCH constant folded into every cache key.
 # The engine knows NOTHING about S3/Postgres, key composition or (de)serialisation: it only holds a
-# reference to an object satisfying this Protocol on its RunContext and calls before()/after(). The
-# real implementation (all I/O) lives worker-side (StageCacheHook), so the pure engine stays pure.
+# reference to an object satisfying this Protocol on its RunContext and calls before()/after(). A hook
+# that ALSO satisfies MemoHook gets the resume memo: recall()/remember() around every MEMOIZE node, at
+# any depth. The real implementation (all I/O) lives worker-side, so the pure engine stays pure.
 
 # ====== Standard Library Imports ======
 from typing import Protocol, runtime_checkable
@@ -41,4 +42,26 @@ class CacheHook(Protocol):
         ...
 
 
-__all__ = ["CacheHook", "ENGINE_CACHE_EPOCH"]
+@runtime_checkable
+class MemoHook(Protocol):
+    """
+    The run-scoped resume-memo seam, implemented by a cache hook that also memoizes paid calls.
+
+    The engine calls ``recall`` right after resolving a MEMOIZE node's input (at any depth, a ForEach
+    item included): a returned output was already produced by an earlier run of the same job and is
+    served (the node's ``run`` is skipped); ``None`` runs the node, then the engine hands the fresh
+    output to ``remember``. Both never raise (the engine still guards them).
+    """
+
+    async def recall(
+        self, node_id: str, resolved_input: NodeInput, produces: type[NodeOutput]
+    ) -> NodeOutput | None:
+        """Return the output an earlier run of this job produced for this call, or None."""
+        ...
+
+    async def remember(self, node_id: str, resolved_input: NodeInput, output: NodeOutput) -> None:
+        """Keep a freshly-paid output so a resumed run of this job can be served it."""
+        ...
+
+
+__all__ = ["CacheHook", "ENGINE_CACHE_EPOCH", "MemoHook"]

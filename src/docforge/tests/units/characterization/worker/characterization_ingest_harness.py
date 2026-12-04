@@ -115,6 +115,7 @@ class IngestHarness:
                     preflight_cache_ttl_seconds=0.0,
                     egress_policy=ProviderEgressPolicy.from_spec(""),
                     cache_enabled=cache_enabled,
+                    max_stalled_waits=5,
                     job_timeout_max_seconds=7200.0,
                     trace_max_verbosity=trace_ceiling,
                     trace_payload_max_bytes=1048576,
@@ -271,6 +272,9 @@ class IngestHarness:
         monkeypatch.setattr(
             jobs_core, "StageCacheHook", self._sync("StageCacheHook", self.cache_hook)
         )
+        # The job's resume memo is proven on its own (tests/units/worker/test_run_memo.py and
+        # test_ingest_suspension.py); without it a run is the run characterized here.
+        monkeypatch.setattr(jobs_core, "RunMemo", None)
 
     def plan_replay(
         self,

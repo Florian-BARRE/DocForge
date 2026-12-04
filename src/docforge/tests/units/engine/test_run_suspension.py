@@ -87,9 +87,14 @@ class ItemWorker(ActionNode):
     def __init__(self, id: str, config: Cfg) -> None:
         super().__init__(id, config)
         self.cancelled = 0
+        self.signal = asyncio.Event()
 
     async def run(self, data: DocIn) -> DocOut:
         label = data.doc.text
+        if label == "signal-then-wait":
+            # Wake the sibling that aborts, then suspend: this item's suspension escapes FIRST.
+            self.signal.set()
+            raise RunSuspended(SuspensionReason.PROVIDER_QUOTA, _RESUME_AT)
         if label.startswith("wait:"):
             # Let the blocking siblings start first, so the cancel has something to stop.
             await asyncio.sleep(0.01)
@@ -145,6 +150,31 @@ def test_the_stage_set_by_the_raiser_is_kept_and_latest_picks_the_last_resume() 
     assert RunSuspended.latest([early, late]) is late
     with pytest.raises(ValueError):
         RunSuspended.latest([])
+
+
+@pytest.mark.parametrize(
+    "scope",
+    [
+        {"endpoint": "https://user:secret@llm.example/v1"},  # gitleaks:allow (a fake credential)
+        {"error": "RateLimitError: Error code: 429 - quota exceeded for org-123"},
+        {"Model": "m"},
+        {f"k{index}": "v" for index in range(9)},
+    ],
+    ids=["url", "exception-text", "key-shape", "too-many"],
+)
+def test_a_scope_that_is_not_a_few_short_codes_is_refused(scope: dict) -> None:
+    """The scope is stored and served: a URL, a provider text or a bulk payload never gets in."""
+    with pytest.raises(ValueError) as refused:
+        RunSuspended(SuspensionReason.PROVIDER_QUOTA, _RESUME_AT, scope)
+
+    assert "secret" not in str(refused.value) and "429" not in str(refused.value)
+
+
+def test_a_scope_of_names_is_kept() -> None:
+    """A profile, a model with its organisation and a window are short codes: kept as given."""
+    scope = {"profile": "albert", "model": "google/gemma-4-31B-it", "window": "day"}
+
+    assert RunSuspended(SuspensionReason.PROVIDER_QUOTA, _RESUME_AT, scope).scope == scope
 
 
 # ---------------------- Root and nested stages ---------------------- #
@@ -208,6 +238,25 @@ def test_a_suspended_item_cancels_the_other_items(engine) -> None:
         return worker.cancelled
 
     assert asyncio.run(run_and_count()) == 2
+
+
+def test_another_abort_wins_over_a_suspension_that_escaped_first(engine) -> None:
+    """An item suspends, then a sibling's progress callback aborts: the abort goes up, not the wait."""
+    group, worker = _foreach(["signal-then-wait", "x"])
+    starts = {"w": 0}
+
+    class Abort(Exception):
+        pass
+
+    async def abort_second_item(event: ProgressEvent) -> None:
+        if event.phase == "start" and event.node_id == "w":
+            starts["w"] += 1
+            if starts["w"] == 2:
+                await worker.signal.wait()
+                raise Abort("cancelled at a stage boundary")
+
+    with pytest.raises(Abort):
+        asyncio.run(engine.execute(group, {}, progress_callback=abort_second_item))
 
 
 def test_items_suspended_together_resume_at_the_latest_instant(engine) -> None:

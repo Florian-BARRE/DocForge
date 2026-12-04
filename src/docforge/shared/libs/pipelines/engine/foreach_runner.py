@@ -212,9 +212,17 @@ class ForEachRunner(LoggerClass):
             for task in tasks:
                 task.cancel()
             settled = await asyncio.gather(*tasks, return_exceptions=True)
-            # 2. Any other abort (a cancel raised by the caller's progress guard) wins over a wait.
+            # 2. Any other abort (a cancel raised by the caller's progress guard, an engine invariant)
+            #    wins over a wait, whichever item raised it and in whatever order.
             if not isinstance(escaped, RunSuspended):
                 raise
+            aborts = [
+                result
+                for result in settled
+                if isinstance(result, Exception) and not isinstance(result, RunSuspended)
+            ]
+            if aborts:
+                raise aborts[0] from None
             # 3. Several items may have suspended before the cancel landed: resume at the latest.
             suspensions = [result for result in settled if isinstance(result, RunSuspended)]
             latest = RunSuspended.latest(suspensions)

@@ -155,3 +155,10 @@ def test_an_expired_wait_has_its_own_public_category() -> None:
 
     assert category == FailureCategory.PROVIDER_QUOTA_WAIT_EXPIRED
     assert "provider" in category.label.lower() and "http" not in category.label
+
+
+def test_a_wait_without_progress_has_its_own_public_category() -> None:
+    category = FailureCategoryClassifier.from_error_type("provider_quota_no_progress", "failed")
+
+    assert category == FailureCategory.PROVIDER_QUOTA_NO_PROGRESS
+    assert "provider" in category.label.lower() and "http" not in category.label

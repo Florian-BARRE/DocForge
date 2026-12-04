@@ -29,6 +29,7 @@ def ingest_settings(**overrides: Any) -> Any:
         "preflight_cache_ttl_seconds": 0.0,
         "egress_policy": ProviderEgressPolicy.from_spec(""),
         "cache_enabled": True,
+        "max_stalled_waits": 5,
         "job_timeout_max_seconds": 7200.0,
         "trace_max_verbosity": "shape",
         "trace_payload_max_bytes": 1048576,

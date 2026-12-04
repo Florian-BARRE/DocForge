@@ -26,6 +26,9 @@ class ArtifactType(StrEnum):
     """Which stage artifact a cached row holds. Starts with the parse IR; more added later."""
 
     PARSE_IR = "parse_ir"  # the canonical DocumentIR produced by the PARSE stage
+    # One ingest job's resume memo (its paid outputs, kept across a wait). 8 characters: it fits the
+    # column the first member sized (VARCHAR(8)), so no migration.
+    RUN_MEMO = "run_memo"
 
 
 class ArtifactCache(Base, CreatedAtMixin):

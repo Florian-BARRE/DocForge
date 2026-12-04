@@ -182,7 +182,7 @@ FACADE_SURFACE: dict[str, tuple[str, tuple[str, ...]]] = {
             "async cancel_requested(limit: int) -> list[UUID]",
             "async expire(waiting_since_before: datetime, limit: int) -> list[UUID]",
             "async list_due(due_before: datetime, limit: int) -> list[WaitingJob]",
-            "async mark_waiting(job_id: UUID, *, reason: str, resume_at: datetime, now: datetime, scope: dict[str, Any] | None = None, stage: str | None = None) -> int | None",
+            "async mark_waiting(job_id: UUID, *, reason: str, resume_at: datetime, now: datetime, scope: dict[str, Any] | None = None, stage: str | None = None, stalled: int = 0) -> int | None",
         ),
     ),
     "jobs": (
