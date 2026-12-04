@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..tables import Chunk, Collection, Document, Job, JobKind, JobStatus
 
 # The live job states (the predicate of both active-job partial unique indexes).
-_ACTIVE = (JobStatus.PENDING, JobStatus.RUNNING)
+_ACTIVE = tuple(sorted(JobStatus.active()))
 
 
 class RebuildJobApi:
@@ -43,7 +43,7 @@ class RebuildJobApi:
 
     @staticmethod
     async def active_rebuild(session: AsyncSession, collection_id: uuid.UUID) -> Job | None:
-        """Return the collection's live (pending/running) rebuild_index job, or None."""
+        """Return the collection's live (``JobStatus.active()``) rebuild_index job, or None."""
         result = await session.execute(
             select(Job).where(
                 Job.collection_id == collection_id,

@@ -11,6 +11,7 @@ from .job_reaper_api import JobReaperApi
 from .job_stage_event_api import JobStageEventApi
 from .job_trace_retention_api import JobTraceRetentionApi
 from .job_usage_api import JobUsageApi
+from .job_wait_api import JobWaitApi, WaitingJob
 from .worker_heartbeat_api import WorkerHeartbeatApi
 
 __all__ = [
@@ -23,7 +24,9 @@ __all__ = [
     "JobStageEventApi",
     "JobTraceRetentionApi",
     "JobUsageApi",
+    "JobWaitApi",
     "JobWithNames",
     "TimeseriesAggregates",
+    "WaitingJob",
     "WorkerHeartbeatApi",
 ]

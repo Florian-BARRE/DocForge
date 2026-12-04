@@ -328,7 +328,8 @@
           "FAILED": "failed",
           "PENDING": "pending",
           "PROCESSING": "processing",
-          "UNKNOWN": "unknown"
+          "UNKNOWN": "unknown",
+          "WAITING": "waiting"
         },
         "qualified_name": "docforge_sdk.models._shared.DocumentStatus"
       },
@@ -1164,7 +1165,8 @@
           "FAILED": "failed",
           "PENDING": "pending",
           "PROCESSING": "processing",
-          "UNKNOWN": "unknown"
+          "UNKNOWN": "unknown",
+          "WAITING": "waiting"
         },
         "qualified_name": "docforge_sdk.models._shared.DocumentStatus"
       },

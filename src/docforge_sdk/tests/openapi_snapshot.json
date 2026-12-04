@@ -8663,7 +8663,8 @@
                     "processing",
                     "done",
                     "failed",
-                    "cancelled"
+                    "cancelled",
+                    "waiting"
                 ],
                 "title": "DocumentStatus",
                 "description": "Lifecycle of a document's ingestion."

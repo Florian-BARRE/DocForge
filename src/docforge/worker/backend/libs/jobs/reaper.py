@@ -10,12 +10,16 @@
 # fleet-wide DELETE that used to run on every GET /jobs/workers/live and now belongs to this cron, so
 # the read path is side-effect-free. A third pass fails the LOST-QUEUED jobs: PENDING rows older than
 # the stale threshold whose message the arq queue no longer carries (Redis restarted without
-# persistence, or an expired message) — never run, they kept their locks forever. Guarded by
-# WORKER_REAP_ENABLED; idempotent (a reaped row no longer matches RUNNING or PENDING, a pruned
-# heartbeat is already gone — a re-run or a second worker is a no-op).
+# persistence, or an expired message) — never run, they kept their locks forever. A fourth pass is the
+# safety net of the WAITING state (QuotaResumer): a wait past its ceiling fails, a due wait whose
+# resume task the queue lost is queued again. No other pass ever sees a WAITING job (the heartbeat and
+# over-timeout passes read RUNNING, the lost-queued pass PENDING). Guarded by WORKER_REAP_ENABLED;
+# idempotent (a reaped row no longer matches RUNNING, PENDING or WAITING, a pruned heartbeat is
+# already gone — a re-run or a second worker is a no-op).
 
 # ====== Standard Library Imports ======
 import uuid
+from datetime import UTC, datetime
 from typing import Any
 
 # ====== Internal Project Imports (worker) ======
@@ -23,10 +27,11 @@ from backend.context import CONTEXT
 
 # ====== Local Project Imports ======
 from .queue_snapshot import ArqQueueSnapshot
+from .quota_resumer import QuotaResumer
 
 # Old PENDING rows checked against the queue per tick (bounded work; the next tick takes the rest).
 _LOST_QUEUED_BATCH = 500
-# The largest arq queue the lost-queued pass reads (a deeper backlog skips the pass for this tick).
+# The largest arq queue the lost-queued and quota-resume passes read (a deeper backlog skips them).
 _LOST_QUEUED_MAX_SCAN = 50_000
 
 
@@ -91,6 +96,11 @@ async def reap_stuck_jobs(ctx: dict[str, Any]) -> list[str]:
 
     # 3. LOST-QUEUED: PENDING rows whose queue message is gone are never run — fail them.
     reaped = reaped + await _reap_lost_queued(ctx.get("redis"), settings.job_stale_seconds)
+
+    # 4. WAITING: fail the waits past their ceiling, queue again the due ones the queue lost.
+    resumer = QuotaResumer(CONTEXT.database, ctx.get("redis"), _LOST_QUEUED_MAX_SCAN)
+    outcome = await resumer.run(datetime.now(UTC))
+    reaped = reaped + outcome.expired + outcome.cancelled
     return [str(job_id) for job_id in reaped]
 
 

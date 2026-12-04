@@ -55,7 +55,9 @@ _BY_ERROR_TYPE: dict[str, FailureCategory] = {
     # Lifecycle.
     "worker_killed": FailureCategory.WORKER_INTERRUPTED,
     "lost_from_queue": FailureCategory.WORKER_INTERRUPTED,
+    "provider_quota_wait_expired": FailureCategory.PROVIDER_QUOTA_WAIT_EXPIRED,
     "rebuild_incomplete": FailureCategory.INCOMPLETE,
+    "schema_downgraded": FailureCategory.INCOMPLETE,
 }
 
 # The job status whose failure is a cancellation, whatever class name (if any) was recorded.

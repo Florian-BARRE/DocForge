@@ -115,7 +115,7 @@ class JobReaperOps(LoggerClass):
         doc_status: DocumentStatus,
         reason: str,
         error_type: str | None = None,
-        from_statuses: tuple[JobStatus, ...] = (JobStatus.PENDING, JobStatus.RUNNING),
+        from_statuses: tuple[JobStatus, ...] | None = None,
     ) -> Job | None:
         """
         Transition ONE job to a terminal status, mirroring onto its document ONLY for ingest jobs.
@@ -146,7 +146,8 @@ class JobReaperOps(LoggerClass):
             reason (str): The human-readable reason recorded on the job + its open stage row.
             error_type (str | None): The structured failure cause stamped on the job (the reaper's
                 ``worker_killed`` / ``job_timeout_exceeded``); None for a plain cancel (no attribution).
-            from_statuses (tuple[JobStatus, ...]): The live statuses the transition admits.
+            from_statuses (tuple[JobStatus, ...] | None): The live statuses the transition admits
+                (None: every ``JobStatus.active()`` one).
 
         Returns:
             Job | None: The terminated job, or None when the id is unknown.
@@ -188,14 +189,15 @@ class JobReaperOps(LoggerClass):
         Args:
             job_id (uuid.UUID): The job to force-terminate.
             reason (str): The recorded human-readable reason.
-            queued_only (bool): Flip the job only while it is still PENDING (the cancel of a queued
-                job): a row a worker claimed meanwhile is left alone and None comes back.
+            queued_only (bool): Flip the job only while no worker holds it (PENDING or WAITING, the
+                cancel of a queued or parked job): a row a worker claimed meanwhile is left alone
+                and None comes back.
 
         Returns:
             Job | None: The terminated job, or None when the id is unknown or no longer live (or no
                 longer PENDING with ``queued_only``).
         """
-        live = (JobStatus.PENDING,) if queued_only else (JobStatus.PENDING, JobStatus.RUNNING)
+        live = tuple(JobStatus.unclaimed()) if queued_only else None
         async with self._postgres.session() as session:
             job = await self.terminate(
                 session,

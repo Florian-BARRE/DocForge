@@ -219,25 +219,26 @@ class DocumentRowApi:
         document = await session.get(Document, document_id)
         if document is None:
             return
-        if document.status in (DocumentStatus.PENDING, DocumentStatus.PROCESSING):
+        if document.status in DocumentStatus.in_flight():
             document.status = DocumentStatus.FAILED
         document.warning_reason = warning_reason
 
     @staticmethod
     async def mark_processing(session: AsyncSession, document_id: uuid.UUID) -> None:
         """
-        Transition a document PENDING → PROCESSING at job-claim time.
+        Transition a document PENDING (or WAITING, a resumed job) → PROCESSING at job-claim time.
 
-        Guarded to the PENDING → PROCESSING edge only: a document already DONE/FAILED (or already
-        PROCESSING) is left untouched, so a late claim or a race can never clobber a terminal state
-        with PROCESSING. A re-ingest resets the row to PENDING first, so it is eligible again.
+        Guarded to those two edges only: a document already DONE/FAILED (or PROCESSING) is left
+        untouched, so a late claim or a race never clobbers a terminal state. A re-ingest resets the
+        row to PENDING first, so it is eligible again.
 
         Args:
             session (AsyncSession): The unit of work.
             document_id (uuid.UUID): The document whose ingestion is starting.
         """
         document = await session.get(Document, document_id)
-        if document is not None and document.status == DocumentStatus.PENDING:
+        claimable = (DocumentStatus.PENDING, DocumentStatus.WAITING)
+        if document is not None and document.status in claimable:
             document.status = DocumentStatus.PROCESSING
 
     @staticmethod

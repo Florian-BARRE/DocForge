@@ -11,6 +11,7 @@
 #   JobUsageApi            token / cost metering and per-stage duration averages
 #   JobTraceRetentionApi   trace-payload purge id sets, ref clearing and the history prune
 #   JobReaperApi           the stale / over-timeout candidate reads
+#   JobWaitApi             park a job (WAITING) and the due / expired wait reads
 #   JobListingApi          jobs joined to display names, the triage list and its count
 #   JobDashboardApi        backlog, status histogram, failure breakdown, trend counts
 
@@ -25,8 +26,10 @@ from .jobs import (
     JobStageEventApi,
     JobTraceRetentionApi,
     JobUsageApi,
+    JobWaitApi,
     JobWithNames,
     TimeseriesAggregates,
+    WaitingJob,
     WorkerHeartbeatApi,
 )
 
@@ -94,6 +97,11 @@ class JobApi:
     list_stale = staticmethod(JobReaperApi.list_stale)
     list_over_job_timeout = staticmethod(JobReaperApi.list_over_job_timeout)
     list_pending_older_than = staticmethod(JobReaperApi.list_pending_older_than)
+    # ---- JobWaitApi
+    mark_waiting = staticmethod(JobWaitApi.mark_waiting)
+    list_due_waiting = staticmethod(JobWaitApi.list_due_waiting)
+    list_wait_expired = staticmethod(JobWaitApi.list_wait_expired)
+    list_waiting_cancel_requested = staticmethod(JobWaitApi.list_waiting_cancel_requested)
     # ---- JobListingApi
     _with_names_select = staticmethod(JobListingApi._with_names_select)
     _row_to_names = staticmethod(JobListingApi._row_to_names)
@@ -115,4 +123,4 @@ class JobApi:
     job_timeseries = staticmethod(JobDashboardApi.job_timeseries)
 
 
-__all__ = ["JobApi", "JobWithNames", "FailureAggregates", "TimeseriesAggregates"]
+__all__ = ["JobApi", "JobWithNames", "FailureAggregates", "TimeseriesAggregates", "WaitingJob"]

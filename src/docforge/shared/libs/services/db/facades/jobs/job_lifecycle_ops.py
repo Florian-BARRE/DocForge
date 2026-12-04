@@ -64,11 +64,26 @@ class JobLifecycleOps(LoggerClass):
             return job.id
 
     async def mark_running(
-        self, job_id: uuid.UUID, worker_id: str, attempt: int, started_at: datetime
+        self,
+        job_id: uuid.UUID,
+        worker_id: str,
+        attempt: int,
+        started_at: datetime,
+        *,
+        force: bool = False,
+        correlation_id: str | None = None,
     ) -> bool:
-        """Claim a PENDING job for a worker; False when it is no longer claimable (do not run it)."""
+        """Claim an unclaimed (PENDING or WAITING) job; False when it is no longer claimable."""
         async with self._postgres.session() as session:
-            return await JobApi.mark_running(session, job_id, worker_id, attempt, started_at)
+            return await JobApi.mark_running(
+                session,
+                job_id,
+                worker_id,
+                attempt,
+                started_at,
+                force=force,
+                correlation_id=correlation_id,
+            )
 
     async def set_progress(self, job_id: uuid.UUID, current_stage: str, progress: int) -> None:
         """Report the current stage and coarse progress."""

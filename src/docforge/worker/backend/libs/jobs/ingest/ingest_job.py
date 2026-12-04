@@ -16,6 +16,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 # ====== Internal Project Imports ======
+from shared_libs.observability import CorrelationContext
 from shared_libs.services.db.postgresql.tables import JobStatus
 
 # ====== Local Project Imports ======
@@ -90,14 +91,17 @@ class IngestJob:
             )
             return
 
-        # Claim the job (PENDING → RUNNING, a conditional update). A cancel that committed after the
-        # read above wins: the claim is refused and the job never runs. arq's job_try is the attempt
-        # counter (1 on first run, increments on retries).
+        # Claim the job (PENDING or WAITING → RUNNING, a conditional update). A cancel that committed
+        # after the read above wins: the claim is refused and the job never runs. arq's job_try is the
+        # attempt counter (1 on first run, increments on retries). The claim records the task's
+        # arguments (force, correlation id) on the row: a parked job's resume task is rebuilt from it.
         claimed = await database.jobs.mark_running(
             job_uuid,
             worker_id=self._services.worker_id,
             attempt=ctx.get("job_try") or 1,
             started_at=datetime.now(UTC),
+            force=force,
+            correlation_id=CorrelationContext.get(),
         )
         if not claimed:
             logger.info(

@@ -81,13 +81,13 @@ class JobLookupApi:
             document_id (uuid.UUID): The document whose in-flight run is probed.
 
         Returns:
-            Job | None: The live job (PENDING/RUNNING), or None when the document is idle.
+            Job | None: The live job (``JobStatus.active()``), or None when the document is idle.
         """
         result = await session.execute(
             select(Job)
             .where(
                 Job.document_id == document_id,
-                Job.status.in_([JobStatus.PENDING, JobStatus.RUNNING]),
+                Job.status.in_(sorted(JobStatus.active())),
             )
             .order_by(Job.created_at.desc(), Job.id.desc())
             .limit(1)
@@ -133,12 +133,12 @@ class JobLookupApi:
             collection_id (uuid.UUID): The collection whose in-flight jobs are listed.
 
         Returns:
-            list[Job]: The collection's PENDING/RUNNING jobs (empty when none are in flight).
+            list[Job]: The collection's live (``JobStatus.active()``) jobs (empty when none are in flight).
         """
         result = await session.execute(
             select(Job).where(
                 Job.collection_id == collection_id,
-                Job.status.in_([JobStatus.PENDING, JobStatus.RUNNING]),
+                Job.status.in_(sorted(JobStatus.active())),
             )
         )
         return list(result.scalars().all())

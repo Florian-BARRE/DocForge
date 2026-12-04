@@ -6,6 +6,28 @@ decision for the maintainer.
 
 ## 03/12/2026
 
+- **A job whose provider quota is exhausted waits (`waiting`) instead of failing**: a quota window of a
+  day or more (a daily request cap) would fail every job until the next day. A `waiting` job is live
+  and unclaimed: it keeps its document's active-job lock (the three partial indexes over the live
+  states now list `waiting`, migration `c4d8e2f6a9b1`), no worker holds it, a cancel terminates it at
+  once, and the ordinary claim takes it back (`mark_running` admits `pending` and `waiting`). The live
+  and unclaimed sets have one owner each (`JobStatus.active()`, `JobStatus.unclaimed()`), pinned against
+  the index predicates by a test. Neither the heartbeat nor the lost-queued reaper sees it; the
+  reaper's quota resumer queues again a due job whose resume task was lost (a deterministic task id, so
+  a task that exists is never doubled) and fails one still waiting 14 days after its first wait
+  (`provider_quota_wait_expired`, a public failure category). The wait is recorded as reason codes,
+  never a provider message, URL or key. A cooperative cancel is never lost across a wait: a job whose
+  cancel was requested is never parked, a parked job is never claimed back once its cancel is
+  requested, and the resumer then cancels it. A resume replays the run's task arguments from the row,
+  not from the lost message: the claim records `force` and the correlation id (`job.force`,
+  `job.correlation_id`).
+- **A waiting job keeps its collection busy for an index rebuild**: the rebuild admission refuses a
+  collection with any live job (`CollectionBusyError`), and a waiting job is live, for up to the 14-day
+  ceiling. A rebuild then needs the waits cancelled first; letting the rebuild run would let a resumed
+  job write into a store being copied.
+- **Clients need SDK 0.32.0 or later once jobs wait**: `DocumentStatus` gains `waiting`. SDK 0.32.0 and
+  later parse an unknown value as `UNKNOWN`; SDK 0.31.x and earlier have a strict enum and fail
+  validation on a `waiting` document. The release that lets the worker park jobs says so in its notes.
 - **A document is resent to a model server only when it never reached the server's work**: a model
   server is one process that can die on a large document (out of memory) and keeps computing a request
   its caller abandoned, so the sidecar parsers and `ocr.paddle` (`ModelServerCall`) resend only after a

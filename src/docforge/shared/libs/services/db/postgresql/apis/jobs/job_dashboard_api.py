@@ -46,7 +46,7 @@ class JobDashboardApi:
         Returns:
             tuple[int, int]: (pending count, running count) — both zero when nothing is queued.
         """
-        conditions = [Job.status.in_([JobStatus.PENDING, JobStatus.RUNNING])]
+        conditions = [Job.status.in_(sorted(JobStatus.active()))]
         if collection_id is not None:
             conditions.append(Job.collection_id == collection_id)
         result = await session.execute(

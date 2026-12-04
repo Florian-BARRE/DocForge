@@ -1,6 +1,6 @@
 # ====== Code Summary ======
 # Characterization of the data layer's facade surface (safety net for the refactoring campaign): the
-# 26 facade attributes of ``Database``, each facade's class name and the public callables it exposes
+# 27 facade attributes of ``Database``, each facade's class name and the public callables it exposes
 # (kind + name + signature), frozen as a table. A facade split that renames or moves a public method
 # fails here. A second guard scans the facade modules' imports: the data layer must not depend on
 # the app or worker packages. No database: the three store clients are mocks.
@@ -48,6 +48,7 @@ FROZEN_FACADE_ATTRIBUTES = (
     "index_rebuild",
     "index_state",
     "ingestion",
+    "job_waits",
     "jobs",
     "meta_vectors",
     "metadata_edit",
@@ -76,10 +77,10 @@ def _facade_attributes(database: Database) -> tuple[str, ...]:
     )
 
 
-def test_database_exposes_the_26_frozen_facade_attributes(database: Database) -> None:
+def test_database_exposes_the_27_frozen_facade_attributes(database: Database) -> None:
     """``Database`` carries exactly the frozen facade attributes: none dropped, renamed or added."""
     assert _facade_attributes(database) == FROZEN_FACADE_ATTRIBUTES
-    assert len(FROZEN_FACADE_ATTRIBUTES) == 26
+    assert len(FROZEN_FACADE_ATTRIBUTES) == 27
 
 
 def test_database_own_public_methods_are_the_two_lifecycle_calls(database: Database) -> None:

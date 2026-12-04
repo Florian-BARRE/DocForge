@@ -26,6 +26,7 @@ SPLIT_CLASSES = [
     jobs.JobReaperApi,
     jobs.JobListingApi,
     jobs.JobDashboardApi,
+    jobs.JobWaitApi,
 ]
 
 

@@ -49,13 +49,16 @@ async def _claim(returned_id: uuid.UUID | None) -> tuple[bool, str]:
     return claimed, _compiled(session.statements[0])
 
 
-async def test_mark_running_is_a_conditional_update_on_pending_only() -> None:
+async def test_mark_running_is_a_conditional_update_on_unclaimed_rows_only() -> None:
     _claimed, sql = await _claim(uuid.uuid4())
 
-    # One guarded UPDATE, never a load-then-mutate: only a still-queued row can be claimed, so a
-    # terminal (cancelled, reaped, done) or already-running row is left exactly as it is.
+    # One guarded UPDATE, never a load-then-mutate: only a row no worker holds (queued, or parked
+    # waiting for a provider quota with no cancel requested) can be claimed, so a terminal
+    # (cancelled, reaped, done), already-running or cancel-flagged waiting row is left as it is.
     assert sql.startswith("update job set")
-    assert "job.status = 'pending'" in sql
+    assert (
+        "(job.status = 'pending' or job.status = 'waiting' and job.cancel_requested is false)"
+    ) in sql
     assert "'running'" in sql.split(" where ")[0]
     assert sql.endswith("returning job.id")
 
@@ -76,8 +79,21 @@ async def test_mark_running_wipes_the_previous_attempt_residue() -> None:
         "error_type",
         "items_done",
         "items_total",
+        "wait_reason",
+        "wait_resume_at",
+        "wait_scope",
+        "wait_stage",
     ):
         assert f" {column}=null" in set_clause, column
+
+
+async def test_mark_running_keeps_the_wait_history_for_the_wait_ceiling() -> None:
+    _claimed, sql = await _claim(uuid.uuid4())
+    set_clause = sql.split(" where ")[0]
+
+    # The ceiling of a job that waits again counts from its FIRST wait: a claim never resets it.
+    assert "wait_since" not in set_clause
+    assert "wait_count" not in set_clause
 
 
 async def test_mark_running_reports_a_claim_that_took() -> None:
@@ -91,3 +107,20 @@ async def test_mark_running_reports_a_refused_claim() -> None:
     claimed, _sql = await _claim(None)
 
     assert claimed is False
+
+
+async def test_mark_running_records_the_task_arguments_a_resume_replays() -> None:
+    session = _ClaimSession(uuid.uuid4())
+    await JobApi.mark_running(
+        session,
+        uuid.uuid4(),
+        worker_id="w",
+        attempt=1,
+        started_at=datetime.now(UTC),
+        force=True,
+        correlation_id="req-7",
+    )
+    set_clause = _compiled(session.statements[0]).split(" where ")[0]
+
+    assert "force=true" in set_clause
+    assert "correlation_id='req-7'" in set_clause

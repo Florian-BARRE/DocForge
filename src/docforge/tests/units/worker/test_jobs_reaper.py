@@ -393,7 +393,7 @@ async def test_mark_failed_guards_the_update_and_skips_stage_events_on_noop() ->
 
 
 async def test_mark_terminal_is_a_conditional_returning_update_admitting_pending() -> None:
-    """mark_terminal is an ``UPDATE ... WHERE status IN ('pending', 'running') ... RETURNING``: it
+    """mark_terminal is an ``UPDATE ... WHERE status IN JobStatus.active() ... RETURNING``: it
     serializes on the row lock (RETURNING no-op when the job already went terminal) yet still admits a
     QUEUED (pending) job so a queued job can be force-cancelled before it ran. A None RETURNING row
     short-circuits before the stage-event close (only ONE statement runs)."""
@@ -415,7 +415,7 @@ async def test_mark_terminal_is_a_conditional_returning_update_admitting_pending
     assert len(session.statements) == 1  # the stage-event UPDATE was NOT issued
     sql = _compiled(session.statements[0])
     assert sql.startswith("update job set")
-    assert "job.status in ('pending', 'running')" in sql
+    assert "job.status in ('pending', 'running', 'waiting')" in sql
     assert "returning" in sql
 
 

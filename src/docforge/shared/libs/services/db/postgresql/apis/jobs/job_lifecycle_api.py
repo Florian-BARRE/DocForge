@@ -10,7 +10,7 @@ import uuid
 from datetime import datetime
 
 # ====== Third-Party Library Imports ======
-from sqlalchemy import select, update
+from sqlalchemy import and_, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 # ====== Internal Project Imports ======
@@ -20,6 +20,13 @@ from ...tables import (
     Job,
     JobStageEvent,
     JobStatus,
+)
+
+# A claimable row: queued, or parked with no cancel requested (a WAITING row whose cancel was
+# requested is never run again: the quota resumer terminates it as CANCELLED).
+_CLAIMABLE = or_(
+    Job.status == JobStatus.PENDING,
+    and_(Job.status == JobStatus.WAITING, Job.cancel_requested.is_(False)),
 )
 
 
@@ -43,11 +50,15 @@ class JobLifecycleApi:
         worker_id: str,
         attempt: int,
         started_at: datetime,
+        *,
+        force: bool = False,
+        correlation_id: str | None = None,
     ) -> bool:
         """
-        Claim a QUEUED job for a worker (PENDING → RUNNING); report whether the claim took.
+        Claim an unclaimed job for a worker (PENDING or WAITING → RUNNING); report whether it took.
 
-        A DB-level CONDITIONAL UPDATE (``WHERE id = :id AND status = 'pending'`` with ``RETURNING``),
+        A DB-level CONDITIONAL UPDATE (``WHERE id = :id AND status IN JobStatus.unclaimed()`` with
+        ``RETURNING``),
         like ``mark_done`` / ``mark_terminal``, never a load-then-mutate. A cancel of the queued job
         (``mark_terminal`` → CANCELLED) can commit between the worker's dequeue read and this claim;
         a load-then-mutate would then write RUNNING over the committed CANCELLED, clear the stop flag
@@ -56,13 +67,17 @@ class JobLifecycleApi:
         claim a no-op (False), and a cancel that comes after the claim still finds a live row and wins
         (the worker stops at its next stage boundary). Either way the cancel wins.
 
-        Only PENDING is claimable: a terminal row is never re-opened (a zombie re-delivery of a reaped
+        Only an unclaimed row is claimable: PENDING (queued) or WAITING (parked until a provider
+        quota opens again; its resume task claims it the same way, and a duplicate delivery of that
+        task loses the claim) whose cancel was not requested, so a cooperative cancel raised on a
+        job that then parked is never wiped by its resume. A terminal row is never re-opened (a zombie re-delivery of a reaped
         or cancelled job), and a RUNNING row already belongs to a worker (a duplicate delivery must not
         run it twice; a dead worker's row is recovered by the reaper, never silently re-run).
 
         The claim also wipes any residue a previous attempt left on the row (error, finish state,
-        failure breadcrumb, fan-out counter, backstop cancel flag), so the UI never shows a stale
-        error or failed-node trace on a running job.
+        failure breadcrumb, fan-out counter, backstop cancel flag, the current wait), so the UI never
+        shows a stale error or failed-node trace on a running job. ``wait_since`` and ``wait_count``
+        survive the claim: the wait ceiling counts from the job's first wait.
 
         Args:
             session (AsyncSession): The active DB session.
@@ -70,17 +85,21 @@ class JobLifecycleApi:
             worker_id (str): The claiming worker's id (the reaper's heartbeat key).
             attempt (int): arq's attempt counter.
             started_at (datetime): When the run starts.
+            force (bool): The task's ``force`` argument, recorded for a resume of this run.
+            correlation_id (str | None): The run's correlation id, recorded for a resume of it.
 
         Returns:
             bool: True when this call moved the job to RUNNING; False when the job is unknown or no
-                longer PENDING (cancelled, reaped, finished, or claimed elsewhere): the caller must
+                longer unclaimed (cancelled, reaped, finished, or claimed elsewhere): the caller must
                 not run it.
         """
         result = await session.execute(
             update(Job)
-            .where(Job.id == job_id, Job.status == JobStatus.PENDING)
+            .where(Job.id == job_id, _CLAIMABLE)
             .values(
                 status=JobStatus.RUNNING,
+                force=force,
+                correlation_id=correlation_id,
                 worker_id=worker_id,
                 attempt=attempt,
                 started_at=started_at,
@@ -95,6 +114,10 @@ class JobLifecycleApi:
                 error_type=None,
                 items_done=None,
                 items_total=None,
+                wait_reason=None,
+                wait_resume_at=None,
+                wait_scope=None,
+                wait_stage=None,
             )
             .returning(Job.id)
         )
@@ -273,7 +296,7 @@ class JobLifecycleApi:
         reason: str,
         finished_at: datetime,
         error_type: str | None = None,
-        from_statuses: tuple[JobStatus, ...] = (JobStatus.PENDING, JobStatus.RUNNING),
+        from_statuses: tuple[JobStatus, ...] | None = None,
     ) -> Job | None:
         """
         Force a non-terminal job to a terminal ``status`` with a reason — the shared stop primitive.
@@ -285,7 +308,7 @@ class JobLifecycleApi:
         gap.
 
         Expressed as a DB-level CONDITIONAL UPDATE guarded on the job still being LIVE
-        (``status IN ('pending', 'running')``) with ``RETURNING``, NOT a load-then-mutate: the live-
+        (``status IN JobStatus.active()``) with ``RETURNING``, NOT a load-then-mutate: the live-
         worker watchdog (``reap_over_job_timeout``) targets a job while its worker races to finish it, so the
         two writers MUST serialize on the row lock. The guard is the ONLY concurrency-safe transition —
         an in-Python ``if terminal: return`` check would read a STALE row: the reaper's own session
@@ -306,7 +329,8 @@ class JobLifecycleApi:
                 terminate is an ATTRIBUTED failure (the reaper's ``worker_killed`` /
                 ``job_timeout_exceeded``); None leaves the column untouched (a plain cancel carries no
                 exception-class attribution).
-            from_statuses (tuple[JobStatus, ...]): The live statuses the transition admits. The cancel
+            from_statuses (tuple[JobStatus, ...] | None): The live statuses the transition admits
+                (None: every ``JobStatus.active()`` one). The cancel
                 of a QUEUED job passes ``(PENDING,)`` alone: decided on a PENDING read, it must never
                 flip a row a worker claimed in between (that one needs the running-job decision).
 
@@ -336,7 +360,7 @@ class JobLifecycleApi:
         #    copy the reaper's candidate SELECT may hold).
         result = await session.execute(
             update(Job)
-            .where(Job.id == job_id, Job.status.in_(list(from_statuses)))
+            .where(Job.id == job_id, Job.status.in_(sorted(from_statuses or JobStatus.active())))
             .values(**values)
             .returning(Job)
             .execution_options(populate_existing=True)
