@@ -278,7 +278,7 @@ def test_a_hook_without_the_memo_never_sees_a_recall() -> None:
 
 
 def test_a_missing_last_memo_falls_back_to_the_latest_earlier_one() -> None:
-    """The wait-2 memo is gone (evicted, or its write failed): the resume is served wait 1's."""
+    """The wait-2 memo was never written (its flush failed): the resume is served wait 1's."""
     cache, job_id = MemoryArtifactCache(), uuid.uuid4()
     asyncio.run(_run_one_day(cache, Quota(per_day=2), job_id, wait_count=0))
     quota = Quota(per_day=2)

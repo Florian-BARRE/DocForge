@@ -6,9 +6,11 @@
 #     bytes); nothing is written, so a run that never suspends costs no I/O.
 #   * WHEN the run suspends, ``flush`` writes ONE cumulative artefact (everything served or produced
 #     so far) to the existing artifact cache, keyed by (job, pipeline fingerprint, wait number).
-#   * WHEN the job resumes, ``load`` reads the artefact of its last wait back, or, when that one is
-#     missing (its write failed, the cache cap evicted it), the latest earlier one still there;
-#     ``recall`` serves an entry by (node id, input fingerprint).
+#   * WHEN the job resumes, ``load`` reads the artefact of its last wait back, or, when that write
+#     failed (the earlier artefacts are then still there, a failed flush deletes nothing) or a
+#     cleanup failed, the latest earlier one still there; ``recall`` serves an entry by (node id,
+#     input fingerprint). A last artefact the cache cap evicted has no earlier one left (its flush
+#     dropped them): that resume starts afresh, as before the fallback.
 #   * Only the latest artefact is kept: a successful ``flush`` drops the earlier ones (the new one
 #     holds everything they held), and ``discard`` drops them all once the job ends.
 # The key holds the job id, so another job or a re-ingest never reuses a model output, and the

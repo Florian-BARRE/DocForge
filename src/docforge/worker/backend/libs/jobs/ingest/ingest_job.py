@@ -147,11 +147,8 @@ class IngestJob:
                 await self._replay_run.execute(
                     ReplayInputs.from_rehydrated(job_uuid, rehydrated, replay_from, replay_hook)
                 )
-                await self._discard(memo)
-                return
-
-            await self._run_full(document_id, doc_uuid, job_uuid, rehydrated, force, memo)
-            await self._discard(memo)
+            else:
+                await self._run_full(document_id, doc_uuid, job_uuid, rehydrated, force, memo)
 
         except RunSuspended as suspended:
             # Not a failure: keep what the run paid for, then park the job until the signal's resume
@@ -180,6 +177,11 @@ class IngestJob:
             await self._failures.on_failure(document_id, doc_uuid, job_uuid, replay_from, exc)
             await self._discard(memo)
             raise
+
+        else:
+            # 6. The run is DONE (or the replay saved): drop the memo OUTSIDE the handlers above, so
+            #    a hard cancel during this cleanup never turns a finished, indexed document FAILED.
+            await self._discard(memo)
 
     @staticmethod
     async def _discard(memo: Any | None) -> None:
