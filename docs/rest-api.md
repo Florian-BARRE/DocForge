@@ -907,7 +907,7 @@ curl -s http://localhost:10040/api/v1/collections/7f1c9d2e-.../documents
 curl -s http://localhost:10040/api/v1/documents/d4c3...
 ```
 
-A `DocumentListItem` carries `id, filename, format, status` (`pending`/`processing`/`done`/
+A `DocumentListItem` carries `id, filename, format, status` (`pending`/`processing`/`waiting`/`done`/
 `failed`/`cancelled`), `page_count`, `file_size`, `created_at`, `title`, `language`, `enabled`, `chunk_count`
 (chunks persisted at ingestion — `0` = empty, `null` = unknown/legacy), and `warning_reason` (a
 non-fatal warning on a `done` document — e.g. a run that completed but produced `0` chunks, or a
@@ -919,8 +919,9 @@ failed replay, named by its stage only: the cause stays on the replay job; `null
 `{field_name, value, origin}` values (it also carries the same `chunk_count` and
 `warning_reason`). It further carries `failure_reason` (the failing job's error message on a
 `failed`/`cancelled` document — why it did not ingest; `null` when it did not fail; a key without
-`read_technical` gets the failure's public category sentence and the job reference instead) and
-`searchable` (a computed boolean — `true` only when the document is `enabled` AND fully ingested
+`read_technical` gets the failure's public category sentence and the job reference instead), `wait`
+(on a `waiting` document only: the same `wait` object as its job's, see §7 « Waiting jobs »; `null`
+otherwise) and `searchable` (a computed boolean — `true` only when the document is `enabled` AND fully ingested
 AND not known-empty; a `failed` or `0`-chunk document is never `searchable`, regardless of the
 `enabled` toggle, which reflects only the user's intent).
 
@@ -1339,13 +1340,13 @@ request a cancellation).
 | `GET` | `/api/v1/jobs/{job_id}/events/{event_id}/payload?slot=input\|output` | `read_technical` | One node's FULL raw input/output payload (opt-in `full` trace tier), fetched on demand (`JobEventPayload`); `404` when only a shape summary exists |
 | `GET` | `/api/v1/jobs/{job_id}/stream` | `read_technical` | Live progress as Server-Sent Events (see below) |
 | `GET` | `/api/v1/jobs/workers/live` | `read_technical` | What every worker is doing right now |
-| `GET` | `/api/v1/jobs/queue` | `read_technical` | Backlog depth — `{pending, running}` |
+| `GET` | `/api/v1/jobs/queue` | `read_technical` | Backlog depth — `{pending, running, waiting}` |
 | `GET` | `/api/v1/jobs/cost?collection_id={id}` | `read_technical` | A collection's paid text-gen roll-up (`CollectionCost`) |
 | `GET` | `/api/v1/jobs/stage-durations?collection_id={id}` | `read_technical` | Average per-stage wall-clock — the ETA basis (`StageDurations`) |
 | `GET` | `/api/v1/jobs/failures/breakdown` | `read_technical` | Failure aggregation over a window — top causes / by stage / by collection (`FailureBreakdown`) |
 | `GET` | `/api/v1/jobs/failures/new?since={ts}` | `read_technical` | "X new failures since a cursor" signal — count + optional ids (`NewFailures`) |
 | `GET` | `/api/v1/jobs/timeseries` | `read_technical` | Lightweight hourly job trends — done/failed/arrivals/backlog sparklines (`JobTimeseries`) |
-| `POST` | `/api/v1/jobs/{job_id}/cancel` | `write` | Request cancellation of a queued/running job (`CancelResult`) |
+| `POST` | `/api/v1/jobs/{job_id}/cancel` | `write` | Request cancellation of a queued/waiting/running job (`CancelResult`) |
 
 > `document_id` is `null` on a collection-level job (`kind: rebuild_index`, see "Rebuild the index"
 > in §3); every other job kind carries its document.
@@ -1359,8 +1360,8 @@ request a cancellation).
 `GET /api/v1/jobs` is **paginated + filterable + sortable** — the "All Jobs" triage view (a collection
 — or the fleet — can hold thousands of job rows). Query params:
 - `collection_id` (optional) — scope to one collection, or omit for fleet-wide (see the note above).
-- `status` (optional, **repeatable**) — filter to one or more of `pending`/`running`/`done`/`failed`/
-  `cancelled` (e.g. `?status=pending&status=running`). Omit for all statuses.
+- `status` (optional, **repeatable**) — filter to one or more of `pending`/`running`/`waiting`/`done`/
+  `failed`/`cancelled` (e.g. `?status=pending&status=running`). Omit for all statuses.
 - `stage` (optional) — filter to jobs in this stage (the node's `current_stage`). Omit for all stages.
 - `error_type` (optional) — filter to jobs with this structured failure class (e.g. `TimeoutError`,
   `worker_killed`, `job_timeout_exceeded`). Omit for all.
@@ -1379,8 +1380,8 @@ The response is a `JobPage` — `{ total, limit, offset, jobs }` where `total` i
 (drives the pager), `limit`/`offset` echo the applied values, and `jobs` is the page in the requested
 order (newest first by default).
 
-A `JobStatus` carries `job_id, document_id, collection_id, status` (`queued`/`running`/`done`/
-`failed`/`cancelled`), `kind` (`ingest` — a full pipeline run — or `metadata_sync` — a lightweight
+A `JobStatus` carries `job_id, document_id, collection_id, status` (`pending`/`running`/`waiting`/
+`done`/`failed`/`cancelled`), `kind` (`ingest` — a full pipeline run — or `metadata_sync` — a lightweight
 per-document metadata re-embed following an in-place value edit), `replay_from` (the stage an ingest
 job replays from on the persisted IR; `null` for a full run), `progress` (0–100), `current_stage`,
 `error` (only when failed — the raw message, credentials redacted, for a `read_technical` key; otherwise the failure's public category sentence and the job reference),
@@ -1393,7 +1394,29 @@ stall threshold — an early wedge warning), the paid-generation roll-up (`total
 `total_completion_tokens`, `cost_usd`), `duration_seconds` (wall-clock run time — `finished_at −
 started_at` for a terminal job, elapsed time for a running one, `null` while queued), the live fan-out
 counter (`items_done`/`items_total`, `null` outside a fan-out stage), and — only on a failed job — a
-failure breadcrumb (`failed_node_id`, `failed_node_kind`, `failed_item_index`, `error_type`).
+failure breadcrumb (`failed_node_id`, `failed_node_kind`, `failed_item_index`, `error_type`) — and,
+only on a `waiting` job, its `wait` (below).
+
+### Waiting jobs
+
+A job is `waiting` when its pipeline needs a provider whose quota is used up (or whose collection may
+call it only inside allowed hours, closed now): the worker parks it instead of failing it, and it
+**resumes by itself** at its resume time, without re-running the stages it already finished. A waiting
+job is live (it holds its document, which reads `waiting` too) but no worker holds it: it is never
+`stalled`, a cancel (`POST /jobs/{id}/cancel`) ends it at once, and a job still waiting 14 days after
+its first wait fails with the public category `provider_quota_wait_expired`. Its `wait` object:
+
+| Field | Meaning |
+|---|---|
+| `reason` | Why it waits — a fixed code: `provider_quota` (the account's quota for the model is used up until its window resets), `provider_busy` (the provider is overloaded and asked for a delay) or `schedule_window` (the collection's allowed hours are closed); `unknown` for a code this server does not know |
+| `resume_at` | When the job is due again (UTC) |
+| `since` | When its **first** wait started (the base of the 14-day ceiling) |
+| `count` | How many times it waited, this wait included |
+| `stage` | The pipeline stage it stopped in |
+| `scope` | What the wait is about — short codes and names only (`model`, `dimension`: `requests`/`tokens`, `window`: `minute`/`day`); never a URL, a key or a provider message |
+
+`wait` is `null` for every other status. An SDK older than the waiting state ignores the field and
+reads a waiting document's status as `unknown`; it still parses every response.
 
 ### Poll an ingestion to completion
 
@@ -1402,7 +1425,7 @@ JOB=9a8b...
 while :; do
   STATE=$(curl -s http://localhost:10040/api/v1/jobs/$JOB | jq -r .status)
   echo "$STATE"
-  [ "$STATE" = "done" ] || [ "$STATE" = "failed" ] && break
+  [ "$STATE" = "done" ] || [ "$STATE" = "failed" ] || [ "$STATE" = "cancelled" ] && break
   sleep 2
 done
 ```
@@ -1453,7 +1476,8 @@ curl -sN http://localhost:10040/api/v1/jobs/9a8b.../stream
 
 ### Telemetry
 
-`GET /api/v1/jobs/queue` — the backlog: `{pending, running}` (queued-but-unclaimed vs executing).
+`GET /api/v1/jobs/queue` — the backlog: `{pending, running, waiting}` (queued-but-unclaimed,
+executing, and parked until a provider quota opens again).
 Fleet-wide counts are **full-access only**; a collection-scoped key must pass `?collection_id=` (a
 query-less call from a scoped key is `403`, so single-tenant keys can never read cross-tenant totals).
 

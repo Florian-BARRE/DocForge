@@ -123,14 +123,14 @@ async def queue_depth(
     principal: AuthPrincipal = Depends(require(Capability.READ_TECHNICAL)),
 ) -> QueueDepth:
     """
-    Return the backlog depth — pending (queued, unclaimed) and running job counts.
+    Return the backlog depth — pending (queued, unclaimed), running and waiting (parked) job counts.
 
     Fleet-wide counts are FULL-ACCESS only: a collection-scoped key must pass a ``collection_id`` (a
     query-less call would otherwise leak the whole fleet's backlog to a single-tenant key). A scoped
     request is gated the same way the list route is.
 
     Returns:
-        QueueDepth: The pending and running counts (both zero when nothing is queued).
+        QueueDepth: The pending, running and waiting counts (all zero when nothing is live).
     """
     # 1. A scoped request passes the collection-scope gate; a fleet-wide one (no collection_id) is
     #    only allowed for an unrestricted key — a scoped key must name a collection it owns (403 else),
@@ -144,9 +144,9 @@ async def queue_depth(
             "restricted to full-access keys).",
         )
 
-    # 2. One grouped count read yields both numbers.
-    pending, running = await CONTEXT.database.jobs.queue_depth(collection_id)
-    return QueueDepth(pending=pending, running=running)
+    # 2. One grouped count read yields the three numbers.
+    counts = await CONTEXT.database.jobs.queue_depth(collection_id)
+    return QueueDepth(pending=counts.pending, running=counts.running, waiting=counts.waiting)
 
 
 @router.get("/failures/breakdown", response_model=FailureBreakdown)

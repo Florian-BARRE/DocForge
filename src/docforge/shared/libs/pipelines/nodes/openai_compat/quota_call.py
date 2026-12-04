@@ -43,6 +43,7 @@ from shared_libs.pipelines.base.quota import (
     RefusalClass,
     RefusalVerdict,
     ScheduleWindowGate,
+    WaitScopeKey,
 )
 from shared_libs.public_models import OpenAICompatConfig
 
@@ -288,11 +289,11 @@ class QuotaAwareCall:
         """The signal that parks the run until ``resume_at``, with a scope of codes and names."""
         scope: dict[str, str] = {}
         if RunSuspended.is_scope_value(self._model):
-            scope["model"] = self._model
+            scope[WaitScopeKey.MODEL.value] = self._model
         if verdict is not None and verdict.dimension is not None:
-            scope["dimension"] = verdict.dimension.value
+            scope[WaitScopeKey.DIMENSION.value] = verdict.dimension.value
         if verdict is not None and verdict.window is not None:
-            scope["window"] = verdict.window.value
+            scope[WaitScopeKey.WINDOW.value] = verdict.window.value
         self.logger.info(
             f"{self._label} suspends the run ({reason.value}, model={self._model}) until "
             f"{resume_at.isoformat()}"

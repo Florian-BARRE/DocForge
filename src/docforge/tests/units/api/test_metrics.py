@@ -26,7 +26,12 @@ def stub_infra(monkeypatch):
         return 3
 
     async def _status_counts() -> dict:
-        return {JobStatus.PENDING: 5, JobStatus.RUNNING: 2, JobStatus.FAILED: 1}
+        return {
+            JobStatus.PENDING: 5,
+            JobStatus.RUNNING: 2,
+            JobStatus.WAITING: 4,
+            JobStatus.FAILED: 1,
+        }
 
     async def _list_heartbeats() -> list:
         return []
@@ -53,6 +58,7 @@ def test_metrics_returns_prometheus_text(client, monkeypatch, stub_infra) -> Non
     assert "docforge_arq_queue_depth 3.0" in body
     assert "docforge_jobs_pending 5.0" in body
     assert "docforge_jobs_running 2.0" in body
+    assert "docforge_jobs_waiting 4.0" in body
     assert "docforge_jobs_failed 1.0" in body
     assert "docforge_workers_live 0.0" in body
 

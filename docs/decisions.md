@@ -9,6 +9,15 @@ decision for the maintainer.
 - **A worktree gets a minimal `orca.yaml`**: setup only copies the local env files (`.env`,
   `services/docforge/.env`), installs and starts nothing; archive stops only the compose stack the
   worktree recorded, volumes kept. The per-worktree dev stack removed by #354 does not come back.
+- **A parked job is served as a `wait` object of codes, and only due work is backlog**: a `waiting`
+  job and its document carry `wait` (`reason`, `resume_at`, `since`, `count`, `stage`, `scope`),
+  rebuilt at read from the job row: an unknown reason reads `unknown`, the scope is a closed set (`model`
+  as a short name that is neither host-like nor credential-shaped, `dimension` and `window` as their
+  enum codes) and the stage a stage id, anything else dropped, so no provider message, URL, host or
+  key reaches a client, old rows included. The field is additive (an SDK 0.32.0 parses every response). The arq queue depth counts
+  only the messages due now (`ZCOUNT` up to now, not `ZCARD`): the deferred resume task of a waiting job
+  is not backlog, so parked jobs never make the bulk admission answer `429 queue_saturated` nor inflate
+  `docforge_arq_queue_depth`; `docforge_jobs_waiting` and `GET /jobs/queue`'s `waiting` count them.
 - **Quota-aware provider calls are opt-in per node, and only a refusal is sent again**: a node's
   `quota` policy (`QuotaPolicy`, absent from the stored blob while unset) selects `mode: off` (the
   default: the client, its SDK retries and every error exactly as before, the characterization

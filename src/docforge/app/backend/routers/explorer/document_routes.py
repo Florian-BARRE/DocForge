@@ -1,7 +1,7 @@
 # ====== Code Summary ======
 # Explorer routes for one document's facts and structure — its detail (facts, resolved metadata,
-# display title and, for a non-successful run, the failure reason), its pages, its full IR and its
-# ingestion provenance. Every route goes through the document existence + scope guard first.
+# display title, the failure reason of a non-successful run and the wait of a parked one), its pages,
+# its full IR and its ingestion provenance. Every route goes through the document existence + scope guard first.
 
 # ====== Standard Library Imports ======
 import uuid
@@ -17,6 +17,7 @@ from ...context import CONTEXT
 from ...libs.auth import AuthPrincipal, Capability, require
 from ...libs.error_redaction import JobErrorDisclosure
 from ...utils.error_handling import auto_handle_errors
+from ..jobs.models import JobWait
 from ..jobs.models_trace import JobEvent
 from .guards import ExplorerGuards
 from .helpers import ExplorerHelpers
@@ -51,6 +52,20 @@ async def _failure_reason(document: Document, principal: AuthPrincipal) -> str |
     )
 
 
+async def _wait(document: Document) -> JobWait | None:
+    """Return the wait of a WAITING document's parked job, else None.
+
+    Like the failure reason, the wait lives on the ingestion job; only a waiting document has one,
+    so any other status returns None without a job lookup.
+    """
+    # 1. Only a waiting document is parked — skip the query otherwise.
+    if document.status != DocumentStatus.WAITING:
+        return None
+    # 2. Its latest job is the parked one (a document has one live job); None if it moved on.
+    job = await CONTEXT.database.jobs.get_latest_for_document(document.id)
+    return JobWait.from_row(job) if job is not None else None
+
+
 @router.get("/documents/{document_id}", response_model=DocumentDetail)
 @auto_handle_errors
 async def get_document(
@@ -62,7 +77,7 @@ async def get_document(
 
     Returns:
         DocumentDetail: Facts + metadata (field names joined from the schema), plus the failure
-        reason for a non-successful run; 404 when unknown.
+        reason for a non-successful run and the wait of a parked one; 404 when unknown.
     """
     # 1. The document (404 guard + collection-scope gate) — its collection scopes the schema lookup.
     document = await ExplorerGuards.require_document(document_id, principal)
@@ -75,6 +90,7 @@ async def get_document(
     # 3. For a non-successful document, surface WHY from its latest job (the reason lives on the job,
     #    not the document) so the detail page can explain the failure instead of a bare status.
     failure_reason = await _failure_reason(document, principal)
+    wait = await _wait(document)
 
     # 4. The display title follows the collection's title_field (read-time, no re-ingest).
     collection = await CONTEXT.database.collections.get(document.collection_id)
@@ -83,6 +99,7 @@ async def get_document(
         document,
         ExplorerHelpers.metadata_values(rows, names),
         failure_reason=failure_reason,
+        wait=wait,
         display_title=ExplorerHelpers.display_title(document, rows, names, title_field),
     )
 

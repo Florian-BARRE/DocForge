@@ -84,10 +84,17 @@ class WorkersLive(BaseModel):
 
 
 class QueueDepth(BaseModel):
-    """Backlog counters — pending (queued, unclaimed) and running jobs, fleet-wide or per-collection."""
+    """Backlog counters — pending, running and waiting jobs, fleet-wide or per-collection."""
 
     pending: int = Field(description="Jobs queued but not yet claimed by a worker.")
     running: int = Field(description="Jobs a worker is currently executing.")
+    # Defaulted so the field is optional in the published contract (an SDK on this version still
+    # parses an older server's answer, which lacks it).
+    waiting: int = Field(
+        default=0,
+        description="Jobs parked until a provider quota (or an allowed time window) opens again: no "
+        "worker holds them and they resume by themselves at their resume time.",
+    )
 
 
 class StageDurations(BaseModel):

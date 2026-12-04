@@ -125,13 +125,18 @@ at 0) before an upgrade that recreates Redis. A queued job whose message is lost
 queue, or a message older than `QUEUE_JOB_EXPIRES_SECONDS`) is failed by the worker's reaper as
 `lost_from_queue` once it is older than `WORKER_REAP_STALE_SECONDS`: its locks are released and its
 document is re-ingestable. Keep the reaper on (`WORKER_REAP_ENABLED=true`) outside debugging; with it
-off, only a manual cancel releases a lost or orphaned job.
+off, only a manual cancel releases a lost or orphaned job. The gauge counts only the messages due now: a
+`waiting` job's deferred resume task (`docforge_jobs_waiting`) is not in it, and losing that task with
+Redis is harmless, since the reaper's quota resumer queues a due waiting job again.
 
 The lost-queued pass reads the queue with `ZCARD` and `ZRANGE` on `arq:queue`, then `STRLEN` (pipelined)
 and `MGET` on the `arq:job:*` definitions, in chunks of 200, skipping any definition over 16 KiB. A
 Redis that restricts commands (an ACL, a managed offering) must allow these four for the worker's user,
 on top of what arq itself needs. A queue deeper than 50 000 members, or a Redis error, skips the pass
-for that tick; the other reaper passes still run.
+for that tick; the other reaper passes still run. The API reads the queue depth with `ZCOUNT` on `arq:queue` (every bulk
+upload's admission and every `/metrics` scrape): its Redis user must be allowed `ZCOUNT` too. Refused,
+both fail open with a warning in the API logs, and the bulk admission then stops refusing a saturated
+queue.
 
 A job parked `waiting` (its provider quota is exhausted) holds no queue message of its own while it
 waits, only the deferred task that resumes it. No reaper pass fails it for its silence; the reaper's

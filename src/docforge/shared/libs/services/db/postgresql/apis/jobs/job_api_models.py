@@ -1,6 +1,7 @@
 # ====== Code Summary ======
-# Result models of the job data-access APIs: a job joined to its display names (JobWithNames) and
-# the raw aggregates behind the failure-breakdown panel and the trends sparklines.
+# Result models of the job data-access APIs: a job joined to its display names (JobWithNames), the
+# live backlog counts (QueueCounts) and the raw aggregates behind the failure-breakdown panel and the
+# trends sparklines.
 
 # ====== Standard Library Imports ======
 import uuid
@@ -37,6 +38,23 @@ class JobWithNames:
     document_title: str | None
     collection_name: str | None
     document_display_title: str | None = None
+
+
+@dataclass(frozen=True)
+class QueueCounts:
+    """
+    The live backlog: how many jobs sit in each live state (``JobStatus.active()``).
+
+    Attributes:
+        pending (int): Queued jobs no worker claimed yet.
+        running (int): Jobs a worker is executing.
+        waiting (int): Jobs parked until a provider quota (or an allowed time window) opens again;
+            no worker holds them and they resume by themselves.
+    """
+
+    pending: int
+    running: int
+    waiting: int
 
 
 @dataclass(frozen=True)
@@ -85,4 +103,4 @@ class TimeseriesAggregates:
     completions: list[tuple[datetime, JobStatus, int]]
 
 
-__all__ = ["JobWithNames", "FailureAggregates", "TimeseriesAggregates"]
+__all__ = ["JobWithNames", "QueueCounts", "FailureAggregates", "TimeseriesAggregates"]

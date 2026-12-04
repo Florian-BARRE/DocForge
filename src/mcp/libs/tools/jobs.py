@@ -1,13 +1,14 @@
 # ====== Code Summary ======
 # MCP tools for the jobs domain — thin wrappers over sdk.jobs. wait_for_job additionally polls
 # sdk.jobs.get in a server-side loop with backoff, so a caller doesn't have to round-trip get_job
-# itself after every upload/reingest.
+# itself after every upload/reingest; it returns at once on a job parked (waiting) past its deadline.
 
 from __future__ import annotations
 
 # ====== Standard Library Imports ======
 import asyncio
 import time
+from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any, Literal
 
 # ====== Third-Party Library Imports ======
@@ -17,6 +18,9 @@ from pydantic import Field
 
 # A job's status is one of these once it stops changing (see JobStatus.status docstring).
 _TERMINAL_JOB_STATUSES = frozenset({"done", "failed", "cancelled"})
+# A live job parked until a provider quota (or an allowed window) opens again: its `wait.resume_at`
+# says when it moves next, so polling before then is pointless.
+_WAITING_JOB_STATUS = "waiting"
 
 # Hard ceiling on wait_for_job's timeout_s — a single tool call must not be able to block the
 # server (or a caller's own request timeout) indefinitely. Kept comfortably BELOW a standard MCP
@@ -37,6 +41,23 @@ _MAX_WAIT_TIMEOUT_S = 240.0
 _POLL_INITIAL_DELAY_S = 0.5
 _POLL_MAX_DELAY_S = 5.0
 _POLL_BACKOFF_FACTOR = 1.5
+
+
+def _parked_past(wait: Any, remaining_s: float) -> bool:
+    """
+    Whether a waiting job's resume time falls after the poll deadline (or is unknown).
+
+    Args:
+        wait (Any): The job's `wait` object (None from a server that predates it).
+        remaining_s (float): Seconds left before the poll deadline.
+
+    Returns:
+        bool: True when polling until the deadline cannot see the job move.
+    """
+    resume_at = getattr(wait, "resume_at", None)
+    if resume_at is None:
+        return True
+    return bool(resume_at > datetime.now(UTC) + timedelta(seconds=remaining_s))
 
 
 def register_triage_tools(mcp: MCPServer, sdk: AsyncClient) -> None:
@@ -65,7 +86,7 @@ def register_triage_tools(mcp: MCPServer, sdk: AsyncClient) -> None:
 
         Omit ``collection_id`` for a FLEET-WIDE listing (full-access token only) — the "All Jobs"
         view. Triage filters (all optional, additive): ``status`` (one or more of pending/running/
-        done/failed/cancelled), ``stage`` (the node the job is in), ``error_type`` (structured
+        waiting/done/failed/cancelled), ``stage`` (the node the job is in), ``error_type`` (structured
         failure class), ``search`` (prefix-match the job OR document id), and the
         ``created_after``/``created_before`` ISO-8601 date range. ``sort`` is the dimension
         (``created`` default, ``duration`` or ``status``) and ``order`` its direction (``newest``
@@ -165,7 +186,10 @@ def register_job_tools(mcp: MCPServer, sdk: AsyncClient) -> None:
         under a standard MCP client's default 300s read timeout so this call always returns a
         response before such a client's own connection would time out first. For an ingestion that
         takes longer than that, call this repeatedly (each call resumes polling from the job's
-        current state; no progress is lost between calls).
+        current state; no progress is lost between calls). A job in status `waiting` is parked
+        until a provider quota (or the collection's allowed hours) opens again and resumes by
+        itself: when its `wait.resume_at` falls after this call's deadline, the call returns it at
+        once (read `wait.reason` and `wait.resume_at`, and call again after that time).
         """
         # 1. Clamp the caller's timeout to the hard ceiling — never block the server indefinitely.
         deadline = time.monotonic() + min(timeout_s, _MAX_WAIT_TIMEOUT_S)
@@ -178,6 +202,9 @@ def register_job_tools(mcp: MCPServer, sdk: AsyncClient) -> None:
             job = await sdk.jobs.get(job_id)
             remaining = deadline - time.monotonic()
             if job.status in _TERMINAL_JOB_STATUSES or remaining <= 0:
+                return job.model_dump(mode="json")
+            # 3. A parked job does not move before its resume time: past the deadline, return now.
+            if job.status == _WAITING_JOB_STATUS and _parked_past(job.wait, remaining):
                 return job.model_dump(mode="json")
             await asyncio.sleep(min(delay, remaining))
             delay = min(delay * _POLL_BACKOFF_FACTOR, _POLL_MAX_DELAY_S)
@@ -212,7 +239,7 @@ def register_job_tools(mcp: MCPServer, sdk: AsyncClient) -> None:
         """
         Stop an ingestion job. By default (force=False) a running job is asked to stop
         cooperatively at its next stage boundary (stays 'running' with cancel_requested=true
-        until it does); a queued job is cancelled immediately either way. Pass force=True to
+        until it does); a queued or waiting (parked) job is cancelled immediately either way. Pass force=True to
         immediately terminate a running or wedged job regardless of worker state. 409 if the
         job is already terminal (done/failed/cancelled).
         """
@@ -235,7 +262,7 @@ def register_cost_and_queue_tools(mcp: MCPServer, sdk: AsyncClient) -> None:
 
     @mcp.tool()
     async def get_queue_depth(collection_id: str | None = None) -> Any:
-        """Backlog counters (pending/running) — fleet-wide (root token) or for one collection."""
+        """Backlog counters (pending/running/waiting) — fleet-wide (root token) or one collection."""
         return (await sdk.jobs.queue(collection_id)).model_dump(mode="json")
 
     @mcp.tool()

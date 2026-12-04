@@ -2861,6 +2861,10 @@
         "annotation": "str",
         "required": true
       },
+      "wait": {
+        "annotation": "JobWait | None",
+        "required": false
+      },
       "warning_reason": {
         "annotation": "str | None",
         "required": false
@@ -2895,6 +2899,16 @@
       "source_kind": "digital_born",
       "status": "pending",
       "title": "text",
+      "wait": {
+        "count": 1,
+        "reason": "text",
+        "resume_at": "2026-01-02T03:04:05Z",
+        "scope": {
+          "key0": "text"
+        },
+        "since": "2026-01-02T03:04:05Z",
+        "stage": "text"
+      },
       "warning_reason": "text"
     },
     "minimal": {
@@ -2920,6 +2934,7 @@
       "source_kind": "digital_born",
       "status": "pending",
       "title": "text",
+      "wait": null,
       "warning_reason": null
     }
   },
@@ -4740,7 +4755,17 @@
           "status": "text",
           "total_completion_tokens": 1,
           "total_prompt_tokens": 1,
-          "updated_at": "2026-01-02T03:04:05Z"
+          "updated_at": "2026-01-02T03:04:05Z",
+          "wait": {
+            "count": 1,
+            "reason": "text",
+            "resume_at": "2026-01-02T03:04:05Z",
+            "scope": {
+              "key0": "text"
+            },
+            "since": "2026-01-02T03:04:05Z",
+            "stage": "text"
+          }
         }
       ],
       "limit": 1,
@@ -4871,6 +4896,10 @@
       "updated_at": {
         "annotation": "datetime.datetime",
         "required": true
+      },
+      "wait": {
+        "annotation": "JobWait | None",
+        "required": false
       }
     },
     "full": {
@@ -4902,7 +4931,17 @@
       "status": "text",
       "total_completion_tokens": 1,
       "total_prompt_tokens": 1,
-      "updated_at": "2026-01-02T03:04:05Z"
+      "updated_at": "2026-01-02T03:04:05Z",
+      "wait": {
+        "count": 1,
+        "reason": "text",
+        "resume_at": "2026-01-02T03:04:05Z",
+        "scope": {
+          "key0": "text"
+        },
+        "since": "2026-01-02T03:04:05Z",
+        "stage": "text"
+      }
     },
     "minimal": {
       "attempt": 1,
@@ -4933,7 +4972,8 @@
       "status": "text",
       "total_completion_tokens": 1,
       "total_prompt_tokens": 1,
-      "updated_at": "2026-01-02T03:04:05Z"
+      "updated_at": "2026-01-02T03:04:05Z",
+      "wait": null
     }
   },
   "JobTimeseries": {
@@ -6234,15 +6274,21 @@
       "running": {
         "annotation": "int",
         "required": true
+      },
+      "waiting": {
+        "annotation": "int",
+        "required": false
       }
     },
     "full": {
       "pending": 1,
-      "running": 1
+      "running": 1,
+      "waiting": 1
     },
     "minimal": {
       "pending": 1,
-      "running": 1
+      "running": 1,
+      "waiting": 0
     }
   },
   "RateOverrides": {
@@ -8194,7 +8240,17 @@
           "status": "text",
           "total_completion_tokens": 1,
           "total_prompt_tokens": 1,
-          "updated_at": "2026-01-02T03:04:05Z"
+          "updated_at": "2026-01-02T03:04:05Z",
+          "wait": {
+            "count": 1,
+            "reason": "text",
+            "resume_at": "2026-01-02T03:04:05Z",
+            "scope": {
+              "key0": "text"
+            },
+            "since": "2026-01-02T03:04:05Z",
+            "stage": "text"
+          }
         }
       ],
       "last_seen": "2026-01-02T03:04:05Z",
@@ -8262,7 +8318,17 @@
               "status": "text",
               "total_completion_tokens": 1,
               "total_prompt_tokens": 1,
-              "updated_at": "2026-01-02T03:04:05Z"
+              "updated_at": "2026-01-02T03:04:05Z",
+              "wait": {
+                "count": 1,
+                "reason": "text",
+                "resume_at": "2026-01-02T03:04:05Z",
+                "scope": {
+                  "key0": "text"
+                },
+                "since": "2026-01-02T03:04:05Z",
+                "stage": "text"
+              }
             }
           ],
           "last_seen": "2026-01-02T03:04:05Z",

@@ -69,6 +69,7 @@
     "JobStatus",
     "JobTimeseries",
     "JobTrace",
+    "JobWait",
     "KeyInfo",
     "KeyPermissions",
     "KeyProfile",

@@ -13,6 +13,7 @@ from arq import create_pool
 from arq.connections import ArqRedis, RedisSettings
 from arq.constants import default_queue_name
 from arq.jobs import Job, JobStatus
+from arq.utils import timestamp_ms
 from loggerplusplus import LoggerClass
 
 # ====== Internal Project Imports ======
@@ -306,20 +307,22 @@ class QueueClient(LoggerClass):
 
     async def queue_depth(self) -> int:
         """
-        Return the arq queue backlog — jobs enqueued but not yet claimed by a worker.
+        Return the arq queue backlog — jobs due now, enqueued and not finished yet.
 
         arq holds job ids in a Redis sorted set (the default queue name) from their enqueue until they
         FINISH: a claimed, running or retry-deferred job keeps its member (arq 0.28 removes it in
-        ``finish_job``), so the cardinality counts the queued AND the in-flight jobs. The worker's
-        lost-queued reaper pass relies on exactly that. Read for the /metrics
-        ``docforge_arq_queue_depth`` gauge.
+        ``finish_job``). A member's score is the instant it is due (its enqueue time, or the time it is
+        deferred to). Only the members due now count: the deferred resume task of a WAITING job (due
+        at its resume time, possibly days away) is not backlog, so a few parked jobs never make the
+        bulk admission refuse new work nor inflate the /metrics ``docforge_arq_queue_depth`` gauge.
+        The worker's lost-queued reaper pass reads the whole set itself (its own snapshot).
 
         Returns:
-            int: The number of queued or in-flight jobs (0 when the queue is empty).
+            int: The number of queued or in-flight jobs due now (0 when the queue is empty).
         """
-        # 1. One Redis round-trip: the queue sorted set's cardinality is the pending backlog.
+        # 1. One Redis round-trip: count the members whose due instant has passed.
         pool = await self.__get_pool()
-        return int(await pool.zcard(default_queue_name))
+        return int(await pool.zcount(default_queue_name, "-inf", timestamp_ms()))
 
     async def close(self) -> None:
         """Close the pool if it was ever opened."""

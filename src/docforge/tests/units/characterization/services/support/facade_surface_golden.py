@@ -226,7 +226,7 @@ FACADE_SURFACE: dict[str, tuple[str, tuple[str, ...]]] = {
             "async persist_execution_tree(job_id: UUID, record: NodeExecutionRecord, refs: dict[str, TraceRefs] | None = None) -> None",
             "async prune_history(cutoff: datetime) -> int",
             "async prune_stale_heartbeats(older_than_seconds: float) -> list[str]",
-            "async queue_depth(collection_id: UUID | None = None) -> tuple[int, int]",
+            "async queue_depth(collection_id: UUID | None = None) -> QueueCounts",
             "async reap_over_job_timeout(default_job_timeout_seconds: float, grace_seconds: float, heartbeat_stale_seconds: float, rebuild_job_timeout_seconds: float | None = None) -> list[UUID]",
             "async reap_stale(older_than_seconds: float, heartbeat_stale_seconds: float) -> list[UUID]",
             "async reclaim_worker_jobs(worker_id: str) -> list[UUID]",

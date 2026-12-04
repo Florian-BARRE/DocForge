@@ -20,7 +20,7 @@ from ...tables import (
 )
 
 # ====== Local Project Imports ======
-from .job_api_models import FailureAggregates, TimeseriesAggregates
+from .job_api_models import FailureAggregates, QueueCounts, TimeseriesAggregates
 
 
 class JobDashboardApi:
@@ -32,9 +32,9 @@ class JobDashboardApi:
     @staticmethod
     async def queue_depth(
         session: AsyncSession, collection_id: uuid.UUID | None = None
-    ) -> tuple[int, int]:
+    ) -> QueueCounts:
         """
-        Count the backlog: pending (queued, unclaimed) and running jobs.
+        Count the backlog: pending (queued, unclaimed), running and waiting (parked) jobs.
 
         Fleet-wide when ``collection_id`` is None, otherwise scoped to that collection. Done as one
         grouped count so both numbers come from a single round-trip.
@@ -44,7 +44,7 @@ class JobDashboardApi:
             collection_id (uuid.UUID | None): Scope to one collection, or None for the whole fleet.
 
         Returns:
-            tuple[int, int]: (pending count, running count) — both zero when nothing is queued.
+            QueueCounts: The pending, running and waiting counts — all zero when nothing is live.
         """
         conditions = [Job.status.in_(sorted(JobStatus.active()))]
         if collection_id is not None:
@@ -53,7 +53,11 @@ class JobDashboardApi:
             select(Job.status, func.count(Job.id)).where(*conditions).group_by(Job.status)
         )
         counts = {status: int(count) for status, count in result.all()}
-        return counts.get(JobStatus.PENDING, 0), counts.get(JobStatus.RUNNING, 0)
+        return QueueCounts(
+            pending=counts.get(JobStatus.PENDING, 0),
+            running=counts.get(JobStatus.RUNNING, 0),
+            waiting=counts.get(JobStatus.WAITING, 0),
+        )
 
     @staticmethod
     async def status_counts(session: AsyncSession) -> dict[JobStatus, int]:

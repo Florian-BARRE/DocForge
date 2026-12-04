@@ -35,7 +35,8 @@ class DocForgeMetrics:
     # ── DocForge infra gauges (refreshed by MetricsService at scrape time) ─────
     ARQ_QUEUE_DEPTH = Gauge(
         "docforge_arq_queue_depth",
-        "Ingestion jobs waiting in the arq Redis queue (enqueued, unclaimed).",
+        "Ingestion jobs due in the arq Redis queue (queued or in flight; a parked job's deferred "
+        "resume task counts only once it is due).",
     )
     JOBS_PENDING = Gauge(
         "docforge_jobs_pending",
@@ -44,6 +45,10 @@ class DocForgeMetrics:
     JOBS_RUNNING = Gauge(
         "docforge_jobs_running",
         "Jobs currently RUNNING (claimed by a worker).",
+    )
+    JOBS_WAITING = Gauge(
+        "docforge_jobs_waiting",
+        "Jobs parked in the WAITING state until a provider quota or an allowed window opens again.",
     )
     JOBS_FAILED = Gauge(
         "docforge_jobs_failed",

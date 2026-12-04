@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 
 # ====== Local Project Imports ======
 from .._shared import DocumentStatus, FieldOrigin, SourceKind
+from ..jobs.wait import JobWait
 
 
 class MetadataValue(BaseModel):
@@ -99,6 +100,7 @@ class DocumentDetail(BaseModel):
         chunk_count (int | None): Chunks persisted at ingestion (0 = empty; None = unknown/legacy).
         warning_reason (str | None): Non-fatal warning on a DONE document (e.g. a 0-chunk run).
         failure_reason (str | None): Why ingestion did not succeed (the failing job's error).
+        wait (JobWait | None): Why and until when the ingestion is parked (status ``waiting`` only).
         searchable (bool): Whether the document is actually retrievable now (enabled + done + non-empty).
         metadata (list[MetadataValue]): Document-level values (declared and generated).
     """
@@ -139,6 +141,11 @@ class DocumentDetail(BaseModel):
         default=None,
         description="Why ingestion did not succeed (the failing job's error message), surfaced on a "
         "failed/cancelled document so the detail page can explain it; None when it did not fail.",
+    )
+    wait: JobWait | None = Field(
+        default=None,
+        description="Why and until when the ingestion is parked; set only while status is "
+        "'waiting' (the same object as the job's `wait`).",
     )
     searchable: bool = Field(
         description="Whether the document is actually retrievable RIGHT NOW — enabled AND fully "

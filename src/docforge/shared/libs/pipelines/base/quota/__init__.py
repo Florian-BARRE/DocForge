@@ -14,6 +14,7 @@ from .enums import (
     QuotaWaitReason,
     QuotaWindow,
     RefusalClass,
+    WaitScopeKey,
 )
 
 # ---------------------- Header parsing ---------------------- #
@@ -53,6 +54,7 @@ __all__ = [
     "QuotaWaitReason",
     "QuotaWindow",
     "RefusalClass",
+    "WaitScopeKey",
     # header parsing
     "MAX_RESET_SECONDS",
     "MAX_RETRY_AFTER_SECONDS",

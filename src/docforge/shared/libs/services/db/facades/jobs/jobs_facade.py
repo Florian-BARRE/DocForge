@@ -19,6 +19,7 @@ from shared_libs.services.db.postgresql import PostgresClient
 from shared_libs.services.db.postgresql.apis.job_api import (
     FailureAggregates,
     JobWithNames,
+    QueueCounts,
     TimeseriesAggregates,
 )
 from shared_libs.services.db.postgresql.tables import (
@@ -187,8 +188,8 @@ class JobsFacade(LoggerClass):
         """Return every worker heartbeat row — the fleet's liveness snapshot (idle-alive included)."""
         return await self._queries.list_heartbeats()
 
-    async def queue_depth(self, collection_id: uuid.UUID | None = None) -> tuple[int, int]:
-        """Count (pending, running) jobs — fleet-wide when collection_id is None, else scoped."""
+    async def queue_depth(self, collection_id: uuid.UUID | None = None) -> QueueCounts:
+        """Count pending, running and waiting jobs — fleet-wide when collection_id is None."""
         return await self._queries.queue_depth(collection_id)
 
     async def status_counts(self) -> dict[JobStatus, int]:

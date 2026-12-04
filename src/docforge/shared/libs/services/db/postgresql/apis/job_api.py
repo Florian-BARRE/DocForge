@@ -28,6 +28,7 @@ from .jobs import (
     JobUsageApi,
     JobWaitApi,
     JobWithNames,
+    QueueCounts,
     TimeseriesAggregates,
     WaitingJob,
     WorkerHeartbeatApi,
@@ -123,4 +124,11 @@ class JobApi:
     job_timeseries = staticmethod(JobDashboardApi.job_timeseries)
 
 
-__all__ = ["JobApi", "JobWithNames", "FailureAggregates", "TimeseriesAggregates", "WaitingJob"]
+__all__ = [
+    "JobApi",
+    "JobWithNames",
+    "FailureAggregates",
+    "QueueCounts",
+    "TimeseriesAggregates",
+    "WaitingJob",
+]

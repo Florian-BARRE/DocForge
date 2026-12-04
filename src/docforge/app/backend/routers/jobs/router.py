@@ -36,7 +36,8 @@ listing_router = APIRouter(prefix="/jobs", tags=["jobs"])
 @auto_handle_errors
 async def list_jobs(
     collection_id: OptionalCollectionRefQuery,
-    status: list[Literal["pending", "running", "done", "failed", "cancelled"]] | None = Query(
+    status: list[Literal["pending", "running", "waiting", "done", "failed", "cancelled"]]
+    | None = Query(
         default=None,
         description="Filter to these job statuses (repeat the param to pass several). Omit for all.",
     ),
