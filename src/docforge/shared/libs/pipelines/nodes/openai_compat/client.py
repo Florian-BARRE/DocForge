@@ -120,6 +120,7 @@ class OpenAICompatHelpers:
         seed: int | None = None,
         max_retries: int | None = None,
         usage_sink: UsageAccumulator | None = None,
+        response_headers: bool = False,
     ) -> Runnable:
         """
         Return a chat client on the configured endpoint (memoized per construction identity).
@@ -147,6 +148,9 @@ class OpenAICompatHelpers:
                 token usage of EVERY attempt this invocation answers is summed. A consumer with its own
                 retry loop passes ONE sink to each attempt to attribute every paid attempt (not just
                 the final success). None = no usage accumulation (the bare shared client is returned).
+            response_headers (bool): Keep each response's HTTP headers in its ``response_metadata``
+                (a quota-aware call reads the provider's rate-limit headers there). Off by default:
+                the client is then exactly the one built before quota-aware calls existed.
 
         Returns:
             Runnable: The ready-to-invoke chat runnable — the shared ChatOpenAI when no sink is given,
@@ -163,6 +167,7 @@ class OpenAICompatHelpers:
             timeout=config.timeout_seconds,
             seed=seed,
             max_retries=0 if max_retries is None else max_retries,
+            response_headers=response_headers,
         )
         # Overlay the sink per call (binding) so the shared client is never mutated — returning the
         # bare client when there is no sink keeps the ChatOpenAI interface (with_structured_output) the

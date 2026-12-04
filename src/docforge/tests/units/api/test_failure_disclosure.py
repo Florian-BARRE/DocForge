@@ -30,6 +30,11 @@ from backend.libs.search import (
 from backend.routers.jobs.job_routes import get_job
 from backend.routers.jobs.router import list_jobs
 from shared_libs.observability import ConfigDumpHelpers
+from shared_libs.pipelines.nodes.openai_compat import (
+    ProviderBillingError,
+    ProviderQuotaDeniedError,
+    ProviderRequestTooLargeError,
+)
 from shared_libs.pipelines.reachability import ProbeStatus
 from shared_libs.services.db.postgresql.tables import DocumentStatus, JobKind, JobStatus
 
@@ -147,6 +152,10 @@ def _assert_no_leak(text: str) -> None:
         ("lost_from_queue", FailureCategory.WORKER_INTERRUPTED),
         ("SomethingNobodyKnows", FailureCategory.INTERNAL),
         (None, FailureCategory.INTERNAL),
+        # The quota-aware calls' final refusals, by their real class names.
+        (ProviderBillingError.__name__, FailureCategory.PROVIDER_BILLING),
+        (ProviderRequestTooLargeError.__name__, FailureCategory.PROVIDER_REQUEST_TOO_LARGE),
+        (ProviderQuotaDeniedError.__name__, FailureCategory.PROVIDER_AUTH_FAILED),
     ],
 )
 def test_classifier_maps_the_stored_class_name(error_type, category) -> None:

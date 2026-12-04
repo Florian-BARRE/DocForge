@@ -4,7 +4,8 @@
 # constrains the model (LangChain's with_structured_output), the system prompt and text come from the
 # request, and the raw field mapping is returned for the base to coerce. Works against vLLM, OpenAI,
 # any compatible server. This is byte-for-byte the call metagen's node did inline — now a reusable,
-# chainable capability.
+# chainable capability. The call runs under the step's quota policy (QuotaAwareCall: a plain call
+# while the policy is off).
 
 # ====== Third-Party Library Imports ======
 from typing import Any
@@ -14,9 +15,11 @@ from langchain_core.messages import HumanMessage, SystemMessage
 # ====== Internal Project Imports ======
 from shared_libs.pipelines.base import NodeUsage
 from shared_libs.pipelines.nodes.openai_compat import (
+    ChatTokenEstimate,
     EndpointReachability,
     LangChainClientPool,
     OpenAICompatHelpers,
+    QuotaAwareCall,
 )
 from shared_libs.pipelines.registry import NodeRegistry
 from shared_libs.public_models import GenerationRequest, OpenAICompatConfig
@@ -71,18 +74,27 @@ class StructGenOpenAICompatibleNode(BaseStructGenNode):
         # 2. Invoke on the system prompt + the text to extract from — result is {"raw", "parsed", …}.
         #    The call self-heals a dead pooled socket left by an endpoint restart (connect-phase error
         #    → evict + retry once on a fresh client, re-constraining it to the schema each build).
-        result = await LangChainClientPool.arun(
-            lambda: OpenAICompatHelpers.chat(
-                endpoint,
-                temperature=request.temperature,
-                max_tokens=request.max_tokens,
-                seed=config.seed,
-                max_retries=config.max_retries,
+        messages = [
+            SystemMessage(content=request.system_prompt),
+            HumanMessage(content=request.text),
+        ]
+        call = QuotaAwareCall.for_endpoint(config.quota, endpoint, f"structgen '{self.KIND}'")
+        result = await call.run(
+            lambda: LangChainClientPool.arun(
+                lambda: OpenAICompatHelpers.chat(
+                    endpoint,
+                    temperature=request.temperature,
+                    max_tokens=request.max_tokens,
+                    seed=config.seed,
+                    max_retries=call.sdk_max_retries(config.max_retries),
+                    response_headers=call.active,
+                ),
+                lambda model: model.with_structured_output(schema, include_raw=True).ainvoke(
+                    messages
+                ),
+                label=f"structgen '{self.KIND}'",
             ),
-            lambda model: model.with_structured_output(schema, include_raw=True).ainvoke(
-                [SystemMessage(content=request.system_prompt), HumanMessage(content=request.text)]
-            ),
-            label=f"structgen '{self.KIND}'",
+            ChatTokenEstimate.of(messages, request.max_tokens),
         )
 
         # 3. Stash the paid-call token usage (from the raw message) for the base ``run`` to stamp on

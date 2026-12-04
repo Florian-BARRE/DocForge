@@ -11,6 +11,13 @@ from .preflight import (
     PreflightError,
 )
 from .pricing import EMBED_PRICING, MODEL_PRICING, OCR_PAGE_PRICING, price_usd
+from .quota_call import HOLD_TIMEOUTS, QuotaAwareCall
+from .quota_errors import (
+    ProviderBillingError,
+    ProviderQuotaDeniedError,
+    ProviderRequestTooLargeError,
+)
+from .token_estimate import ChatTokenEstimate
 
 # ------------------- Public API ------------------- #
 __all__ = [
@@ -28,4 +35,10 @@ __all__ = [
     "EMBED_PRICING",
     "OCR_PAGE_PRICING",
     "price_usd",
+    "HOLD_TIMEOUTS",
+    "QuotaAwareCall",
+    "ProviderBillingError",
+    "ProviderQuotaDeniedError",
+    "ProviderRequestTooLargeError",
+    "ChatTokenEstimate",
 ]

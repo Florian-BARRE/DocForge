@@ -4,6 +4,7 @@
 # hosted VLM (default) or a fully-local heuristic classifier (RapidOCR text density + geometry). The
 # classifier's kind drives the WhenEquals switch; its score can gate an escalation. This config also
 # carries ``figure_enrich_mode``, the enrich-stage topology selector the assembler reads (see below).
+# The hosted backend's calls can be quota-aware (``quota``, off by default).
 
 # ====== Standard Library Imports ======
 from typing import Literal
@@ -12,10 +13,11 @@ from typing import Literal
 from pydantic import Field, field_validator
 
 # ====== Internal Project Imports ======
+from shared_libs.pipelines.base.quota import QuotaPolicyField
 from shared_libs.public_models import OpenAICompatConfig
 
 
-class FigureClassifyConfig(OpenAICompatConfig):
+class FigureClassifyConfig(OpenAICompatConfig, QuotaPolicyField):
     """Heuristic thresholds + the classification backend (hosted VLM or fully-local)."""
 
     # The per-figure enrich topology selector. It is NOT consumed by the classify node at run time —

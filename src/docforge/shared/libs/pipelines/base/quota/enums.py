@@ -1,7 +1,8 @@
 # ====== Code Summary ======
 # The closed sets of the provider-quota primitives: which budget a limit counts (requests or tokens),
 # which window it resets over (minute or day), and the class a provider refusal falls into. Kept in
-# their own module so the header parser, the refusal classifier and the gate share one spelling.
+# their own module so the header parser, the refusal classifier and the gate share one spelling. Also
+# the quota mode a node's policy sets (off or headers).
 
 # ====== Standard Library Imports ======
 from enum import StrEnum
@@ -96,4 +97,25 @@ class QuotaWaitReason(StrEnum):
     SCHEDULE_WINDOW = "schedule_window"
 
 
-__all__ = ["AdmissionOutcome", "QuotaDimension", "QuotaWaitReason", "QuotaWindow", "RefusalClass"]
+class QuotaMode(StrEnum):
+    """
+    Whether a node's provider calls are quota-aware.
+
+    Attributes:
+        OFF: Today's behaviour: the SDK retries a refusal as configured, then the node fails.
+        HEADERS: Quota-aware: the provider's rate-limit headers drive the shared budget, a refusal
+            waits in place or suspends the run, and a billing refusal fails at once.
+    """
+
+    OFF = "off"
+    HEADERS = "headers"
+
+
+__all__ = [
+    "AdmissionOutcome",
+    "QuotaDimension",
+    "QuotaMode",
+    "QuotaWaitReason",
+    "QuotaWindow",
+    "RefusalClass",
+]

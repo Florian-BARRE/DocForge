@@ -15,6 +15,7 @@
 
 # ====== Standard Library Imports ======
 import hashlib
+import math
 from collections.abc import Iterable
 
 # ====== Third-Party Library Imports ======
@@ -138,15 +139,17 @@ class RedisQuotaStore:
 
     async def __live_reservations(
         self, pipe: Pipeline, inflight: str, cost: str, now: float
-    ) -> tuple[list[str], list[str], int]:
-        """The live and expired reservation ids, and the token estimates the live ones hold."""
-        live = [self.__text(m) for m in await pipe.zrangebyscore(inflight, f"({now}", "+inf")]
+    ) -> tuple[list[str], list[str], int, float]:
+        """The live and expired reservation ids, the tokens the live ones hold, their last expiry."""
+        scored = await pipe.zrangebyscore(inflight, f"({now}", "+inf", withscores=True)
+        live = [self.__text(member) for member, _ in scored]
+        last_expiry = max((float(score) for _, score in scored), default=now)
         expired = [self.__text(m) for m in await pipe.zrangebyscore(inflight, "-inf", now)]
         held = 0
         if live:
             for value in await pipe.hmget(cost, live):
                 held += self.__count(value)
-        return live, expired, held
+        return live, expired, held, last_expiry
 
     def __purge(
         self, pipe: Pipeline, inflight: str, cost: str, now: float, ids: Iterable[str]
@@ -177,7 +180,9 @@ class RedisQuotaStore:
                     await pipe.watch(state_key, inflight)
                     now = self.__server_now(await pipe.time())
                     states = self.__decode_states(await pipe.hgetall(state_key))
-                    live, expired, held = await self.__live_reservations(pipe, inflight, cost, now)
+                    live, expired, held, last_expiry = await self.__live_reservations(
+                        pipe, inflight, cost, now
+                    )
                     admission = QuotaBudget(
                         states=tuple(states.values()),
                         held_requests=len(live),
@@ -190,12 +195,13 @@ class RedisQuotaStore:
                         return admission
                     # 2. Commit: purge expired reservations, hold this one.
                     expiry = now + lease_seconds
-                    ttl = int(lease_seconds) + _KEY_TTL_MARGIN_SECONDS
+                    # Leases differ (a call's hold can exceed the default): the keys outlive the
+                    # longest one in flight, never only the newest.
+                    ttl = math.ceil(max(expiry, last_expiry) - now) + _KEY_TTL_MARGIN_SECONDS
                     pipe.multi()
                     self.__purge(pipe, inflight, cost, now, expired)
                     pipe.zadd(inflight, {reservation_id: expiry})
                     pipe.hset(cost, reservation_id, str(estimate_tokens))
-                    # Every lease has the same length: the newest one outlives the others.
                     pipe.expire(inflight, ttl)
                     pipe.expire(cost, ttl)
                     await pipe.execute()
