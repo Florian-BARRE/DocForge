@@ -15,14 +15,17 @@ function quotaError(detail: Record<string, unknown>): HttpError {
 
 describe("classifySearchError — provider quota", () => {
   it("names the model and the reset time, and is its own kind", () => {
-    const resumeAt = new Date(2026, 11, 4, 14, 30).toISOString();
+    const reset = new Date(2026, 11, 4, 14, 30);
+    const resumeAt = reset.toISOString();
+    // The time reads in the viewer's locale ("14:30", "02:30 PM"…): build the expected text the same way.
+    const time = reset.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
     const info = classifySearchError(
       quotaError({ code: "provider_quota_exhausted", resume_at: resumeAt, scope: { model: "openweight-embeddings" } }),
       NOW,
     );
     expect(info.kind).toBe("quota");
     expect(info.message).toContain("of openweight-embeddings");
-    expect(info.message).toMatch(/until 14[:.]30/);
+    expect(info.message).toContain(`until ${time}.`);
     expect(info.message).not.toContain("shortly");
   });
 
