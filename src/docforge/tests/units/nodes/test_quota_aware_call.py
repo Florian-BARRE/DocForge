@@ -137,6 +137,16 @@ def test_off_is_a_plain_call_and_never_consults_the_gate(policy) -> None:
     assert not call.active and call.sdk_max_retries(4) == 4 and call.sdk_max_retries(None) is None
 
 
+@pytest.mark.parametrize(("base_url", "model"), [("", "m"), (URL, "")])
+def test_off_never_builds_a_quota_key(base_url: str, model: str) -> None:
+    """An empty base_url or model is a valid stored config: off, the request still goes out."""
+    call = QuotaAwareCall(
+        None, base_url=base_url, api_key="", model=model, timeout_seconds=1.0, label="t"
+    )
+    script = Script()
+    assert asyncio.run(call.run(script, 1)).content == "answer" and script.sends == 1
+
+
 def test_an_unset_policy_is_absent_from_the_stored_config() -> None:
     config = LlmOpenAICompatibleConfig(base_url=URL, api_key="k", model="m")
     assert "quota" not in config.model_dump(mode="json")
@@ -191,6 +201,7 @@ def test_a_long_quota_refusal_suspends_the_run_with_a_scope_of_codes() -> None:
     assert suspended.reason is QuotaWaitReason.PROVIDER_QUOTA
     assert suspended.resume_at == NOW + timedelta(hours=5)
     assert suspended.scope == {"model": "org/model-a", "dimension": "requests", "window": "day"}
+    assert suspended.__context__ is None and suspended.__cause__ is None
     assert script.sends == 1 and sleeps == []
 
 
@@ -214,9 +225,10 @@ def test_the_in_place_budget_and_the_refusal_count_bound_the_waits() -> None:
     gate, sleeps = RecordingGate(), []
     script = Script(*[_refusal(429, _reset("20s")) for _ in range(3)])
 
-    with pytest.raises(RunSuspended):
+    with pytest.raises(RunSuspended) as raised:
         _run(_call(policy, gate, sleeps), script)
     assert sleeps == [20.0, 20.0] and script.sends == 3  # a third 20 s would pass 50 s
+    assert raised.value.__context__ is None  # the provider error never rides along
 
     tight = QuotaPolicy(mode="headers", max_inline_refusals=1)
     with pytest.raises(RunSuspended):

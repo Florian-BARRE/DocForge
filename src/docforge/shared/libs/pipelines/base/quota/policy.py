@@ -27,8 +27,9 @@ class QuotaPolicy(BaseModel):
     Attributes:
         mode (QuotaMode): ``off`` (default) or ``headers``.
         allowed_hours (AllowedHours | None): The daily window the calls may go out in; None = always.
-        max_inline_wait_seconds (float): The longest a run waits in place for a quota, in total,
-            before it suspends instead.
+        max_inline_wait_seconds (float): The longest ONE call waits in place for a quota, in total
+            over its refusals and deferrals, before it suspends the run instead. It is per call: the
+            in-place waits of a whole run add up across its calls, bounded only by the job timeout.
         max_inline_refusals (int): The most refusals one call takes in place before it suspends.
         minute_token_limit (int | None): The provider's per-minute token limit, when declared; a
             request above it fails at once instead of waiting.
@@ -39,7 +40,10 @@ class QuotaPolicy(BaseModel):
     mode: QuotaMode = Field(
         default=QuotaMode.OFF,
         description="off: today's behaviour; headers: quota-aware calls (rate-limit headers, wait "
-        "or suspend on a refusal, fail at once on a billing refusal).",
+        "or suspend on a refusal, fail at once on a billing refusal). In headers mode the node's "
+        "max_retries no longer applies to llm, figure_classify and structgen (the SDK retries are "
+        "off and only a refusal is resent; a timeout, transport error or 5xx fails the call), while "
+        "vlm keeps its own retry loop.",
     )
     allowed_hours: AllowedHours | None = Field(
         default=None,

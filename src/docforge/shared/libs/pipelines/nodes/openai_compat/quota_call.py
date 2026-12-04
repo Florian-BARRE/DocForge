@@ -87,7 +87,7 @@ class QuotaAwareCall:
         Args:
             policy (QuotaPolicy | None): The node's quota policy; None = mode off.
             base_url (str): The endpoint called (folded into the quota key, never stored as is).
-            api_key (str): The key used (only its fingerprint is kept).
+            api_key (str): The key used (only its fingerprint is kept, and only when active).
             model (str): The model requested (the quota is per model).
             timeout_seconds (float): The client's per-request timeout.
             label (str): A short caller identity for the log lines ("llm 'openai_compatible'").
@@ -96,7 +96,9 @@ class QuotaAwareCall:
             sleep (Callable[[float], Awaitable[None]] | None): The in-place wait; None = asyncio.
         """
         self._policy = policy if policy is not None and policy.active else None
-        self._key = QuotaKey.for_account(base_url, api_key, model)
+        # The quota key exists only for a quota-aware call: off, an endpoint the key cannot be built
+        # from (an empty base_url or model, a valid stored config) must reach the provider as before.
+        self._key = QuotaKey.for_account(base_url, api_key, model) if self._policy else None
         self._model = model
         self._hold_seconds = timeout_seconds * HOLD_TIMEOUTS
         self._label = label
@@ -160,9 +162,9 @@ class QuotaAwareCall:
                 that no wait can lift.
             Exception: Any other error of the operation, unchanged.
         """
-        if self._policy is None:
+        if self._policy is None or self._key is None:
             return await operation()
-        policy = self._policy
+        policy, key = self._policy, self._key
         gate = ScheduleWindowGate.wrap(
             self._gate or QuotaGateRegistry.current(), policy.allowed_hours
         )
@@ -173,9 +175,7 @@ class QuotaAwareCall:
         waited, refusals = 0.0, 0
         while True:
             # 1. Admission against the shared budget (and the allowed hours).
-            admission = await gate.admit(
-                self._key, estimate_tokens, hold_seconds=self._hold_seconds
-            )
+            admission = await gate.admit(key, estimate_tokens, hold_seconds=self._hold_seconds)
             if admission.outcome is AdmissionOutcome.TOO_LARGE:
                 raise ProviderRequestTooLargeError(self._model, estimate_tokens, admission.limit)
             if admission.outcome is AdmissionOutcome.DEFERRED:
@@ -192,20 +192,22 @@ class QuotaAwareCall:
                 verdict = await self._settle_refusal(gate, admission, error, classifier)
                 if verdict.refusal_class not in _WAITING:
                     self._raise_final(error, verdict, estimate_tokens)
-                refusals += 1
-                # 3. A quota or busy refusal: wait in place within the budget, else suspend.
-                wait = verdict.wait_seconds or self._backoff(refusals)
-                reason = (
-                    QuotaWaitReason.PROVIDER_BUSY
-                    if verdict.refusal_class is RefusalClass.PROVIDER_BUSY
-                    else QuotaWaitReason.PROVIDER_QUOTA
-                )
-                resume_at = self._clock() + timedelta(seconds=wait)
-                if verdict.suspends or refusals > policy.max_inline_refusals:
-                    raise self._suspension(reason, resume_at, verdict) from None
-                waited = await self._wait_or_suspend(reason, resume_at, wait, waited, verdict)
-                continue
-            return result
+            else:
+                return result
+            # The refusal is handled OUTSIDE its except block, so a suspension raised from here never
+            # carries the provider error (and its message) as context.
+            refusals += 1
+            # 3. A quota or busy refusal: wait in place within the budget, else suspend.
+            wait = verdict.wait_seconds or self._backoff(refusals)
+            reason = (
+                QuotaWaitReason.PROVIDER_BUSY
+                if verdict.refusal_class is RefusalClass.PROVIDER_BUSY
+                else QuotaWaitReason.PROVIDER_QUOTA
+            )
+            resume_at = self._clock() + timedelta(seconds=wait)
+            if verdict.suspends or refusals > policy.max_inline_refusals:
+                raise self._suspension(reason, resume_at, verdict)
+            waited = await self._wait_or_suspend(reason, resume_at, wait, waited, verdict)
 
     async def _send(
         self,
