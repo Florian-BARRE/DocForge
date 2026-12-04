@@ -4,4 +4,4 @@
 # checked by src/docforge/tests/units/test_version_alignment.py. A constant, not package
 # metadata: this app runs as scripts (`package = false`), so docforge-mcp is never installed.
 
-__version__ = "0.32.0"
+__version__ = "0.33.0"
