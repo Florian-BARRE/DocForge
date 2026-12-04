@@ -92,6 +92,7 @@
       "PreviewJobResult",
       "PreviewResponse",
       "PreviewTraceNode",
+      "ProviderQuotaExhaustedError",
       "QdrantFootprintModel",
       "RebuildIndexAccepted",
       "ReingestJobHandle",
@@ -562,6 +563,11 @@
       "PreviewTraceNode": {
         "kind": "model",
         "qualified_name": "docforge_sdk.models.preview.PreviewTraceNode"
+      },
+      "ProviderQuotaExhaustedError": {
+        "kind": "class",
+        "methods": {},
+        "qualified_name": "docforge_sdk._exceptions.ProviderQuotaExhaustedError"
       },
       "QdrantFootprintModel": {
         "kind": "model",

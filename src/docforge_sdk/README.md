@@ -405,6 +405,7 @@ from docforge_sdk import (
     NotFoundError,
     ConflictError,
     UnprocessableError,
+    ProviderQuotaExhaustedError,
 )
 
 with Client("http://localhost:10040", api_token="df_...") as client:
@@ -416,6 +417,8 @@ with Client("http://localhost:10040", api_token="df_...") as client:
         ...  # 401 / 403 — bad or unscoped token
     except UnprocessableError as e:
         ...  # 422 — validation errors (see e.status / e.detail)
+    except ProviderQuotaExhaustedError as e:
+        ...  # 503 on search — the provider quota is used up; retry after e.retry_after_seconds
     except APITimeoutError:
         ...  # request exceeded `timeout`
     except APIConnectionError:
@@ -434,7 +437,8 @@ DocForgeError
     ├── AuthError             # 401 / 403
     ├── NotFoundError         # 404
     ├── ConflictError         # 409
-    └── UnprocessableError    # 422
+    ├── UnprocessableError    # 422
+    └── ProviderQuotaExhaustedError  # 503 provider_quota_exhausted (.resume_at, .retry_after_seconds)
 ```
 
 ## Type hints & discoverability

@@ -91,6 +91,7 @@
     "PreviewJobResult",
     "PreviewResponse",
     "PreviewTraceNode",
+    "ProviderQuotaExhaustedError",
     "QdrantFootprintModel",
     "RebuildIndexAccepted",
     "ReingestJobHandle",

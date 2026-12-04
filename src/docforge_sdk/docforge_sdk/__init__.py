@@ -7,6 +7,7 @@ from ._exceptions import (
     ConflictError,
     DocForgeError,
     NotFoundError,
+    ProviderQuotaExhaustedError,
     UnprocessableError,
 )
 from ._version import __version__
@@ -336,4 +337,5 @@ __all__ = [
     "NotFoundError",
     "ConflictError",
     "UnprocessableError",
+    "ProviderQuotaExhaustedError",
 ]

@@ -7,7 +7,9 @@
 # bind, so the runner walks the built group's children and injects the capability BEFORE execution —
 # runs FlowEngine.execute with the {query, filters, contract} run-input, and enforces the OUTPUT
 # CONTRACT: a search pipeline must deliver a SearchResult, then returns the graph to the pool. The
-# engine, builder and validator are reused verbatim.
+# engine, builder and validator are reused verbatim. A run a node suspended (its provider's quota is
+# used up, or the provider asked for a delay) cannot wait inline: it becomes a SearchQuotaExhausted
+# carrying the wait's reason, end and scope.
 
 # ====== Standard Library Imports ======
 from collections.abc import Callable
@@ -22,6 +24,7 @@ from shared_libs.pipelines.base import (
     Group,
     NodeExecutionRecord,
     NodeStatus,
+    RunSuspended,
 )
 from shared_libs.pipelines.build import GroupNodeBlob, PipelineBuilder
 from shared_libs.pipelines.engine import FlowEngine, TraceLevel
@@ -68,6 +71,24 @@ class SearchUnavailableError(SearchRunError):
 
     A retryable outage of a healthy graph, NOT an invalid blob — the router maps it to a 503.
     """
+
+
+class SearchQuotaExhausted(SearchUnavailableError):
+    """Raised when a node suspended the run: the provider refuses until ``resume_at``.
+
+    Carries the wait of the ``RunSuspended`` signal (codes and names only). The router maps it to a
+    503 naming when to retry (``Retry-After``), never to the probe-classified embedder errors.
+    """
+
+    def __init__(self, signal: RunSuspended) -> None:
+        """
+        Args:
+            signal (RunSuspended): The suspension the run ended on.
+        """
+        super().__init__(f"search suspended ({signal.reason.value}) until {signal.resume_at}")
+        self.reason = signal.reason
+        self.resume_at = signal.resume_at
+        self.scope = dict(signal.scope)
 
 
 class SearchRunner(LoggerClass):
@@ -249,9 +270,14 @@ class SearchRunner(LoggerClass):
 
             # 3. Execute inline under the wall-clock cap.
             self.logger.info(f"Running search pipeline '{group.id}'")
-            output, record = await self._engine.execute(
-                group, run_input, timeout_seconds=timeout_seconds
-            )
+            try:
+                output, record = await self._engine.execute(
+                    group, run_input, timeout_seconds=timeout_seconds
+                )
+            except RunSuspended as signal:
+                # 3b. A node cannot go on before a known instant: an inline search cannot wait.
+                outcome = "unavailable"
+                raise SearchQuotaExhausted(signal) from None
 
             # 4. A failed run — DISTINGUISH the transient, retryable failures of a healthy graph from
             #    a genuine "the graph is wrong" failure, so the router never mislabels a busy embedder
@@ -310,4 +336,10 @@ class SearchRunner(LoggerClass):
             self._pool.release(graph_key, group)
 
 
-__all__ = ["SearchRunner", "SearchRunError", "SearchRunTimeout", "SearchUnavailableError"]
+__all__ = [
+    "SearchRunner",
+    "SearchRunError",
+    "SearchRunTimeout",
+    "SearchUnavailableError",
+    "SearchQuotaExhausted",
+]

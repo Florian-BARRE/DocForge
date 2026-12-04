@@ -7,16 +7,28 @@
 # query-side term vector, or bge_server's learned weights). A sparse-only collection skips dense.
 # This mirrors the app-side QueryEmbedder, expressed as a graph node. The provider HTTP call happens
 # in-node — the same stateless read the ingest embed node makes; no store write, no hidden state.
+# When no axis survives and an axis was refused by its provider's QUOTA (or a busy 503 naming a
+# delay), the node raises RunSuspended with the reset instant instead of the generic encode error, so
+# the caller can answer "used up until <time>" rather than "busy, retry shortly".
 
 # ====== Standard Library Imports ======
 import asyncio
+from datetime import UTC, datetime
 
 # ====== Third-Party Library Imports ======
 from pydantic import Field
 
 # ====== Internal Project Imports ======
-from shared_libs.pipelines.base import ActionNode, NodeConfig, NodeInput, NodeOutput
+from shared_libs.pipelines.base import (
+    ActionNode,
+    NodeConfig,
+    NodeInput,
+    NodeOutput,
+    RunSuspended,
+)
+from shared_libs.pipelines.base.quota import QuotaWaitReason
 from shared_libs.pipelines.nodes.embed.blob import EmbedBlobResolver
+from shared_libs.pipelines.nodes.openai_compat import ProviderRefusalSignal
 from shared_libs.pipelines.registry import NodeRegistry
 from shared_libs.pipelines.search.nodes.query.base import QUERY_DEGRADED_FLAG
 from shared_libs.public_models.search import EncodedQuery, QuerySpec, SearchContract
@@ -25,6 +37,8 @@ from shared_libs.public_models.search import EncodedQuery, QuerySpec, SearchCont
 # SearchResult.debug so a caller sees WHY the result is partial (the embedder was saturated).
 _DENSE_UNAVAILABLE = "semantic unavailable — embedder busy, lexical-only results"
 _SPARSE_UNAVAILABLE = "lexical unavailable — embedder busy, semantic-only results"
+_DENSE_QUOTA = "semantic unavailable — embedder provider quota used up, lexical-only results"
+_SPARSE_QUOTA = "lexical unavailable — embedder provider quota used up, semantic-only results"
 
 
 class QueryEncodeError(Exception):
@@ -125,13 +139,18 @@ class EncodeCollectionNode(ActionNode):
         #    PER-AXIS timeout (asyncio.wait_for) well below the run's wall-clock cap, so a saturated
         #    embedder raises a catchable TimeoutError and a surviving sparse axis can still answer.
         #    CancelledError (the run cap) is not an Exception and still propagates.
+        #    A refusal of the provider's quota is kept as a wait signal (its reset instant).
+        model = embedder.model_name()
+        waits: list[RunSuspended] = []
         dense: list[float] = []
         if embedder.has_dense():
             try:
                 dense = await asyncio.wait_for(embedder.encode_query_dense(text), timeout=timeout)
+            except RunSuspended:
+                raise
             except Exception as exc:
                 self.logger.warning(f"Dense query encode failed ({type(exc).__name__}: {exc})")
-                notes.append(_DENSE_UNAVAILABLE)
+                notes.append(self.__axis_note(exc, model, waits, _DENSE_UNAVAILABLE, _DENSE_QUOTA))
 
         # 2. Sparse — when the embedder has a sparse slot. It serves BOTH the content and the
         #    metadata lexical targets (one sparse provider per collection, index and query alike).
@@ -139,30 +158,55 @@ class EncodeCollectionNode(ActionNode):
         if embedder.has_sparse():
             try:
                 sparse = await asyncio.wait_for(embedder.encode_query_sparse(text), timeout=timeout)
+            except RunSuspended:
+                raise
             except Exception as exc:
                 self.logger.warning(f"Sparse query encode failed ({type(exc).__name__}: {exc})")
-                notes.append(_SPARSE_UNAVAILABLE)
+                notes.append(
+                    self.__axis_note(exc, model, waits, _SPARSE_UNAVAILABLE, _SPARSE_QUOTA)
+                )
 
-        # 3. Neither axis survived — there is nothing to search. Fail loud so the runner can map it
-        #    to a retryable 503 (the embedder is unavailable), not a misleading invalid-graph 422.
+        # 3. Neither axis survived — there is nothing to search. A quota refusal is a wait until the
+        #    latest reset (the runner maps it to 503 provider_quota_exhausted); anything else fails
+        #    loud so the runner maps it to a retryable 503, not a misleading invalid-graph 422.
         if not dense and sparse is None:
+            if waits:
+                raise RunSuspended.latest(waits)
             raise QueryEncodeError(
                 "query encode produced no vector on any axis — the embedder is unavailable"
             )
 
         degraded = "; ".join(notes) or None
         self.logger.debug(
-            f"Encoded query (model '{embedder.model_name()}', sparse={sparse is not None}, "
+            f"Encoded query (model '{model}', sparse={sparse is not None}, "
             f"degraded={degraded is not None})"
         )
         return EncodeCollectionProduces(
-            encoded=EncodedQuery(
-                dense=dense,
-                sparse=sparse,
-                model=embedder.model_name(),
-                degraded=degraded,
-            )
+            encoded=EncodedQuery(dense=dense, sparse=sparse, model=model, degraded=degraded)
         )
+
+    @staticmethod
+    def __axis_note(
+        exc: Exception, model: str, waits: list[RunSuspended], busy: str, quota: str
+    ) -> str:
+        """
+        The degrade note of a failed axis; a provider quota or busy refusal is kept in ``waits``.
+
+        Args:
+            exc (Exception): What the axis raised.
+            model (str): The embedder's model name (the wait's scope).
+            waits (list[RunSuspended]): Collector of the axes' wait signals.
+            busy (str): The note of an unavailable axis.
+            quota (str): The note of an axis refused by its provider's quota.
+
+        Returns:
+            str: The note stamped on the encoded query.
+        """
+        signal = ProviderRefusalSignal.of(exc, model, datetime.now(UTC))
+        if signal is None:
+            return busy
+        waits.append(signal)
+        return quota if signal.reason is QuotaWaitReason.PROVIDER_QUOTA else busy
 
 
 __all__ = [

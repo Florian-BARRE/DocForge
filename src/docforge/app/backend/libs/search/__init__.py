@@ -12,6 +12,7 @@ from .graph_pool import BuiltGraphPool
 
 # ---------------------- Inline runner ---------------------- #
 from .runner import (
+    SearchQuotaExhausted,
     SearchRunError,
     SearchRunner,
     SearchRunTimeout,
@@ -62,6 +63,7 @@ __all__ = [
     "SearchRunError",
     "SearchRunTimeout",
     "SearchUnavailableError",
+    "SearchQuotaExhausted",
     "SearchCollectionSpecs",
     "EnumFilterCanonicalizer",
     "SearchFilterValidator",

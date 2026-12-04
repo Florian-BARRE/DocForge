@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 # ====== Standard Library Imports ======
+import json
 from unittest.mock import AsyncMock
 
 # ====== Third-Party Library Imports ======
@@ -74,6 +75,30 @@ async def test_api_status_error_structured_detail_reaches_the_tool_error() -> No
         await mcp.call_tool("get_collection", {"collection_id": CID})
 
     assert "queue_saturated" in str(excinfo.value)
+
+
+async def test_a_provider_quota_refusal_is_relayed_as_the_api_json() -> None:
+    """A 503 provider_quota_exhausted reaches the model as the API's JSON (code, resume_at, scope)."""
+    detail = {
+        "code": "provider_quota_exhausted",
+        "detail": "The provider quota of the collection's query embedder is used up.",
+        "resume_at": "2026-12-04T17:12:30+00:00",
+        "scope": {"model": "openweight-embeddings", "window": "day"},
+    }
+    sdk = _build_with_failing_get_collection(
+        APIStatusError(
+            "API request failed with status 503", status_code=503, body={"detail": detail}
+        )
+    )
+    mcp = build_mcp(sdk)
+
+    with pytest.raises(ToolError) as excinfo:
+        await mcp.call_tool("get_collection", {"collection_id": CID})
+
+    message = str(excinfo.value)
+    prefix = "DocForge API error 503: "
+    assert prefix in message
+    assert json.loads(message.split(prefix, 1)[1]) == detail
 
 
 @pytest.mark.parametrize(

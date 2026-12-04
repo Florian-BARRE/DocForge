@@ -1192,7 +1192,24 @@ stored search graph follows the same rule on its plain-string `detail`.
 | `504` | `search_timeout` | The search run blew its wall-clock cap. |
 | `424` | `embedder_unreachable` | The query embedder is a dead host / transport / drifted blob. |
 | `424` | `embedder_auth_failed` | The embedder endpoint rejected the credentials. |
-| `503` | `embedder_overloaded` | The embedder still answered its probe — the failure was transient; retry. |
+| `503` | `embedder_overloaded` | The embedder still answered its probe — the failure was transient; retry. Also served, with the hints below, when an OpenAI-compatible embedder answered 503 with a `Retry-After`. |
+| `503` | `provider_quota_exhausted` | The provider quota of the query embedder is used up (it refused on every axis with a 429). Not the ingestion queue's `429 queue_saturated`: retrying before `resume_at` is refused again. |
+
+A `503` caused by a provider refusal carries when to retry: the `Retry-After` header (whole seconds,
+at least 1) and, in `detail`, `resume_at` (UTC, the reset the provider's `x-ratelimit-reset-*` headers
+named, one minute when it sent none) and `scope` (`model`, `dimension`, `window`: codes and a model
+name only, filtered like a waiting job's `wait.scope`). No embedder probe is spent on it. When one
+axis survives, the search answers degraded instead, its `debug_info.degraded` note naming the quota.
+
+```json
+{"detail": {"code": "provider_quota_exhausted",
+            "detail": "The provider quota of the collection's query embedder is used up — retry after resume_at. (reference: 3f2a…)",
+            "resume_at": "2026-12-04T17:12:30+00:00",
+            "scope": {"model": "openweight-embeddings", "dimension": "requests", "window": "day"}}}
+```
+
+The SDK raises `ProviderQuotaExhaustedError` (`.resume_at`, `.retry_after_seconds`, `.scope`); the MCP
+relays the same JSON in its tool error.
 
 ### SearchResponse
 
@@ -2250,6 +2267,6 @@ production.
 | `404` | Unknown collection / document / chunk / job / blob / pipeline key. |
 | `409` | Name clash (collection / key), rotating an already-revoked key, root not provisioned, a collection with no embed node on search, cancelling an already-terminal job (§7), re-ingesting a document that already has an active job (§4), or an `Idempotency-Key` whose request is still in progress (§14). |
 | `424` | Search only — the query embedder is a permanent config fault: `embedder_unreachable` or `embedder_auth_failed` (typed `{code, detail}`, §6). |
-| `503` | Search — `embedder_overloaded`: the embedder answered its probe, so the failure was transient; retry (§6). Ingestion — the queue was unreachable, so the freshly-minted job was marked failed (§4). |
+| `503` | Search — `embedder_overloaded`: the embedder answered its probe, so the failure was transient; retry (§6). Search — `provider_quota_exhausted`: the embedder's provider quota is used up, with `Retry-After` and `resume_at` (§6). Ingestion — the queue was unreachable, so the freshly-minted job was marked failed (§4). |
 | `504` | Search only — `search_timeout`: the run blew its wall-clock cap (§6). |
 | `500` | Unexpected server error (opaque). |
