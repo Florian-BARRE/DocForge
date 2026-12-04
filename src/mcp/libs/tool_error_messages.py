@@ -4,11 +4,14 @@
 # bounded in size and without a debug-mode traceback. Anything else — the HTML page of a proxy or gateway answering in the API's place, a
 # JSON body without `detail`, the text of a transport exception (empty on a timeout) — becomes a fixed
 # message, and the raw detail goes to the server log only: host names, proxy banners and TLS details
-# never reach the model, and a huge body never costs it tokens.
+# never reach the model, and a huge body never costs it tokens. A structured detail (a dict or a
+# list, e.g. a 503 ``provider_quota_exhausted`` with its ``resume_at``) is relayed as the same JSON
+# the API served, so the model reads the codes and instants as a REST client would.
 
 from __future__ import annotations
 
 # ====== Standard Library Imports ======
+import json
 from typing import Any
 
 # ====== Third-Party Library Imports ======
@@ -49,6 +52,8 @@ class ToolErrorMessages(LoggerClass):
             if isinstance(detail, dict) and _TRACEBACK_KEY in detail:
                 self.logger.warning(f"DocForge API error {exc.status_code} with a traceback detail")
                 detail = {key: value for key, value in detail.items() if key != _TRACEBACK_KEY}
+            if isinstance(detail, dict | list):
+                detail = json.dumps(detail, ensure_ascii=False, default=str)
             return self._bounded(f"DocForge API error {exc.status_code}: {detail}")
 
         # 2. Anything else carries no DocForge error detail (an unexpected server error, or a

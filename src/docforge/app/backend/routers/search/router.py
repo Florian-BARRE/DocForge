@@ -31,6 +31,7 @@ from ...libs.search import (
     MinScoreHint,
     ScoreKindClassifier,
     SearchCollectionSpecs,
+    SearchQuotaExhausted,
     SearchRetrievalProbe,
     SearchRunError,
     SearchRunTimeout,
@@ -189,6 +190,8 @@ async def search_collection(
     # 5. Delegate the retrieval to the graph-based search pipeline. The failure classes are mapped
     #    distinctly so the caller can tell "retry shortly" from "fix your config":
     #      - SearchRunTimeout      → 504 {search_timeout} (the run blew its wall-clock cap)
+    #      - SearchQuotaExhausted  → 503 {provider_quota_exhausted} + Retry-After + resume_at (the
+    #        embedder's provider refused until a known instant; no probe, the refusal says it all)
     #      - SearchUnavailableError→ the query could not be encoded; a targeted, bounded probe of the
     #        collection's OWN query embedder then classifies it: a dead host / rejected key is a
     #        PERMANENT 424 (embedder_unreachable / embedder_auth_failed), a still-answering embedder
@@ -218,6 +221,8 @@ async def search_collection(
         raise HTTPException(status_code=422, detail=str(exc))
     except SearchRunTimeout as exc:
         raise SearchFailureResponses.timeout(str(exc), principal)
+    except SearchQuotaExhausted as exc:
+        raise SearchFailureResponses.provider_wait(exc, principal)
     except SearchUnavailableError as exc:
         # The encode failed — probe the query embedder to classify permanent vs transient (bounded
         # by the sweep's own ~5s per-probe cap; it spends no real call, only preflight()).

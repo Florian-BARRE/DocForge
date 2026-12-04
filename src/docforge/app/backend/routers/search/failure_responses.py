@@ -4,7 +4,14 @@
 # text each caller is served. The run's failure message carries provider text (a node's exception,
 # an embedder's own message, a sidecar URL): a read_technical caller keeps it after the route's fixed
 # sentence; any other caller (a search-only agent key) gets the fixed sentence and the request's
-# correlation id, and the raw message goes to the logs under that same id.
+# correlation id, and the raw message goes to the logs under that same id. A search whose provider
+# refused it until a known instant (its quota used up, or a busy provider naming a delay) is a 503
+# that says when to retry: ``Retry-After``, ``resume_at`` and the wait's scope (codes and a model
+# name only, filtered like a waiting job's).
+
+# ====== Standard Library Imports ======
+import math
+from datetime import UTC, datetime
 
 # ====== Third-Party Library Imports ======
 from fastapi import HTTPException
@@ -12,11 +19,14 @@ from loggerplusplus import loggerplusplus
 
 # ====== Internal Project Imports ======
 from shared_libs.observability import ConfigDumpHelpers, CorrelationContext
+from shared_libs.pipelines.base.quota import QuotaWaitReason
 from shared_libs.pipelines.reachability import ProbeStatus
 
 # ====== Local Project Imports ======
 from ...libs.auth import AuthPrincipal
 from ...libs.error_redaction import FailureDisclosure
+from ...libs.search import SearchQuotaExhausted
+from ..jobs.models import JobWait
 
 # The fixed, input-free sentence of each machine-readable search failure code.
 _SENTENCES: dict[str, str] = {
@@ -24,6 +34,8 @@ _SENTENCES: dict[str, str] = {
     "embedder_auth_failed": "The collection's query embedder refused its credentials.",
     "embedder_overloaded": "The collection's query embedder is temporarily unavailable — retry "
     "shortly.",
+    "provider_quota_exhausted": "The provider quota of the collection's query embedder is used up "
+    "— retry after resume_at.",
     "search_timeout": "Search timed out.",
     "invalid_search_graph": "The collection's stored search graph is invalid — re-save its search "
     "blob.",
@@ -94,6 +106,40 @@ class SearchFailureResponses:
         return HTTPException(
             status_code=status_code,
             detail={"code": code, "detail": cls.__detail(code, raw, principal)},
+        )
+
+    @classmethod
+    def provider_wait(cls, exc: SearchQuotaExhausted, principal: AuthPrincipal) -> HTTPException:
+        """
+        The 503 of a search its provider refused until a known instant, saying when to retry.
+
+        A used-up quota is ``provider_quota_exhausted``, distinct from the ingestion queue's
+        ``429 queue_saturated``; a busy provider that named its delay keeps ``embedder_overloaded``.
+        Both carry ``Retry-After`` (whole seconds, at least 1), ``resume_at`` and the scope.
+
+        Args:
+            exc (SearchQuotaExhausted): The suspended run (reason, resume_at, scope).
+            principal (AuthPrincipal): The authenticated caller.
+
+        Returns:
+            HTTPException: The 503 the route raises.
+        """
+        code = (
+            "provider_quota_exhausted"
+            if exc.reason is QuotaWaitReason.PROVIDER_QUOTA
+            else "embedder_overloaded"
+        )
+        resume_at = exc.resume_at.astimezone(UTC)
+        retry_after = max(1, math.ceil((resume_at - datetime.now(UTC)).total_seconds()))
+        return HTTPException(
+            status_code=503,
+            detail={
+                "code": code,
+                "detail": cls.__detail(code, str(exc), principal),
+                "resume_at": resume_at.isoformat(),
+                "scope": JobWait.served_scope(exc.scope),
+            },
+            headers={"Retry-After": str(retry_after)},
         )
 
     @classmethod

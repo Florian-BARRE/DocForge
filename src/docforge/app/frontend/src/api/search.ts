@@ -3,6 +3,7 @@
 // verbatim from the backend's SearchRequest/SearchResponse Pydantic models — nothing invented.
 
 import { apiFetch, HttpError, jsonInit } from "./http";
+import { formatResumeAt } from "./jobs";
 
 const BASE = "/api/v1/collections";
 
@@ -111,7 +112,7 @@ export function getSearchHealth(): Promise<SearchHealthSummary> {
 // blanket "the embedder is busy, retry shortly". Classify the caught error the same way here so the
 // UI never tells a caller to retry a dead endpoint.
 
-export type SearchErrorKind = "config" | "overloaded" | "timeout" | "generic";
+export type SearchErrorKind = "config" | "quota" | "overloaded" | "timeout" | "generic";
 
 export interface SearchErrorInfo {
   kind: SearchErrorKind;
@@ -128,17 +129,22 @@ const CONFIG_ERROR_MESSAGES: Record<string, string> = {
  * Classify a failed `search()` call into a UI-facing kind + message.
  *
  * A 424 `embedder_unreachable`/`embedder_auth_failed` is a permanent config fault (never "retry
- * shortly"); a 503 `embedder_overloaded` or any other 503 is a genuine transient overload; a 504
+ * shortly"); a 503 `provider_quota_exhausted` is a used-up provider quota, named with its model and
+ * the local time it resets (`resume_at`), not retryable before then; a 503 `embedder_overloaded` or
+ * any other 503 is a genuine transient overload; a 504
  * `search_timeout` (or any 504) is a timeout; anything else falls back to the raw error message.
  *
  * @param error - Whatever the `search()` promise rejected with.
  * @returns The classified kind and a human-readable message to render.
  */
-export function classifySearchError(error: unknown): SearchErrorInfo {
+export function classifySearchError(error: unknown, now: Date = new Date()): SearchErrorInfo {
   if (error instanceof HttpError) {
     const code = error.issues[0]?.code;
     if (code && code in CONFIG_ERROR_MESSAGES) {
       return { kind: "config", message: CONFIG_ERROR_MESSAGES[code] };
+    }
+    if (code === "provider_quota_exhausted") {
+      return { kind: "quota", message: quotaMessage(error.detail, now) };
     }
     if (code === "embedder_overloaded" || error.status === 503) {
       return { kind: "overloaded", message: "Search is temporarily degraded — the embedder is overloaded. Retry shortly." };
@@ -149,4 +155,13 @@ export function classifySearchError(error: unknown): SearchErrorInfo {
     return { kind: "generic", message: error.message };
   }
   return { kind: "generic", message: error instanceof Error ? error.message : String(error) };
+}
+
+/** "Search unavailable — the provider quota of openweight-embeddings is used up until 14:30." */
+function quotaMessage(detail: Record<string, unknown> | null, now: Date): string {
+  const scope = detail?.scope && typeof detail.scope === "object" ? (detail.scope as Record<string, unknown>) : {};
+  const model = typeof scope.model === "string" ? ` of ${scope.model}` : "";
+  const resumeAt = typeof detail?.resume_at === "string" ? detail.resume_at : null;
+  const until = resumeAt ? ` until ${formatResumeAt(resumeAt, now)}` : "";
+  return `Search unavailable — the provider quota${model} is used up${until}. Retry after it resets.`;
 }

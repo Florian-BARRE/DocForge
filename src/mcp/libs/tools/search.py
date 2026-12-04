@@ -171,6 +171,10 @@ def register_query_tools(mcp: MCPServer, sdk: AsyncClient) -> None:
         stored value (typo, wrong spelling) a hint names the field and the closest stored values -
         read them before concluding nothing exists, and retry with a suggestion.
 
+        A 503 `provider_quota_exhausted` means the provider quota of the collection's query
+        embedder is used up: its JSON carries `resume_at` (UTC) and the quota's `scope` (model,
+        window). Do not retry before `resume_at`; tell the user when search will work again.
+
         format="json": the compact (non-indented) response {query, hits, score_kind, cost,
         debug_info, hints}; each hit holds ONLY the requested return_fields (+ chunk_id,
         document_id); a key you did not request is absent, a requested key the server sent as

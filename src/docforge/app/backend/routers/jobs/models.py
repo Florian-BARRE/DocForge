@@ -100,7 +100,7 @@ class JobWait(BaseModel):
             # A waiting job has waited at least once, this wait included (a NULL count reads 1).
             count=max(1, int(getattr(job, "wait_count", 0) or 0)),
             stage=cls._served_stage(getattr(job, "wait_stage", None)),
-            scope=cls._served_scope(getattr(job, "wait_scope", None)),
+            scope=cls.served_scope(getattr(job, "wait_scope", None)),
         )
 
     @staticmethod
@@ -115,8 +115,8 @@ class JobWait(BaseModel):
         return raw if isinstance(raw, str) and _STAGE_ID.match(raw) else None
 
     @staticmethod
-    def _served_scope(raw: object) -> dict[str, str]:
-        """The closed set: dimension/window codes, a model name; any other key or value dropped."""
+    def served_scope(raw: object) -> dict[str, str]:
+        """The closed set (dimension/window codes, a model name); also filters a search's wait."""
         if not isinstance(raw, dict):
             return {}
         served: dict[str, str] = {}

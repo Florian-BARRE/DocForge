@@ -134,11 +134,12 @@ export function SearchLabPage({ collectionId }: SearchLabPageProps) {
           <SearchFilterBuilder fields={filterableFields} values={filters} onFilterChange={handleFilterChange} />
         </div>
 
-        {/* A permanent config/auth fault (424) must NOT offer "retry" — only transient/timeout do. */}
+        {/* A permanent config/auth fault (424) or a used-up provider quota (refused again until its
+            reset) must NOT offer "retry" — only transient/timeout do. */}
         {error && !loading && (
           <ErrorState
             message={error.message}
-            onRetry={error.kind === "config" ? undefined : () => runSearch()}
+            onRetry={error.kind === "config" || error.kind === "quota" ? undefined : () => runSearch()}
           />
         )}
         {/* Loading state — the ONLY place the skeleton renders now (it used to sit at rest and
