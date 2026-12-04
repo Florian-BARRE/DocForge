@@ -10,10 +10,15 @@ from pydantic import BaseModel, Field
 
 
 class QueueDepth(BaseModel):
-    """Backlog counters — pending (queued, unclaimed) and running jobs, fleet-wide or per-collection."""
+    """Backlog counters — pending, running and waiting jobs, fleet-wide or per-collection."""
 
     pending: int = Field(description="Jobs queued but not yet claimed by a worker.")
     running: int = Field(description="Jobs a worker is currently executing.")
+    waiting: int = Field(
+        default=0,
+        description="Jobs parked until a provider quota (or an allowed time window) opens again "
+        "(0 from a server that predates the waiting state).",
+    )
 
 
 class StageDurations(BaseModel):

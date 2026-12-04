@@ -20,6 +20,7 @@ from backend.context import CONTEXT
 from backend.libs.auth.principal import AuthPrincipal
 from backend.routers.jobs.monitoring_routes import queue_depth
 from backend.routers.jobs.router import list_jobs
+from shared_libs.services.db.postgresql.apis.job_api import QueueCounts
 from shared_libs.services.db.postgresql.tables import JobStatus
 
 COLL_A = "11111111-1111-1111-1111-111111111111"
@@ -166,7 +167,7 @@ async def test_list_jobs_fleetwide_status_filter_and_fifo_for_full_key(
 
 
 async def test_queue_depth_fleetwide_denied_for_scoped_key(fastapi_app, monkeypatch) -> None:
-    depth = AsyncMock(return_value=(0, 0))
+    depth = AsyncMock(return_value=QueueCounts(0, 0, 0))
     monkeypatch.setattr(
         CONTEXT, "database", SimpleNamespace(jobs=SimpleNamespace(queue_depth=depth))
     )
@@ -180,7 +181,7 @@ async def test_queue_depth_fleetwide_denied_for_scoped_key(fastapi_app, monkeypa
 
 
 async def test_queue_depth_fleetwide_allowed_for_full_access(fastapi_app, monkeypatch) -> None:
-    depth = AsyncMock(return_value=(3, 1))
+    depth = AsyncMock(return_value=QueueCounts(3, 1, 0))
     monkeypatch.setattr(
         CONTEXT, "database", SimpleNamespace(jobs=SimpleNamespace(queue_depth=depth))
     )
@@ -192,7 +193,7 @@ async def test_queue_depth_fleetwide_allowed_for_full_access(fastapi_app, monkey
 
 
 async def test_queue_depth_scoped_key_owned_collection_is_allowed(fastapi_app, monkeypatch) -> None:
-    depth = AsyncMock(return_value=(2, 0))
+    depth = AsyncMock(return_value=QueueCounts(2, 0, 0))
     monkeypatch.setattr(
         CONTEXT, "database", SimpleNamespace(jobs=SimpleNamespace(queue_depth=depth))
     )
@@ -204,7 +205,7 @@ async def test_queue_depth_scoped_key_owned_collection_is_allowed(fastapi_app, m
 
 
 async def test_queue_depth_scoped_key_foreign_collection_is_403(fastapi_app, monkeypatch) -> None:
-    depth = AsyncMock(return_value=(0, 0))
+    depth = AsyncMock(return_value=QueueCounts(0, 0, 0))
     monkeypatch.setattr(
         CONTEXT, "database", SimpleNamespace(jobs=SimpleNamespace(queue_depth=depth))
     )

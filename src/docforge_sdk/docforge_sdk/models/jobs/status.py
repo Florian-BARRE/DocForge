@@ -7,6 +7,9 @@ from datetime import datetime
 # ====== Third-Party Library Imports ======
 from pydantic import BaseModel, Field
 
+# ====== Local Project Imports ======
+from .wait import JobWait
+
 
 class JobStatus(BaseModel):
     """
@@ -26,7 +29,7 @@ class JobStatus(BaseModel):
         collection_id (str): Its collection.
         collection_name (str | None): The collection's name, joined at read (None if the
             collection is gone).
-        status (str): queued / running / done / failed / cancelled.
+        status (str): pending / running / waiting / done / failed / cancelled.
         replay_from (str | None): The stage an ingest job replays from (None = a full run).
         cancel_requested (bool): A cooperative stop has been requested; the running job stops at
             its next stage boundary (still 'running' until it does).
@@ -45,6 +48,8 @@ class JobStatus(BaseModel):
             class name (e.g. "TimeoutError"), plus the reaper's attributed "worker_killed" (process
             lost — crash/OOM) and "job_timeout_exceeded" (a stage wedged past the job timeout on a
             live worker).
+        wait (JobWait | None): Why and until when the job is parked — set only while status is
+            ``waiting`` (a live state: the job resumes by itself at ``wait.resume_at``).
     """
 
     job_id: str = Field(description="The job row's UUID.")
@@ -74,7 +79,10 @@ class JobStatus(BaseModel):
         default=None,
         description="The collection's name, joined at read (None if the collection is gone).",
     )
-    status: str = Field(description="queued / running / done / failed / cancelled.")
+    status: str = Field(
+        description="pending / running / waiting / done / failed / cancelled. 'waiting' is live: "
+        "the job is parked until a provider quota (or an allowed time window) opens again."
+    )
     kind: str = Field(
         description="The kind of work this job tracks: 'ingest' (a full document pipeline run) or "
         "'metadata_sync' (a lightweight per-document metadata re-embed after an in-place value edit) or "
@@ -139,6 +147,10 @@ class JobStatus(BaseModel):
             "lost — crash/OOM-kill) and 'job_timeout_exceeded' (a stage wedged past the job's "
             "timeout on a live worker). Set only on a failed job."
         ),
+    )
+    wait: JobWait | None = Field(
+        default=None,
+        description="Why and until when the job is parked; set only while status is 'waiting'.",
     )
 
 

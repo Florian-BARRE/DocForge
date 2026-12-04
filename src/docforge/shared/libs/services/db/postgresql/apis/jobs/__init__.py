@@ -2,7 +2,7 @@
 # Split of the job data-access API by responsibility. ``JobApi`` (apis/job_api.py) stays the public
 # facade and delegates to these classes; import the facade, not these units, from outside.
 
-from .job_api_models import FailureAggregates, JobWithNames, TimeseriesAggregates
+from .job_api_models import FailureAggregates, JobWithNames, QueueCounts, TimeseriesAggregates
 from .job_dashboard_api import JobDashboardApi
 from .job_lifecycle_api import JobLifecycleApi
 from .job_listing_api import JobListingApi
@@ -26,6 +26,7 @@ __all__ = [
     "JobUsageApi",
     "JobWaitApi",
     "JobWithNames",
+    "QueueCounts",
     "TimeseriesAggregates",
     "WaitingJob",
     "WorkerHeartbeatApi",

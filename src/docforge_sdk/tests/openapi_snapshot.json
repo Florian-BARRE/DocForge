@@ -1881,6 +1881,7 @@
                                         "enum": [
                                             "pending",
                                             "running",
+                                            "waiting",
                                             "done",
                                             "failed",
                                             "cancelled"
@@ -2209,7 +2210,7 @@
                     "jobs"
                 ],
                 "summary": "Queue Depth",
-                "description": "Return the backlog depth \u2014 pending (queued, unclaimed) and running job counts.\n\nFleet-wide counts are FULL-ACCESS only: a collection-scoped key must pass a ``collection_id`` (a\nquery-less call would otherwise leak the whole fleet's backlog to a single-tenant key). A scoped\nrequest is gated the same way the list route is.\n\nReturns:\n    QueueDepth: The pending and running counts (both zero when nothing is queued).",
+                "description": "Return the backlog depth \u2014 pending (queued, unclaimed), running and waiting (parked) job counts.\n\nFleet-wide counts are FULL-ACCESS only: a collection-scoped key must pass a ``collection_id`` (a\nquery-less call would otherwise leak the whole fleet's backlog to a single-tenant key). A scoped\nrequest is gated the same way the list route is.\n\nReturns:\n    QueueDepth: The pending, running and waiting counts (all zero when nothing is live).",
                 "operationId": "queue_depth_api_v1_jobs_queue_get",
                 "parameters": [
                     {
@@ -2682,7 +2683,7 @@
                     "jobs"
                 ],
                 "summary": "Cancel Job",
-                "description": "Stop an ingestion job \u2014 cooperatively for a running job, immediately for a queued or wedged one.\n\nBehaviour by the job's current state:\n  * queued (pending) \u2192 CANCELLED now; the worker skips it when it dequeues (its arq task id was\n    never captured, so it cannot be pulled from the queue) \u2014 the document is marked CANCELLED.\n  * running, ``force=false`` \u2192 a cooperative-cancel flag is raised; the worker's runner stops at\n    its next stage boundary and marks job + document CANCELLED. The job stays ``running`` (with\n    ``cancel_requested=true``) until it does.\n  * running, ``force=true`` \u2192 force-terminated NOW (job + document CANCELLED) regardless of the\n    worker \u2014 the manual reaper for a wedged/infinite job (shares the cron reaper's transition).\n    EXCEPT a running ``rebuild_index`` on a live worker \u2192 409 ``rebuild_force_cancel_refused``\n    (forcing would lift the ingest lock mid-copy); its cooperative cancel aborts it pre-swap.\n  * already terminal (done / failed / cancelled) \u2192 409 (nothing to cancel).\n\nReturns:\n    CancelResult: The job's post-call status, whether a cooperative stop is pending, and the outcome.",
+                "description": "Stop an ingestion job \u2014 cooperatively for a running job, immediately for a queued or wedged one.\n\nBehaviour by the job's current state:\n  * queued (pending) or parked (waiting) \u2192 CANCELLED now; the worker skips it when it dequeues\n    (its arq task id was never captured, so it cannot be pulled from the queue) \u2014 the document is\n    marked CANCELLED.\n    A job a worker claimed between the read and the write is handled as the running job it is.\n  * running, ``force=false`` \u2192 a cooperative-cancel flag is raised; the worker's runner stops at\n    its next stage boundary and marks job + document CANCELLED. The job stays ``running`` (with\n    ``cancel_requested=true``) until it does.\n  * running, ``force=true`` \u2192 force-terminated NOW (job + document CANCELLED) regardless of the\n    worker \u2014 the manual reaper for a wedged/infinite job (shares the cron reaper's transition).\n    EXCEPT a running ``rebuild_index`` on a live worker \u2192 409 ``rebuild_force_cancel_refused``\n    (forcing would lift the ingest lock mid-copy); its cooperative cancel aborts it pre-swap.\n  * already terminal (done / failed / cancelled) \u2192 409 (nothing to cancel).\n\nReturns:\n    CancelResult: The job's post-call status, whether a cooperative stop is pending, and the outcome.",
                 "operationId": "cancel_job_api_v1_jobs__job_id__cancel_post",
                 "parameters": [
                     {
@@ -3112,7 +3113,7 @@
                     "explorer"
                 ],
                 "summary": "Get Document",
-                "description": "Return one document's full facts and its resolved document-level metadata.\n\nReturns:\n    DocumentDetail: Facts + metadata (field names joined from the schema), plus the failure\n    reason for a non-successful run; 404 when unknown.",
+                "description": "Return one document's full facts and its resolved document-level metadata.\n\nReturns:\n    DocumentDetail: Facts + metadata (field names joined from the schema), plus the failure\n    reason for a non-successful run and the wait of a parked one; 404 when unknown.",
                 "operationId": "get_document_api_v1_documents__document_id__get",
                 "parameters": [
                     {
@@ -5293,7 +5294,7 @@
                             }
                         ],
                         "title": "Search Sync Error",
-                        "description": "The Qdrant failure message when search_sync_pending is set."
+                        "description": "Why the search-store sync failed when search_sync_pending is set: the raw message for a caller with read_technical, else a fixed sentence and the request's correlation id."
                     }
                 },
                 "type": "object",
@@ -6023,7 +6024,7 @@
                             }
                         ],
                         "title": "Search Sync Error",
-                        "description": "The Qdrant failure message when search_sync_pending is set."
+                        "description": "Why the search-store sync failed when search_sync_pending is set: the raw message for a caller with read_technical, else a fixed sentence and the request's correlation id."
                     }
                 },
                 "type": "object",
@@ -7967,7 +7968,18 @@
                             }
                         ],
                         "title": "Failure Reason",
-                        "description": "Why ingestion did not succeed (the failing job's error message), surfaced on a failed/cancelled document so the detail page can explain it; None when it did not fail. Its URLs/host:port/request paths are masked for a caller without read_technical."
+                        "description": "Why ingestion did not succeed (the failing job's error message), surfaced on a failed/cancelled document so the detail page can explain it; None when it did not fail. A caller without read_technical gets the failure's public category and the job reference instead of the raw message."
+                    },
+                    "wait": {
+                        "anyOf": [
+                            {
+                                "$ref": "#/components/schemas/JobWait"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "description": "Why and until when the document's ingestion is parked; set only while its status is 'waiting' (the same object as the job's `wait`)."
                     },
                     "searchable": {
                         "type": "boolean",
@@ -8170,7 +8182,7 @@
                     },
                     "status": {
                         "$ref": "#/components/schemas/DocumentStatus",
-                        "description": "Ingestion lifecycle: pending/processing/done/failed."
+                        "description": "Ingestion lifecycle: pending/processing/waiting/done/failed/cancelled."
                     },
                     "page_count": {
                         "anyOf": [
@@ -8332,7 +8344,7 @@
                     },
                     "status": {
                         "$ref": "#/components/schemas/DocumentStatus",
-                        "description": "Ingestion lifecycle: pending/processing/done/failed."
+                        "description": "Ingestion lifecycle: pending/processing/waiting/done/failed/cancelled."
                     },
                     "page_count": {
                         "anyOf": [
@@ -10637,7 +10649,7 @@
                     "status": {
                         "type": "string",
                         "title": "Status",
-                        "description": "queued / running / done / failed / cancelled."
+                        "description": "pending / running / waiting / done / failed / cancelled. 'waiting' is a live, unclaimed state: the job is parked until a provider quota (or an allowed time window) opens again and resumes by itself; `wait` says why and until when."
                     },
                     "kind": {
                         "type": "string",
@@ -10689,7 +10701,7 @@
                             }
                         ],
                         "title": "Error",
-                        "description": "Failure detail when status=failed. Its URLs, host:port pairs and request paths are masked ('<redacted>') for a caller without read_technical; error_type and the failed node/stage are never masked."
+                        "description": "Failure detail when status=failed: the raw message for a caller with read_technical, else the failure's public category sentence and the job reference; error_type and the failed node/stage are served to every caller."
                     },
                     "attempt": {
                         "type": "integer",
@@ -10831,6 +10843,17 @@
                         ],
                         "title": "Error Type",
                         "description": "Structured cause of the failure. Usually the raising exception's class name (e.g. 'TimeoutError'); the reaper also attributes 'worker_killed' (the worker process was lost \u2014 crash/OOM-kill) and 'job_timeout_exceeded' (a stage wedged past the job's timeout on a live worker). Set only on a failed job."
+                    },
+                    "wait": {
+                        "anyOf": [
+                            {
+                                "$ref": "#/components/schemas/JobWait"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "description": "Why and until when the job is parked; set only while status is 'waiting'."
                     }
                 },
                 "type": "object",
@@ -10849,7 +10872,7 @@
                     "cost_usd"
                 ],
                 "title": "JobStatus",
-                "description": "One ingestion job's live state \u2014 written by the worker, only read here.\n\nAttributes:\n    job_id (str): The job row's UUID.\n    document_id (str | None): The document being ingested (None for a rebuild_index job).\n    collection_id (str): Its collection.\n    status (str): queued / running / done / failed.\n    kind (str): ingest, metadata_sync (per-document metadata re-embed) or rebuild_index.\n    replay_from (str | None): The stage an ingest job replays from (None = a full run).\n    progress (int): 0\u2013100 (completed pipeline nodes over total).\n    current_stage (str | None): The node currently (or last) executed.\n    error (str | None): The failure \u2014 only set when status is failed; verbatim for a\n        read_technical caller, its network locators (URLs, host:port, paths) masked otherwise.\n    attempt (int): arq retry attempt (1 = first run).\n    started_at (datetime | None): When the worker picked it up.\n    finished_at (datetime | None): When it ended (done or failed).\n    updated_at (datetime): Last progress/lifecycle write \u2014 freezes when a job wedges.\n    stalled (bool): A RUNNING job idle past STALLED_AFTER_SECONDS (an early wedge warning).\n    total_prompt_tokens (int): The document's lifetime input tokens across paid text-gen calls.\n    total_completion_tokens (int): The document's lifetime output tokens.\n    cost_usd (float): The document's lifetime USD cost (0 while no priceable call has run).\n    items_done (int | None): Child items finished in the CURRENT fan-out stage (None off fan-out).\n    items_total (int | None): The current fan-out's width (None when not in a fan-out stage).\n    failed_node_id (str | None): The deepest node that raised (only set on a failed job).\n    failed_node_kind (str | None): That node's kind/family label (only set on a failed job).\n    failed_item_index (int | None): The fan-out item index the failure sits in (None outside one).\n    error_type (str | None): The exception class name (e.g. \"TimeoutError\") \u2014 set on failure."
+                "description": "One ingestion job's live state \u2014 written by the worker, only read here.\n\nAttributes:\n    job_id (str): The job row's UUID.\n    document_id (str | None): The document being ingested (None for a rebuild_index job).\n    collection_id (str): Its collection.\n    status (str): pending / running / waiting / done / failed / cancelled.\n    kind (str): ingest, metadata_sync (per-document metadata re-embed) or rebuild_index.\n    replay_from (str | None): The stage an ingest job replays from (None = a full run).\n    progress (int): 0\u2013100 (completed pipeline nodes over total).\n    current_stage (str | None): The node currently (or last) executed.\n    error (str | None): The failure \u2014 only set when status is failed; verbatim for a\n        read_technical caller, its public category sentence and the job reference otherwise.\n    attempt (int): arq retry attempt (1 = first run).\n    started_at (datetime | None): When the worker picked it up.\n    finished_at (datetime | None): When it ended (done or failed).\n    updated_at (datetime): Last progress/lifecycle write \u2014 freezes when a job wedges.\n    stalled (bool): A RUNNING job idle past STALLED_AFTER_SECONDS (an early wedge warning).\n    total_prompt_tokens (int): The document's lifetime input tokens across paid text-gen calls.\n    total_completion_tokens (int): The document's lifetime output tokens.\n    cost_usd (float): The document's lifetime USD cost (0 while no priceable call has run).\n    items_done (int | None): Child items finished in the CURRENT fan-out stage (None off fan-out).\n    items_total (int | None): The current fan-out's width (None when not in a fan-out stage).\n    failed_node_id (str | None): The deepest node that raised (only set on a failed job).\n    failed_node_kind (str | None): That node's kind/family label (only set on a failed job).\n    failed_item_index (int | None): The fan-out item index the failure sits in (None outside one).\n    error_type (str | None): The exception class name (e.g. \"TimeoutError\") \u2014 set on failure.\n    wait (JobWait | None): Why and until when a WAITING job is parked (None otherwise)."
             },
             "JobTimeseries": {
                 "properties": {
@@ -10914,6 +10937,73 @@
                 ],
                 "title": "JobTrace",
                 "description": "A job's full per-node execution tree, flat \u2014 the UI rebuilds the tree from node_path/depth."
+            },
+            "JobWait": {
+                "properties": {
+                    "reason": {
+                        "type": "string",
+                        "title": "Reason",
+                        "description": "Why the job waits \u2014 a fixed code: 'provider_quota' (the account's quota for the model is used up until its window resets), 'provider_busy' (the provider is overloaded and asked for a delay) or 'schedule_window' (the provider may only be called inside the collection's allowed hours, closed now). 'unknown' for a code this server does not know."
+                    },
+                    "resume_at": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "format": "date-time"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Resume At",
+                        "description": "When the job is due again (UTC); it resumes by itself."
+                    },
+                    "since": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "format": "date-time"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Since",
+                        "description": "When the job's first wait started; a job waiting longer than the wait ceiling (14 days) fails as provider_quota_wait_expired."
+                    },
+                    "count": {
+                        "type": "integer",
+                        "title": "Count",
+                        "description": "How many times the job waited, this wait included.",
+                        "default": 1
+                    },
+                    "stage": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Stage",
+                        "description": "The pipeline stage the job stopped in."
+                    },
+                    "scope": {
+                        "additionalProperties": {
+                            "type": "string"
+                        },
+                        "type": "object",
+                        "title": "Scope",
+                        "description": "What the wait is about \u2014 short codes and names only, e.g. 'model' (the model name configured on the node), 'dimension' (requests or tokens) and 'window' (minute or day). Never a URL, a key or a provider message."
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "reason"
+                ],
+                "title": "JobWait",
+                "description": "Why and until when a WAITING job is parked; set only while the job's status is ``waiting``.\n\nAttributes:\n    reason (str): The fixed reason code: provider_quota, provider_busy or schedule_window.\n    resume_at (datetime | None): When the job is due again (UTC).\n    since (datetime | None): When the job's FIRST wait started (the base of the wait ceiling).\n    count (int): How many times the job waited (this wait included).\n    stage (str | None): The pipeline stage the job stopped in.\n    scope (dict[str, str]): What the wait is about: short codes and names only (e.g. ``model``,\n        ``dimension``, ``window``), never a URL or a key."
             },
             "KeyInfo": {
                 "properties": {
@@ -12646,6 +12736,12 @@
                         "type": "integer",
                         "title": "Running",
                         "description": "Jobs a worker is currently executing."
+                    },
+                    "waiting": {
+                        "type": "integer",
+                        "title": "Waiting",
+                        "description": "Jobs parked until a provider quota (or an allowed time window) opens again: no worker holds them and they resume by themselves at their resume time.",
+                        "default": 0
                     }
                 },
                 "type": "object",
@@ -12654,7 +12750,7 @@
                     "running"
                 ],
                 "title": "QueueDepth",
-                "description": "Backlog counters \u2014 pending (queued, unclaimed) and running jobs, fleet-wide or per-collection."
+                "description": "Backlog counters \u2014 pending, running and waiting jobs, fleet-wide or per-collection."
             },
             "RateOverrides": {
                 "properties": {
@@ -14900,7 +14996,7 @@
                             }
                         ],
                         "title": "Error",
-                        "description": "Failure message (verbatim) when failed."
+                        "description": "Failure message when failed (verbatim, credentials redacted)."
                     },
                     "collection_id": {
                         "anyOf": [
@@ -14912,7 +15008,7 @@
                             }
                         ],
                         "title": "Collection Id",
-                        "description": "Export: source collection. Import: the new collection once done."
+                        "description": "Export: source collection. Import: the new collection once the import is over (done, or failed with the incomplete collection it kept)."
                     },
                     "collection_name": {
                         "anyOf": [
@@ -15024,7 +15120,7 @@
                     "updated_at"
                 ],
                 "title": "TransferStatus",
-                "description": "The full poll model of a collection transfer \u2014 its live status and (when done) its artifact.\n\nAttributes:\n    transfer_id (str): The tracking row's id.\n    kind (str): \"export\" or \"import\".\n    status (str): pending / running / done / failed.\n    progress (int): Coarse 0-100 percentage.\n    stage (str | None): The current engine stage label, when running.\n    counts (dict | None): Per-table counts snapshot ({\"documents\": n, \"chunks\": m, ...}).\n    error (str | None): The failure message, verbatim, when failed.\n    collection_id (str | None): Export \u2192 the source collection; import \u2192 the NEW collection once\n        done (None while an import is still in flight).\n    collection_name (str | None): The source (export) or produced (import) collection name.\n    size_bytes (int | None): The produced export bundle's size (done export only).\n    format_version (int | None): The bundle format version (done export only).\n    dense_dim (int | None): The captured dense vector size (done export only).\n    expires_at (datetime | None): When a produced export bundle may be garbage-collected.\n    started_at (datetime | None): When the worker claimed the transfer.\n    finished_at (datetime | None): When the transfer reached a terminal state.\n    created_at (datetime): When the tracking row was created.\n    updated_at (datetime): When the tracking row was last touched."
+                "description": "The full poll model of a collection transfer \u2014 its live status and (when done) its artifact.\n\nAttributes:\n    transfer_id (str): The tracking row's id.\n    kind (str): \"export\" or \"import\".\n    status (str): pending / running / done / failed.\n    progress (int): Coarse 0-100 percentage.\n    stage (str | None): The current engine stage label, when running.\n    counts (dict | None): Per-table counts snapshot ({\"documents\": n, \"chunks\": m, ...}); a done\n        import adds ``secrets_to_reenter`` (a list of labels) when provider keys were imported\n        blank and must be entered again.\n    error (str | None): The failure message, verbatim, when failed.\n    collection_id (str | None): Export \u2192 the source collection; import \u2192 the NEW collection once\n        the import is over: done, or failed with the incomplete collection it kept (None while\n        an import is still in flight).\n    collection_name (str | None): The source (export) or produced (import) collection name.\n    size_bytes (int | None): The produced export bundle's size (done export only).\n    format_version (int | None): The bundle format version (done export only).\n    dense_dim (int | None): The captured dense vector size (done export only).\n    expires_at (datetime | None): When a produced export bundle may be garbage-collected.\n    started_at (datetime | None): When the worker claimed the transfer.\n    finished_at (datetime | None): When the transfer reached a terminal state.\n    created_at (datetime): When the tracking row was created.\n    updated_at (datetime): When the tracking row was last touched."
             },
             "Transition": {
                 "properties": {

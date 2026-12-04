@@ -16,6 +16,9 @@ from config import RUNTIME_CONFIG
 from shared_libs.public_models import FieldOrigin
 from shared_libs.services.db.postgresql.tables import DocumentStatus, SourceKind
 
+# ====== Local Project Imports ======
+from ..jobs.models import JobWait
+
 
 class MetadataValue(BaseModel):
     """
@@ -35,7 +38,7 @@ class DocumentListItem(BaseModel):
     filename: str = Field(description="The uploaded file name.")
     format: str = Field(description="The file extension (pdf, docx, …).")
     status: DocumentStatus = Field(
-        description="Ingestion lifecycle: pending/processing/done/failed."
+        description="Ingestion lifecycle: pending/processing/waiting/done/failed/cancelled."
     )
     page_count: int | None = Field(default=None, description="Pages once parsed (None before).")
     file_size: int = Field(description="Original size in bytes.")
@@ -103,6 +106,11 @@ class DocumentDetail(BaseModel):
         "failed/cancelled document so the detail page can explain it; None when it did not fail. "
         "A caller without read_technical gets the failure's public category and the job reference "
         "instead of the raw message.",
+    )
+    wait: JobWait | None = Field(
+        default=None,
+        description="Why and until when the document's ingestion is parked; set only while its "
+        "status is 'waiting' (the same object as the job's `wait`).",
     )
     searchable: bool = Field(
         description="Whether the document is actually retrievable RIGHT NOW — enabled AND fully "

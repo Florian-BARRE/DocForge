@@ -17,6 +17,7 @@ from shared_libs.services.db.postgresql.apis import JobApi
 from shared_libs.services.db.postgresql.apis.job_api import (
     FailureAggregates,
     JobWithNames,
+    QueueCounts,
     TimeseriesAggregates,
 )
 from shared_libs.services.db.postgresql.tables import (
@@ -206,8 +207,8 @@ class JobQueryOps(LoggerClass):
         async with self._postgres.session() as session:
             return await JobApi.list_heartbeats(session)
 
-    async def queue_depth(self, collection_id: uuid.UUID | None = None) -> tuple[int, int]:
-        """Count (pending, running) jobs — fleet-wide when collection_id is None, else scoped."""
+    async def queue_depth(self, collection_id: uuid.UUID | None = None) -> QueueCounts:
+        """Count pending, running and waiting jobs — fleet-wide when collection_id is None."""
         async with self._postgres.session() as session:
             return await JobApi.queue_depth(session, collection_id)
 

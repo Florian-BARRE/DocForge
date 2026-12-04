@@ -467,7 +467,7 @@
   },
   {
     "annotations": null,
-    "description": "\n        Stop an ingestion job. By default (force=False) a running job is asked to stop\n        cooperatively at its next stage boundary (stays 'running' with cancel_requested=true\n        until it does); a queued job is cancelled immediately either way. Pass force=True to\n        immediately terminate a running or wedged job regardless of worker state. 409 if the\n        job is already terminal (done/failed/cancelled).\n        ",
+    "description": "\n        Stop an ingestion job. By default (force=False) a running job is asked to stop\n        cooperatively at its next stage boundary (stays 'running' with cancel_requested=true\n        until it does); a queued or waiting (parked) job is cancelled immediately either way. Pass force=True to\n        immediately terminate a running or wedged job regardless of worker state. 409 if the\n        job is already terminal (done/failed/cancelled).\n        ",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -1640,7 +1640,7 @@
   },
   {
     "annotations": null,
-    "description": "Backlog counters (pending/running) — fleet-wide (root token) or for one collection.",
+    "description": "Backlog counters (pending/running/waiting) — fleet-wide (root token) or one collection.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -2035,7 +2035,7 @@
   },
   {
     "annotations": null,
-    "description": "List one page of ingestion jobs — a collection's, or (no collection_id) the whole fleet's.\n\n        Omit ``collection_id`` for a FLEET-WIDE listing (full-access token only) — the \"All Jobs\"\n        view. Triage filters (all optional, additive): ``status`` (one or more of pending/running/\n        done/failed/cancelled), ``stage`` (the node the job is in), ``error_type`` (structured\n        failure class), ``search`` (prefix-match the job OR document id), and the\n        ``created_after``/``created_before`` ISO-8601 date range. ``sort`` is the dimension\n        (``created`` default, ``duration`` or ``status``) and ``order`` its direction (``newest``\n        = DESC default, ``oldest`` = ASC — FIFO/\"what runs next\", typically with status=[\"pending\"]).\n        Each job carries ``duration_seconds`` (its run time). The list is bounded server-side;\n        ``total``/``limit``/``offset`` drive pagination and ``jobs`` holds the page.\n        ",
+    "description": "List one page of ingestion jobs — a collection's, or (no collection_id) the whole fleet's.\n\n        Omit ``collection_id`` for a FLEET-WIDE listing (full-access token only) — the \"All Jobs\"\n        view. Triage filters (all optional, additive): ``status`` (one or more of pending/running/\n        waiting/done/failed/cancelled), ``stage`` (the node the job is in), ``error_type`` (structured\n        failure class), ``search`` (prefix-match the job OR document id), and the\n        ``created_after``/``created_before`` ISO-8601 date range. ``sort`` is the dimension\n        (``created`` default, ``duration`` or ``status``) and ``order`` its direction (``newest``\n        = DESC default, ``oldest`` = ASC — FIFO/\"what runs next\", typically with status=[\"pending\"]).\n        Each job carries ``duration_seconds`` (its run time). The list is bounded server-side;\n        ``total``/``limit``/``offset`` drive pagination and ``jobs`` holds the page.\n        ",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -3552,7 +3552,7 @@
   },
   {
     "annotations": null,
-    "description": "\n        Block until a job reaches a terminal state (done/failed/cancelled) or timeout_s elapses,\n        then return its current JobStatus either way — check the returned `status` field to tell\n        the two outcomes apart (a non-terminal status means the timeout was hit; call this again,\n        or get_job, to keep watching). Use this right after upload_document,\n        upload_document_bytes, reingest_document, or reingest_collection instead of polling\n        get_job(job_id) yourself in a loop. `timeout_s` is capped at 240 seconds (4 minutes) — kept\n        under a standard MCP client's default 300s read timeout so this call always returns a\n        response before such a client's own connection would time out first. For an ingestion that\n        takes longer than that, call this repeatedly (each call resumes polling from the job's\n        current state; no progress is lost between calls).\n        ",
+    "description": "\n        Block until a job reaches a terminal state (done/failed/cancelled) or timeout_s elapses,\n        then return its current JobStatus either way — check the returned `status` field to tell\n        the two outcomes apart (a non-terminal status means the timeout was hit; call this again,\n        or get_job, to keep watching). Use this right after upload_document,\n        upload_document_bytes, reingest_document, or reingest_collection instead of polling\n        get_job(job_id) yourself in a loop. `timeout_s` is capped at 240 seconds (4 minutes) — kept\n        under a standard MCP client's default 300s read timeout so this call always returns a\n        response before such a client's own connection would time out first. For an ingestion that\n        takes longer than that, call this repeatedly (each call resumes polling from the job's\n        current state; no progress is lost between calls). A job in status `waiting` is parked\n        until a provider quota (or the collection's allowed hours) opens again and resumes by\n        itself: when its `wait.resume_at` falls after this call's deadline, the call returns it at\n        once (read `wait.reason` and `wait.resume_at`, and call again after that time).\n        ",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {

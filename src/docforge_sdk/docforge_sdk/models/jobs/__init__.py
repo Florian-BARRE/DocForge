@@ -18,12 +18,14 @@ from .stats import (
     TimeseriesBucket,
 )
 from .status import JobPage, JobStatus
+from .wait import JobWait
 from .workers import CancelResult, WorkerActivity, WorkersLive
 
 # ------------------- Public API ------------------- #
 __all__ = [
     "JobStatus",
     "JobPage",
+    "JobWait",
     "JobEvent",
     "JobEventPayload",
     "JobTrace",

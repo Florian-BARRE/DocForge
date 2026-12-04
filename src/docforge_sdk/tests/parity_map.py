@@ -123,6 +123,7 @@ from docforge_sdk.models.jobs import (
     JobStatus,
     JobTimeseries,
     JobTrace,
+    JobWait,
     NewFailures,
     QueueDepth,
     StageDurations,
@@ -185,6 +186,7 @@ from docforge_sdk.models.storage import (
 )
 from docforge_sdk.models.trace import TracePurgeResult
 from docforge_sdk.models.transfers import TransferAccepted, TransferStatus
+from tests.parity_enum_leaves import ENUM_LEAF_REASONS
 from tests.parity_pipeline_blobs import OPAQUE_PIPELINE_BLOB_REASON, PIPELINE_BLOB_SCHEMAS
 
 # Maps the OpenAPI component-schema NAME to the SDK model that mirrors it. A handful of SDK classes
@@ -308,6 +310,7 @@ MODELS: dict[str, type[BaseModel]] = {
     # Jobs
     "JobStatus": JobStatus,
     "JobPage": JobPage,
+    "JobWait": JobWait,
     "JobEvent": JobEvent,
     "JobEventPayload": JobEventPayload,
     "JobTrace": JobTrace,
@@ -376,33 +379,8 @@ MODELS: dict[str, type[BaseModel]] = {
 SKIPPED: dict[str, str] = {
     "HealthStatus": "health route is registered with include_in_schema=False (absent from the schema).",
     "BlobContent": "SDK-only wrapper — the blobs endpoint streams raw bytes, not a JSON schema.",
-    "ProbeStatus": "pure StrEnum, not a BaseModel — no model_json_schema() of its own; its values "
-    "are exercised indirectly via ProviderProbeResult.status.",
-    "HealthVerdict": "pure StrEnum, not a BaseModel — no model_json_schema() of its own; its values "
-    "are exercised indirectly via CollectionHealthResponse.verdict.",
-    "CollectionListVerdict": "pure StrEnum, not a BaseModel — no model_json_schema() of its own; its "
-    "values are exercised indirectly via CollectionHealthSummary.verdict.",
-    "ProbeOutcome": "pure StrEnum, not a BaseModel — no model_json_schema() of its own; its values "
-    "are exercised indirectly via RecordedProbe.outcome.",
-    # Pure StrEnum leaves of now-tracked composite models — same gotcha as the health enums above.
-    "Capability": "pure StrEnum, not a BaseModel — no model_json_schema() of its own; its values are "
-    "exercised indirectly via KeyPermissions.capabilities.",
-    "KeyProfile": "pure StrEnum, not a BaseModel — no model_json_schema() of its own; its values are "
-    "exercised indirectly via KeyPermissions.profile / WhoAmI.profile.",
-    "FieldType": "pure StrEnum, not a BaseModel — no model_json_schema() of its own; its values are "
-    "exercised indirectly via FieldSpecModel.field_type.",
-    "FieldOrigin": "pure StrEnum, not a BaseModel — no model_json_schema() of its own; its values are "
-    "exercised indirectly via FieldSpecModel.origin.",
-    "FieldScope": "pure StrEnum, not a BaseModel — no model_json_schema() of its own; its values are "
-    "exercised indirectly via FieldSpecModel.scope.",
-    "SourceKind": "pure StrEnum, not a BaseModel — no model_json_schema() of its own; its values are "
-    "exercised indirectly via DocumentDetail.source_kind.",
-    "DocumentStatus": "pure StrEnum, not a BaseModel — no model_json_schema() of its own; its values "
-    "are exercised indirectly via DocumentFilter.status / DocumentListItem.status.",
-    "EnrichmentKind": "pure StrEnum, not a BaseModel — no model_json_schema() of its own; its values "
-    "are exercised indirectly via IREnrichment.kind.",
-    "EnrichmentStatus": "pure StrEnum, not a BaseModel — no model_json_schema() of its own; its values "
-    "are exercised indirectly via IREnrichment.status.",
+    # Pure StrEnum leaves of tracked models — see tests/parity_enum_leaves.py.
+    **ENUM_LEAF_REASONS,
     # FastAPI/framework-generated schemas — no hand-written SDK model exists or should exist for these.
     "HTTPValidationError": "FastAPI-generated 422 envelope — the SDK maps non-2xx responses to typed "
     "exceptions (see docforge_sdk/_exceptions.py) instead of parsing this body.",

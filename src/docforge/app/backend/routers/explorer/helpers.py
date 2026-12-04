@@ -28,6 +28,7 @@ from shared_libs.services.db.postgresql.tables import (
 from ...libs.auth import AuthPrincipal
 from ...libs.error_redaction import FailureDisclosure
 from ...libs.reading import ChunkEnablement
+from ..jobs.models import JobWait
 from .models import (
     ChunkEnabledResult,
     ChunkInfo,
@@ -128,6 +129,7 @@ class ExplorerHelpers:
         metadata: list[MetadataValue],
         failure_reason: str | None = None,
         display_title: str | None = None,
+        wait: JobWait | None = None,
     ) -> DocumentDetail:
         """Map a document row + resolved metadata to the full detail model.
 
@@ -137,6 +139,7 @@ class ExplorerHelpers:
             failure_reason (str | None): The failing job's error, passed by the route only for a
                 non-successful document; None otherwise.
             display_title (str | None): The resolved display title; None = the parsed title.
+            wait (JobWait | None): The parked job's wait, passed only for a waiting document.
         """
         return DocumentDetail(
             id=str(document.id),
@@ -160,6 +163,7 @@ class ExplorerHelpers:
             chunk_count=document.chunk_count,
             warning_reason=ReplayFailureWarning.served(document.warning_reason),
             failure_reason=failure_reason,
+            wait=wait,
             searchable=cls._document_searchable(document),
             metadata=metadata,
         )

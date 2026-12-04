@@ -70,6 +70,7 @@
       "JobStatus",
       "JobTimeseries",
       "JobTrace",
+      "JobWait",
       "KeyInfo",
       "KeyPermissions",
       "KeyProfile",
@@ -466,6 +467,10 @@
       "JobTrace": {
         "kind": "model",
         "qualified_name": "docforge_sdk.models.jobs.JobTrace"
+      },
+      "JobWait": {
+        "kind": "model",
+        "qualified_name": "docforge_sdk.models.jobs.JobWait"
       },
       "KeyInfo": {
         "kind": "model",
@@ -2252,6 +2257,7 @@
       "JobStatus",
       "JobTimeseries",
       "JobTrace",
+      "JobWait",
       "NewFailures",
       "QueueDepth",
       "StageDurations",
@@ -2303,6 +2309,10 @@
       "JobTrace": {
         "kind": "model",
         "qualified_name": "docforge_sdk.models.jobs.JobTrace"
+      },
+      "JobWait": {
+        "kind": "model",
+        "qualified_name": "docforge_sdk.models.jobs.JobWait"
       },
       "NewFailures": {
         "kind": "model",

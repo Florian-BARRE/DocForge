@@ -86,12 +86,13 @@ class MetricsService(LoggerClass):
             self.logger.warning(f"arq queue-depth gauge skipped this scrape: {exc}")
 
     async def _refresh_job_counts(self) -> None:
-        """Set the pending / running / failed job gauges from one grouped DB read."""
-        # 1. One grouped count feeds three gauges; a DB outage leaves them at their last value.
+        """Set the pending / running / waiting / failed job gauges from one grouped DB read."""
+        # 1. One grouped count feeds four gauges; a DB outage leaves them at their last value.
         try:
             counts = await self._database.jobs.status_counts()
             DocForgeMetrics.JOBS_PENDING.set(counts.get(JobStatus.PENDING, 0))
             DocForgeMetrics.JOBS_RUNNING.set(counts.get(JobStatus.RUNNING, 0))
+            DocForgeMetrics.JOBS_WAITING.set(counts.get(JobStatus.WAITING, 0))
             DocForgeMetrics.JOBS_FAILED.set(counts.get(JobStatus.FAILED, 0))
         except Exception as exc:
             self.logger.warning(f"job-count gauges skipped this scrape: {exc}")

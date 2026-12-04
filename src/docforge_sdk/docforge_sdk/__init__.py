@@ -121,6 +121,7 @@ from .models.jobs import (
     JobStatus,
     JobTimeseries,
     JobTrace,
+    JobWait,
     NewFailures,
     WorkerActivity,
     WorkersLive,
@@ -291,6 +292,7 @@ __all__ = [
     # Jobs
     "JobStatus",
     "JobPage",
+    "JobWait",
     "JobEvent",
     "JobEventPayload",
     "JobTrace",

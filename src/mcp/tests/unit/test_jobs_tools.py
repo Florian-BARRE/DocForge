@@ -8,14 +8,14 @@ from __future__ import annotations
 # ====== Standard Library Imports ======
 from collections.abc import Iterator
 from contextlib import contextmanager
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, patch
 
 # ====== Third-Party Library Imports ======
 import pytest
-from docforge_sdk import AsyncClient, CancelResult, JobEventPayload, JobStatus
+from docforge_sdk import AsyncClient, CancelResult, JobEventPayload, JobStatus, JobWait
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 
@@ -57,8 +57,8 @@ def _register_with_fake_sdk() -> tuple[MCPServer, AsyncMock]:
     return mcp, cancel_mock
 
 
-def _job_status(status: str) -> JobStatus:
-    """Build a minimal JobStatus for the given status string."""
+def _job_status(status: str, wait: JobWait | None = None) -> JobStatus:
+    """Build a minimal JobStatus for the given status string (and the wait of a parked job)."""
     return JobStatus(
         job_id=JID,
         document_id="33333333-3333-3333-3333-333333333333",
@@ -73,7 +73,14 @@ def _job_status(status: str) -> JobStatus:
         total_prompt_tokens=0,
         total_completion_tokens=0,
         cost_usd=0.0,
+        wait=wait,
     )
+
+
+def _parked(resume_in: timedelta | None) -> JobStatus:
+    """A waiting job due again ``resume_in`` from now (None: a wait with no resume time)."""
+    resume_at = datetime.now(UTC) + resume_in if resume_in is not None else None
+    return _job_status("waiting", JobWait(reason="provider_quota", resume_at=resume_at))
 
 
 def _tool_fn(mcp: MCPServer, name: str) -> Any:
@@ -278,3 +285,54 @@ async def test_get_job_tolerates_a_document_less_rebuild_job() -> None:
 
     assert result["document_id"] is None
     assert result["kind"] == "rebuild_index"
+
+
+async def test_wait_for_job_returns_at_once_on_a_job_parked_past_the_deadline() -> None:
+    """A waiting job due again in hours cannot move before the deadline: no sleep, no second poll."""
+    mcp = MCPServer(name="test")
+    sdk = AsyncClient("http://localhost:8000")
+    get_mock = AsyncMock(return_value=_parked(timedelta(hours=5)))
+    sdk.jobs.get = get_mock  # type: ignore[method-assign]
+    jobs_tools.register(mcp, sdk)
+    fn = _tool_fn(mcp, "wait_for_job")
+
+    with _patched_sleep() as sleep_mock:
+        result = await fn(job_id=JID, timeout_s=120)
+
+    get_mock.assert_awaited_once_with(JID)
+    sleep_mock.assert_not_awaited()
+    assert result["status"] == "waiting"
+    assert result["wait"]["reason"] == "provider_quota"
+
+
+async def test_wait_for_job_returns_at_once_on_a_parked_job_with_no_resume_time() -> None:
+    """A waiting job whose resume time is unknown (an older server) is returned, never polled."""
+    mcp = MCPServer(name="test")
+    sdk = AsyncClient("http://localhost:8000")
+    get_mock = AsyncMock(return_value=_job_status("waiting"))
+    sdk.jobs.get = get_mock  # type: ignore[method-assign]
+    jobs_tools.register(mcp, sdk)
+    fn = _tool_fn(mcp, "wait_for_job")
+
+    with _patched_sleep() as sleep_mock:
+        result = await fn(job_id=JID, timeout_s=120)
+
+    sleep_mock.assert_not_awaited()
+    assert result["status"] == "waiting"
+
+
+async def test_wait_for_job_keeps_polling_a_job_due_before_the_deadline() -> None:
+    """A waiting job due again within the deadline is polled until it ends."""
+    mcp = MCPServer(name="test")
+    sdk = AsyncClient("http://localhost:8000")
+    get_mock = AsyncMock(side_effect=[_parked(timedelta(seconds=30)), _job_status("done")])
+    sdk.jobs.get = get_mock  # type: ignore[method-assign]
+    jobs_tools.register(mcp, sdk)
+    fn = _tool_fn(mcp, "wait_for_job")
+
+    with _patched_sleep() as sleep_mock:
+        result = await fn(job_id=JID, timeout_s=120)
+
+    assert get_mock.await_count == 2
+    sleep_mock.assert_awaited_once()
+    assert result["status"] == "done"
