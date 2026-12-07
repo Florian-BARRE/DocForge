@@ -8,7 +8,7 @@
 
 # ====== Standard Library Imports ======
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock
 
 # ====== Third-Party Library Imports ======
@@ -23,7 +23,9 @@ from shared_libs.observability import CorrelationContext
 from shared_libs.pipelines.base import RunSuspended
 from shared_libs.pipelines.base.quota import QuotaWaitReason
 
-_RESUME_AT = datetime(2026, 12, 5, 4, 0, tzinfo=UTC)
+# Ahead of the real clock: arq stamps a deferred task's expiry from its defer time on the wall clock
+# (fakeredis honours it), so a fixed past date would make the queued task expire on arrival.
+_RESUME_AT = (datetime.now(UTC) + timedelta(days=1)).replace(microsecond=0)
 
 
 def _suspended() -> RunSuspended:
