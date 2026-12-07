@@ -104,20 +104,6 @@ class PipelineState(BaseModel):
 # in the studio. Kept here (not scattered) so the default topology has one description.
 _VLM_ENDPOINT = {"base_url": "http://vlm:8000/v1", "model": "qwen2.5-vl"}
 _BGE_SLOT = {"kind": "bge_server", "base_url": "http://bge_server:80"}
-_LLM_ENDPOINT = {"base_url": "http://llm:8000/v1", "model": "llm-default"}
-
-# A metagen prep node has no form in the studio (its family offers no selectable node), so a preset
-# gives it NO endpoint of its own: the stage's endpoint and key live on its structgen chain head, the
-# field the studio edits. Blank fields are the explicit "no default endpoint" (the head pins it and
-# its preflight probes it; the prep's own preflight skips a blank endpoint).
-METAGEN_PREP_NO_ENDPOINT = {"base_url": "", "model": ""}
-
-
-def _metagen_chain(config: dict) -> ChainSpec:
-    """A metagen scope's one-step structgen chain, its head pinned to ``config``'s endpoint."""
-    return ChainSpec(
-        family="structgen", steps=[ChainStep(kind="openai_compatible", config=dict(config))]
-    )
 
 
 def default_state() -> PipelineState:
@@ -197,10 +183,8 @@ def default_state() -> PipelineState:
             StackMethod(kind="doc_meta", config={}),
             StackMethod(kind="breadcrumb", config={}),
         ],
-        metachunk_config=dict(METAGEN_PREP_NO_ENDPOINT),
-        metachunk_chain=_metagen_chain(_LLM_ENDPOINT),
-        metadoc_config=dict(METAGEN_PREP_NO_ENDPOINT),
-        metadoc_chain=_metagen_chain(_LLM_ENDPOINT),
+        metachunk_config={"base_url": "http://llm:8000/v1", "model": "llm-default"},
+        metadoc_config={"base_url": "http://llm:8000/v1", "model": "llm-default"},
         # Explicit dense + sparse slots on the SAME in-stack bge_server → one combined call/batch.
         embed_chain=ChainSpec(
             family="embed",
@@ -306,10 +290,9 @@ def albert_state() -> PipelineState:
     second provider's key). Parsing, contextualization and embedding stay local (bge_server).
 
     Unlike the other presets, hosted stages are ON: a stage turned off is not stored in the blob, so
-    an off stage could not keep Albert's endpoint. The metadata endpoint sits on each structgen chain
-    head, the step the studio edits (the prep node has no form). The key is left empty for the user
-    to set: the studio flags it, and preflight stops a run before any spend until it is set. Metadata
-    generation calls nothing until the collection's contract declares a generated field.
+    an off stage could not keep Albert's endpoint. The key is left empty for the user to set: the
+    studio flags it, and preflight stops a run before any spend until it is set. Metadata generation
+    calls nothing until the collection's contract declares a generated field.
 
     Returns:
         PipelineState: The Albert canonical state (assembled into albert_blob()).
@@ -323,9 +306,10 @@ def albert_state() -> PipelineState:
     for slot in ("photo_vlm", "chart_vlm", "diagram_vlm"):
         step = state.chains[slot].steps[0]
         step.config = {**step.config, **_ALBERT_CHAT, "quota": dict(_ALBERT_QUOTA)}
-    # The metadata endpoint and its key sit on each chain head (the studio's editable step).
-    state.metachunk_chain = _metagen_chain({**_ALBERT_CHAT, "quota": dict(_ALBERT_QUOTA)})
-    state.metadoc_chain = _metagen_chain({**_ALBERT_CHAT, "quota": dict(_ALBERT_QUOTA)})
+    state.metachunk_config = dict(_ALBERT_CHAT)
+    state.metadoc_config = dict(_ALBERT_CHAT)
+    for chain in (state.metachunk_chain, state.metadoc_chain):
+        chain.steps = [ChainStep(kind="openai_compatible", config={"quota": dict(_ALBERT_QUOTA)})]
     return state
 
 
@@ -338,5 +322,4 @@ __all__ = [
     "high_precision_state",
     "albert_state",
     "ALBERT_BASE_URL",
-    "METAGEN_PREP_NO_ENDPOINT",
 ]

@@ -650,8 +650,9 @@
    },
    {
     "config": {
-     "base_url": "",
-     "model": ""
+     "api_key": "",
+     "base_url": "https://albert.api.etalab.gouv.fr/v1",
+     "model": "openweight-medium"
     },
     "family": "metagen",
     "id": "meta_chunk_prep",
@@ -679,9 +680,6 @@
      "nodes": [
       {
        "config": {
-        "api_key": "",
-        "base_url": "https://albert.api.etalab.gouv.fr/v1",
-        "model": "openweight-medium",
         "quota": {
          "minute_token_limit": 128000,
          "mode": "headers"
@@ -729,8 +727,9 @@
    },
    {
     "config": {
-     "base_url": "",
-     "model": ""
+     "api_key": "",
+     "base_url": "https://albert.api.etalab.gouv.fr/v1",
+     "model": "openweight-medium"
     },
     "family": "metagen",
     "id": "meta_doc_prep",
@@ -758,9 +757,6 @@
      "nodes": [
       {
        "config": {
-        "api_key": "",
-        "base_url": "https://albert.api.etalab.gouv.fr/v1",
-        "model": "openweight-medium",
         "quota": {
          "minute_token_limit": 128000,
          "mode": "headers"

@@ -2,21 +2,13 @@
 # PlaceholderEndpointNotices — the edit-time endpoint caveats over an assembled blob. An ENABLED
 # provider node still pointed at a template placeholder (unreachable host / SET_ME key), with an empty
 # base_url, or a hosted https endpoint without an api_key builds fine (GraphValidator is structural
-# only) but fails at the first spend or at preflight — so it is surfaced as a notice at edit time. A
-# metagen prep with no endpoint of its own is sound when the head of the structgen chain it feeds pins
-# one (every request then goes there); only a scope with no endpoint anywhere is flagged.
+# only) but fails at the first spend or at preflight — so it is surfaced as a notice at edit time.
 
 # ====== Standard Library Imports ======
 from collections.abc import Iterator
 
 # ====== Internal Project Imports ======
-from shared_libs.pipelines.build.blob import ActionNodeBlob, ForEachNodeBlob, GroupNodeBlob
-
-# ====== Local Project Imports ======
-from ..chain_walk import ChainWalker
-
-# The family whose steps take their endpoint from the request a metagen prep emits.
-_REQUEST_ENDPOINT_FAMILY = "structgen"
+from shared_libs.pipelines.build.blob import GroupNodeBlob
 
 
 class PlaceholderEndpointNotices:
@@ -98,29 +90,6 @@ class PlaceholderEndpointNotices:
                 yield node.id, config
 
     @classmethod
-    def __delegating_preps(cls, blob: GroupNodeBlob) -> Iterator[str]:
-        """The blank-endpoint nodes feeding a loop whose structgen chain head pins the endpoint."""
-        blank = {
-            node.id
-            for node in blob.nodes
-            if isinstance(node, ActionNodeBlob) and not node.config.get("base_url")
-        }
-        for loop in blob.nodes:
-            if not isinstance(loop, ForEachNodeBlob):
-                continue
-            prep_id = getattr(loop.over, "node_id", None)
-            steps = {
-                node.id: node
-                for node in loop.body.nodes
-                if isinstance(node, ActionNodeBlob) and node.family == _REQUEST_ENDPOINT_FAMILY
-            }
-            if prep_id not in blank or not steps:
-                continue
-            head = ChainWalker.head(loop.body.transitions, steps, {_REQUEST_ENDPOINT_FAMILY})
-            if head.config.get("base_url"):
-                yield prep_id
-
-    @classmethod
     def warn(cls, blob: GroupNodeBlob, notices: list[str]) -> None:
         """
         Append one notice per enabled action node with a placeholder or missing endpoint/key.
@@ -129,8 +98,7 @@ class PlaceholderEndpointNotices:
             blob (GroupNodeBlob): The assembled blob (only enabled stages' nodes are present).
             notices (list[str]): Collector the caveats are appended to (one per node at most).
         """
-        # A prep whose chain head carries the endpoint is sound: skipped like an already-flagged node.
-        flagged: set[str] = set(cls.__delegating_preps(blob))
+        flagged: set[str] = set()
         for node_id, config in cls.__action_configs(blob):
             if node_id in flagged:
                 continue

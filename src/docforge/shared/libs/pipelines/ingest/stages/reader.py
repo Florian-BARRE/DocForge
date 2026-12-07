@@ -66,12 +66,6 @@ class StateReader:
         doc_prep = MetagenReader.prep(ordered, "document_prep")
 
         chunker = cls.__by_family(ordered, "chunker")
-        metachunk_config, metachunk_chain = MetagenReader.lift_endpoint(
-            cls.__config_of(chunk_prep), MetagenReader.chain(ordered, chunk_prep)
-        )
-        metadoc_config, metadoc_chain = MetagenReader.lift_endpoint(
-            cls.__config_of(doc_prep), MetagenReader.chain(ordered, doc_prep)
-        )
 
         state = PipelineState(
             intake_configs=cls.__intake_configs(actions),
@@ -85,11 +79,11 @@ class StateReader:
             chunker_config=dict(chunker.config) if chunker else {},
             stack=cls.__stack(ordered),
             metachunk_on=chunk_prep is not None,
-            metachunk_config=metachunk_config,
-            metachunk_chain=metachunk_chain,
+            metachunk_config=cls.__config_of(chunk_prep),
+            metachunk_chain=MetagenReader.chain(ordered, chunk_prep),
             metadoc_on=doc_prep is not None,
-            metadoc_config=metadoc_config,
-            metadoc_chain=metadoc_chain,
+            metadoc_config=cls.__config_of(doc_prep),
+            metadoc_chain=MetagenReader.chain(ordered, doc_prep),
             embed_on=cls.__by_family(ordered, "embed") is not None,
             embed_chain=cls.__embed_chain(blob, ordered),
         )

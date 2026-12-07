@@ -36,10 +36,10 @@ def test_albert_state_points_every_hosted_call_at_an_alias() -> None:
         assert config["model"] == "openweight-medium"
         assert config["quota"] == {"mode": "headers", "minute_token_limit": 128_000}
         assert config["system_prompt"]  # the stock prompt is kept
+    for prep in (state.metachunk_config, state.metadoc_config):
+        assert prep["base_url"] == ALBERT_BASE_URL and prep["model"] == "openweight-medium"
     for chain in (state.metachunk_chain, state.metadoc_chain):
-        head = chain.steps[0].config  # the metadata endpoint sits on the editable chain head
-        assert head["base_url"] == ALBERT_BASE_URL and head["model"] == "openweight-medium"
-        assert head["quota"]["mode"] == "headers"
+        assert chain.steps[0].config["quota"]["mode"] == "headers"
     assert [step.kind for step in state.chains["scanned_text_ocr"].steps] == ["rapidocr"]
 
 
@@ -62,7 +62,7 @@ def test_albert_view_shows_the_hosted_stages_on() -> None:
     assert state.enrich_on and state.metachunk_on and state.metadoc_on
     assert state.classify_config["model"] == "openweight-small"
     assert state.chains["photo_vlm"].steps[0].config["model"] == "openweight-medium"
-    assert state.metadoc_chain.steps[0].config["model"] == "openweight-medium"
+    assert state.metadoc_config["model"] == "openweight-medium"
 
 
 def test_stock_presets_keep_their_endpoints() -> None:

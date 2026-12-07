@@ -433,12 +433,7 @@ hence a key and not the order — unlike contextualize/llm).
 | **document** ✅ | `document_prep → ForEach(structgen chain [+ skip]) → document_apply` | `chunks` (doc view, capped by `max_document_words`) · `contract` (run) → `meta : GeneratedDocumentMeta{values}` |
 | **chunk** ✅ | `chunk_prep → ForEach(structgen chain [+ skip]) → chunk_apply` | `chunks` (ENRICHED text) · `contract` → `chunks` (`generated_meta` filled in copies) |
 
-**The prep config** (shared, + the default endpoint inherited from `OpenAICompatConfig`, carried by every `GenerationRequest`).
-The studio shows no form for a prep node (the metagen family offers no selectable node), so the stock and `albert`
-presets leave its endpoint blank (`base_url: ""`, `model: ""`) and pin the stage's endpoint and key on the structgen
-chain head instead, which the studio edits; the prep's preflight then skips and the head's probes the endpoint. A
-stored prep endpoint WITHOUT a key (the 0.33.0 presets) is read back onto a blank head (`MetagenReader.lift_endpoint`)
-unless a target has its own `base_url`; a prep holding a key is never moved:
+**The prep config** (shared, + the default endpoint inherited from `OpenAICompatConfig`, carried by every `GenerationRequest`):
 - **`targets`**: the per-field bindings `{field · prompt (empty = auto-derived from name+type) · base_url/api_key/model
   (empty = the node's default)}` — empty = ALL the generated fields of the scope; an unknown/non-generated target →
   **loud failure before any spend**; a subset = several legitimate instances (`UNIQUE_IN_GRAPH=False`);
@@ -791,7 +786,7 @@ touched (golden blob unchanged, **no `ENGINE_BLOB_VERSION` bump**).
 | ingest | `light` | `light_blob()` | The cheapest core: intake·parse·chunk·embed only (no enrich/contextualize/metagen). The fastest, all local. |
 | ingest | `ocr_scan` | `ocr_scan_blob()` | Scanned/image documents: enrich ON in `uniform`+`ocr` mode wired on a **local RapidOCR** chain (no mistral escalation) → every scanned figure/page read as searchable text. Stays local and free. |
 | ingest | `high_precision` | `high_precision_blob()` | Finer chunks (`target_tokens=256`/`max_tokens=512`/`overlap_tokens=96`) for higher retrieval precision; hybrid-ready (dense+sparse) out of the box. |
-| ingest | `albert` | `albert_blob()` | The stock pipeline with figure enrich and chunk/document metagen **ON**, every hosted node on Albert API (`https://albert.api.etalab.gouv.fr/v1`) by its model **aliases**: `openweight-medium` for the figure descriptions and the metadata, `openweight-small` for the one-word figure classifier; each with `quota: {mode: headers, minute_token_limit: 128000}` (the metadata endpoint, key and quota on the first step of each structgen chain, the one the studio edits). The scanned-text OCR keeps only local RapidOCR. The key is left empty (flagged in the studio, refused at preflight before any spend) since an off stage is not stored and could not keep its endpoint. Metagen calls nothing until the contract declares a generated field. Re-enabling a stage after turning it off restores the stock endpoints, not Albert's. |
+| ingest | `albert` | `albert_blob()` | The stock pipeline with figure enrich and chunk/document metagen **ON**, every hosted node on Albert API (`https://albert.api.etalab.gouv.fr/v1`) by its model **aliases**: `openweight-medium` for the figure descriptions and the metadata, `openweight-small` for the one-word figure classifier; each with `quota: {mode: headers, minute_token_limit: 128000}`. The scanned-text OCR keeps only local RapidOCR. The key is left empty (flagged in the studio, refused at preflight before any spend) since an off stage is not stored and could not keep its endpoint. Metagen calls nothing until the contract declares a generated field. Re-enabling a stage after turning it off restores the stock endpoints, not Albert's. |
 | search | `hybrid` *(default)* | `default_blob()` | Dense (semantic) + sparse (lexical) fusion with RRF — the most robust recall. |
 | search | `hybrid_rerank` | `rerank_blob()` | Hybrid then an in-stack cross-encoder rerank of the top candidates (precision at the head of the list; one more rerank pass). |
 | search | `dense_only` | `dense_only_blob()` | Purely semantic retrieval: the `normalize` node is configured with `content_modalities="semantic"` (the default of a query without `search_targets` queries ONLY the dense vector). An explicit target list always wins. |

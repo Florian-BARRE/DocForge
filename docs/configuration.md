@@ -26,14 +26,10 @@ models run through the `openai_compatible` nodes, configured on the collection l
 
 - **New collection**: the `albert` creation preset (`preset: "albert"`, « Albert API » in the wizard)
   turns figure enrichment and metadata generation on with Albert's endpoint and model aliases already
-  set; fill the `api_key` of each hosted node in the Pipeline tab before ingesting (the figure
-  classifier, the three figure descriptions and the first step of each metadata chain). A collection
-  created from this preset in 0.33.0 holds the metadata endpoint on its prep node, which the studio
-  cannot show: the Pipeline tab now reads it on the first step of the metadata chain, where its key is
-  typed and then saved.
-- **Existing collection**: on each OpenAI-compatible node (vlm, figure_classify, the first structgen
-  step of each metadata chain, the search query rewrite), set `base_url` to
-  `https://albert.api.etalab.gouv.fr/v1`, the `api_key` and `model` to an alias: `openweight-medium` (chat and images), `openweight-small` (lighter, chat
+  set; fill the `api_key` of each hosted node in the Pipeline tab before ingesting.
+- **Existing collection**: on each OpenAI-compatible node (vlm, figure_classify, the metagen prep nodes,
+  the search query rewrite), set `base_url` to `https://albert.api.etalab.gouv.fr/v1`, the `api_key`
+  and `model` to an alias: `openweight-medium` (chat and images), `openweight-small` (lighter, chat
   and images) or `openweight-large` (text only, the lowest request quota). An alias follows Albert when
   it moves to a newer model; a model id pins one.
 - **Quotas**: add `quota: {"mode": "headers", "minute_token_limit": <your tier's TPM>}` to the vlm,
