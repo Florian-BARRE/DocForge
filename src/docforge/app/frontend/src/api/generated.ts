@@ -8867,6 +8867,8 @@ export interface components {
          *             dense + sparse); empty for a stage without slots.
          *         requires (list[str]): Keys of the stages this one depends on.
          *         notes (str | None): A caveat shown to the user (e.g. a required config to fill).
+         *         config_schema (dict | None): The JSON schema of ``config`` when no palette card describes
+         *             the node holding it (the metagen prep, an internal node); None when the palette does.
          */
         StageView: {
             /**
@@ -8884,6 +8886,13 @@ export interface components {
              * @description The current node config (single-config stages).
              */
             config?: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * Config Schema
+             * @description The JSON schema of `config` when no palette card describes its node (the metadata stages' prep node); null when the palette does.
+             */
+            config_schema?: {
                 [key: string]: unknown;
             } | null;
             /**

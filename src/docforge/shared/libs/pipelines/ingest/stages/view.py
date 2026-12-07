@@ -4,7 +4,9 @@
 # whole chain, greyed where off). Per stage it fills the interaction face from the spec, the current
 # provider/config from the state, the enrich model chains (one ChainView per figure-class site, each
 # flagged with its family so the UI colours them apart) and the contextualize method stack. The
-# available kinds come from the live registry, so a new provider folder shows up with zero edits.
+# available kinds come from the live registry, so a new provider folder shows up with zero edits. A
+# metadata stage's config lives on its prep node, which the palette does not offer (internal wiring):
+# its schema rides on the stage so the studio can edit the stage's default endpoint and key.
 
 # ====== Third-Party Library Imports ======
 from loggerplusplus import loggerplusplus
@@ -23,6 +25,12 @@ from .state import ChainSpec, PipelineState
 _PROVIDER_HOSTED_STAGES = frozenset(
     {StageKey.ENRICH, StageKey.METAGEN_CHUNK, StageKey.METAGEN_DOCUMENT}
 )
+
+# The stages whose config sits on a node the palette does not offer: (family, kind) of that node.
+_INTERNAL_CONFIG_NODES = {
+    StageKey.METAGEN_CHUNK: ("metagen", "chunk_prep"),
+    StageKey.METAGEN_DOCUMENT: ("metagen", "document_prep"),
+}
 
 
 class StageViewer:
@@ -67,7 +75,16 @@ class StageViewer:
             slots=EmbedSlots.views(state) if meta.key == StageKey.EMBED else [],
             requires=list(meta.requires),
             notes=cls.__notes(meta, state, enabled),
+            config_schema=cls.__config_schema(meta.key),
         )
+
+    @staticmethod
+    def __config_schema(key: str) -> dict | None:
+        """The schema of a stage config held by a node the palette does not describe, else None."""
+        node = _INTERNAL_CONFIG_NODES.get(key)
+        if node is None:
+            return None
+        return NodeRegistry.get(*node).describe().config_schema
 
     @classmethod
     def __enabled(cls, key: str, state: PipelineState) -> bool:
@@ -229,6 +246,8 @@ class StageViewer:
         """A short caveat surfaced to the user for the stages that warrant one."""
         if meta.key == StageKey.ENRICH and enabled and not state.render_on:
             return "Enrichment needs the render stage to embed figure crops — enable it."
+        if meta.key in _INTERNAL_CONFIG_NODES and enabled:
+            return cls.__missing_key_note(cls.__config(meta.key, state) or {})
         # A disabled removable stage is off the pipeline; re-enabling starts from defaults.
         if meta.removable and not enabled:
             # Provider-hosted stages ship OFF by design: they call an external LLM/VLM that has no
@@ -242,6 +261,18 @@ class StageViewer:
             if meta.key == StageKey.EMBED:
                 return f"{note} No vectors are indexed while off."
             return note
+        return None
+
+    @staticmethod
+    def __missing_key_note(config: dict) -> str | None:
+        """The caveat of a metadata stage whose hosted (https) default endpoint has no API key."""
+        base_url, api_key = config.get("base_url"), config.get("api_key")
+        hosted = isinstance(base_url, str) and base_url.strip().lower().startswith("https://")
+        if hosted and not (isinstance(api_key, str) and api_key.strip()):
+            return (
+                "This stage's API key is empty: type it in the API key field next to the stage's "
+                "endpoint before ingesting, or preflight stops the run."
+            )
         return None
 
 

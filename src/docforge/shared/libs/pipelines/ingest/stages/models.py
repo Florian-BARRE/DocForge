@@ -173,6 +173,8 @@ class StageView(BaseModel):
             dense + sparse); empty for a stage without slots.
         requires (list[str]): Keys of the stages this one depends on.
         notes (str | None): A caveat shown to the user (e.g. a required config to fill).
+        config_schema (dict | None): The JSON schema of ``config`` when no palette card describes
+            the node holding it (the metagen prep, an internal node); None when the palette does.
     """
 
     key: str = Field(description="Stable stage key.")
@@ -207,6 +209,11 @@ class StageView(BaseModel):
         default_factory=list, description="Keys of the stages this one depends on."
     )
     notes: str | None = Field(default=None, description="A caveat shown to the user.")
+    config_schema: dict[str, Any] | None = Field(
+        default=None,
+        description="The JSON schema of `config` when no palette card describes its node (the "
+        "metadata stages' prep node); null when the palette does.",
+    )
 
 
 class StageCatalog(BaseModel):

@@ -433,7 +433,10 @@ hence a key and not the order — unlike contextualize/llm).
 | **document** ✅ | `document_prep → ForEach(structgen chain [+ skip]) → document_apply` | `chunks` (doc view, capped by `max_document_words`) · `contract` (run) → `meta : GeneratedDocumentMeta{values}` |
 | **chunk** ✅ | `chunk_prep → ForEach(structgen chain [+ skip]) → chunk_apply` | `chunks` (ENRICHED text) · `contract` → `chunks` (`generated_meta` filled in copies) |
 
-**The prep config** (shared, + the default endpoint inherited from `OpenAICompatConfig`, carried by every `GenerationRequest`):
+**The prep config** (shared, + the default endpoint inherited from `OpenAICompatConfig`, carried by every `GenerationRequest`).
+The palette does not offer the prep node (internal wiring), so the stage view carries its schema (`StageView.config_schema`)
+and the studio renders the metadata stage's own form from it: endpoint, API key, model and the fields below. A hosted
+(`https`) stage endpoint with an empty key shows a notice on the stage:
 - **`targets`**: the per-field bindings `{field · prompt (empty = auto-derived from name+type) · base_url/api_key/model
   (empty = the node's default)}` — empty = ALL the generated fields of the scope; an unknown/non-generated target →
   **loud failure before any spend**; a subset = several legitimate instances (`UNIQUE_IN_GRAPH=False`);

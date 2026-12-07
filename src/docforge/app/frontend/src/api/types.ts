@@ -323,6 +323,10 @@ export interface StageView {
   slots: ProviderSlotView[];
   requires: string[];
   notes: string | null;
+  /** Schema of `config` when no palette card describes its node (the metadata stages' prep node:
+   *  its default endpoint, key and model); `null` when the palette card does (loosely typed for
+   *  contract parity; cast to `JsonSchema` to render). */
+  config_schema?: Record<string, unknown> | null;
 }
 
 /** The rail's one-call open: the ordered stage skeleton PLUS the blob's validity verdict
