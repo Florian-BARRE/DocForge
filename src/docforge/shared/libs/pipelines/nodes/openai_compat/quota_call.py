@@ -167,7 +167,7 @@ class QuotaAwareCall:
             return await operation()
         policy, key = self._policy, self._key
         gate = ScheduleWindowGate.wrap(
-            self._gate or QuotaGateRegistry.current(), policy.allowed_hours
+            self._gate or QuotaGateRegistry.current(), policy.allowed_hours, self._clock
         )
         classifier = ProviderRefusalClassifier(
             max_inline_wait_seconds=policy.max_inline_wait_seconds,

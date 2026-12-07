@@ -26,7 +26,10 @@ models run through the `openai_compatible` nodes, configured on the collection l
 
 - **New collection**: the `albert` creation preset (`preset: "albert"`, « Albert API » in the wizard)
   turns figure enrichment and metadata generation on with Albert's endpoint and model aliases already
-  set; fill the `api_key` of each hosted node in the Pipeline tab before ingesting.
+  set; fill the `api_key` of each hosted node in the Pipeline tab before ingesting. For Chunk metadata
+  and Document metadata, the key is the stage's own **API key** field, next to its endpoint and model
+  (the default every step of the stage's chain inherits); while it is empty the stage shows a notice.
+  A collection created in 0.33.0 keeps its stored configuration: type the key there once.
 - **Existing collection**: on each OpenAI-compatible node (vlm, figure_classify, the metagen prep nodes,
   the search query rewrite), set `base_url` to `https://albert.api.etalab.gouv.fr/v1`, the `api_key`
   and `model` to an alias: `openweight-medium` (chat and images), `openweight-small` (lighter, chat

@@ -39,18 +39,25 @@ class ScheduleWindowGate(QuotaGate):
         self._clock = clock or (lambda: datetime.now(UTC))
 
     @classmethod
-    def wrap(cls, inner: QuotaGate, hours: AllowedHours | None) -> QuotaGate:
+    def wrap(
+        cls,
+        inner: QuotaGate,
+        hours: AllowedHours | None,
+        clock: Callable[[], datetime] | None = None,
+    ) -> QuotaGate:
         """
         The gate a node uses: ``inner`` itself when it has no allowed hours, else ``inner`` windowed.
 
         Args:
             inner (QuotaGate): The process-wide gate (``QuotaGateRegistry.current()``).
             hours (AllowedHours | None): The node's allowed hours; None = always open.
+            clock (Callable[[], datetime] | None): The caller's clock, so the window and the call
+                read the same instant; None → UTC now.
 
         Returns:
             QuotaGate: The gate to admit the node's calls with.
         """
-        return inner if hours is None else cls(inner, hours)
+        return inner if hours is None else cls(inner, hours, clock)
 
     async def admit(
         self, key: QuotaKey, estimate_tokens: int, *, hold_seconds: float | None = None
