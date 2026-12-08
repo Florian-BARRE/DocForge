@@ -56,11 +56,14 @@ class FailureBreadcrumb(BaseModel):
         match = _ITEM_INDEX_RE.search(record.node_id)
         current_index = int(match.group(1)) if match else item_index
 
-        # 2. Depth-first — a nested failure is more specific than the group above it.
-        for child in record.children:
-            found = cls.from_record(child, current_index)
-            if found is not None:
-                return found
+        # 2. Depth-first — a nested failure is more specific than the group above it. Only a FAILED
+        #    node's subtree holds the cause: a failed leaf under a SUCCESS group was recovered (an
+        #    OnFailure fallback, a fail-soft terminal) and never what stopped the run.
+        if record.status == NodeStatus.FAILED:
+            for child in record.children:
+                found = cls.from_record(child, current_index)
+                if found is not None:
+                    return found
 
         # 3. This node is the culprit only if it FAILED with a captured error.
         if record.status == NodeStatus.FAILED and record.error is not None:

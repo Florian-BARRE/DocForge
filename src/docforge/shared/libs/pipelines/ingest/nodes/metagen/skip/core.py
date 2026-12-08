@@ -41,6 +41,7 @@ class MetagenSkipNode(ActionNode):
 
     KIND = "metagen_skip"
     SELECTABLE = False  # internal fail-soft ForEach terminal — the stage builder emits it
+    FAIL_SOFT_TERMINAL = True  # reaching it = the request failed: the engine counts the item
     NAME = "Metagen skip"
     SUMMARY = "Emit empty generated values for a request whose generation chain failed."
     HOW_IT_WORKS = (

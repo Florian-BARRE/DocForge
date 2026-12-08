@@ -74,6 +74,7 @@ FROZEN_PUBLIC_METHODS: frozenset[str] = frozenset(
         "prune_stale_heartbeats",
         "queue_depth",
         "record_event",
+        "record_item_failures",
         "request_cancel",
         "set_items",
         "set_progress",

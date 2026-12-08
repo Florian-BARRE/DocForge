@@ -5406,6 +5406,8 @@ export interface components {
          *         over (Binding): Where the iterated list comes from (a ``list[...]`` field upstream).
          *         item_field (str): Group-input field each item is exposed under to the body.
          *         max_concurrency (int): How many items may run their body at the same time.
+         *         max_failed_ratio (float | None): The share of items a fail-soft terminal may absorb before
+         *             the ForEach fails the run (None = never: they are only counted).
          *         body (GroupNodeBlob): The sub-graph run once per item.
          */
         "ForEachNodeBlob-Input": {
@@ -5419,6 +5421,8 @@ export interface components {
              * @default 4
              */
             max_concurrency: number;
+            /** Max Failed Ratio */
+            max_failed_ratio?: number | null;
             /** @default foreach */
             node_type: components["schemas"]["NodeType"];
             over: components["schemas"]["Binding"];
@@ -5433,6 +5437,8 @@ export interface components {
          *         over (Binding): Where the iterated list comes from (a ``list[...]`` field upstream).
          *         item_field (str): Group-input field each item is exposed under to the body.
          *         max_concurrency (int): How many items may run their body at the same time.
+         *         max_failed_ratio (float | None): The share of items a fail-soft terminal may absorb before
+         *             the ForEach fails the run (None = never: they are only counted).
          *         body (GroupNodeBlob): The sub-graph run once per item.
          */
         "ForEachNodeBlob-Output": {
@@ -5446,6 +5452,8 @@ export interface components {
              * @default 4
              */
             max_concurrency: number;
+            /** Max Failed Ratio */
+            max_failed_ratio?: number | null;
             /** @default foreach */
             node_type: components["schemas"]["NodeType"];
             over: components["schemas"]["Binding"];

@@ -48,6 +48,7 @@ class ForEach(AbstractNode):
         over: Binding,
         item_field: str,
         max_concurrency: int = 4,
+        max_failed_ratio: float | None = None,
     ) -> None:
         """
         Args:
@@ -57,17 +58,24 @@ class ForEach(AbstractNode):
             item_field (str): Group-input field name each item is exposed under to the body
                 (its children read it via ``FromGroupInput(item_field)``).
             max_concurrency (int): How many items may run their body at the same time.
+            max_failed_ratio (float | None): The share of items (0 to 1) a fail-soft terminal may
+                absorb; above it the ForEach fails the run. None = never (only counted).
         """
         super().__init__(id)
         # 1. A non-positive concurrency would deadlock the semaphore — fail at construction,
         #    mirroring the blob's ge=1 (this guards the programmatic construction path).
         if max_concurrency < 1:
             raise ValueError(f"ForEach '{id}' max_concurrency must be >= 1, got {max_concurrency}")
+        if max_failed_ratio is not None and not 0.0 <= max_failed_ratio <= 1.0:
+            raise ValueError(
+                f"ForEach '{id}' max_failed_ratio must be within [0, 1], got {max_failed_ratio}"
+            )
         # 2. Store the declarative loop structure.
         self.body = body
         self.over = over
         self.item_field = item_field
         self.max_concurrency = max_concurrency
+        self.max_failed_ratio = max_failed_ratio
 
     @classmethod
     def describe(cls) -> NodeDescription:

@@ -613,6 +613,7 @@
     "id": "per_figure",
     "item_field": "figure",
     "max_concurrency": 4,
+    "max_failed_ratio": null,
     "node_type": "foreach",
     "over": {
      "field_name": "figures",
@@ -711,6 +712,7 @@
     "id": "meta_chunk_loop",
     "item_field": "request",
     "max_concurrency": 4,
+    "max_failed_ratio": null,
     "node_type": "foreach",
     "over": {
      "field_name": "requests",
@@ -788,6 +790,7 @@
     "id": "meta_doc_loop",
     "item_field": "request",
     "max_concurrency": 4,
+    "max_failed_ratio": null,
     "node_type": "foreach",
     "over": {
      "field_name": "requests",
@@ -1956,6 +1959,7 @@
     "id": "per_figure",
     "item_field": "figure",
     "max_concurrency": 4,
+    "max_failed_ratio": null,
     "node_type": "foreach",
     "over": {
      "field_name": "figures",

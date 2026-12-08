@@ -19,6 +19,7 @@
 from .jobs import (
     FailureAggregates,
     JobDashboardApi,
+    JobItemFailuresApi,
     JobLifecycleApi,
     JobListingApi,
     JobLookupApi,
@@ -66,6 +67,8 @@ class JobApi:
     record_event = staticmethod(JobStageEventApi.record_event)
     finalize_event = staticmethod(JobStageEventApi.finalize_event)
     persist_execution_tree = staticmethod(JobStageEventApi.persist_execution_tree)
+    # ---- JobItemFailuresApi
+    record_item_failures = staticmethod(JobItemFailuresApi.record_item_failures)
     _trace_sort_key = staticmethod(JobStageEventApi._trace_sort_key)
     events_query = staticmethod(JobStageEventApi.events_query)
     list_events = staticmethod(JobStageEventApi.list_events)

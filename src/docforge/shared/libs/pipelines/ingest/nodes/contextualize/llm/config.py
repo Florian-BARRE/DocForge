@@ -48,6 +48,14 @@ class ContextualizerLlmConfig(BaseContextualizerConfig):
         description="Stage knob (read by the assembler): keep_raw wires a fail-soft terminal so a "
         "failed chunk stays raw; fail lets the failure propagate as an item failure.",
     )
+    max_failed_ratio: float | None = Field(
+        default=None,
+        ge=0.0,
+        le=1.0,
+        description="Stage knob (read by the assembler): the share of chunks (0 to 1) the keep_raw "
+        "terminal may leave raw after a failure; above it the stage fails the run, with the counts. "
+        "null (default) never fails the run: the failed chunks are only counted and reported.",
+    )
 
 
 __all__ = [

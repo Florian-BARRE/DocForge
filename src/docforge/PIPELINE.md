@@ -443,7 +443,16 @@ and the studio renders the metadata stage's own form from it: endpoint, API key,
 - **`grouping`** (the requested setting): `combined` = the fields sharing an endpoint are requested in ONE structured
   object · `per_field` = one call per field;
 - `system_prompt` · `temperature` · `max_tokens` · `max_concurrency` (chunk grain) · **`on_error`** =
-  `skip_fields` (default — a 503 leaves the fields absent, the document survives) | `fail`.
+  `skip_fields` (default — a 503 leaves the fields absent, the document survives) | `fail`;
+- **`max_failed_ratio`** (`null` default, or 0 to 1): the share of requests the `skip` terminal may absorb.
+
+**Absorbed failures are counted, never silent.** `skip` and `keep_raw` are `FAIL_SOFT_TERMINAL` nodes: reaching one
+means the chain before it failed, so the engine stamps that failure on the item's record and the ForEach record counts
+the absorbed items by exception class (`item_failures`: items, failed, by error type). The worker stores the counts
+per root stage on the job (`job.item_failures`), with the execution tree, for done and failed runs alike. With
+`max_failed_ratio` set (on the metagen prep or the contextualize llm prep), a ForEach above it fails the run
+(`ItemFailureLimitExceeded`, public category `too_many_item_failures`) with the counts in its error; `null` never
+fails the run. A fallback step that succeeds is not a failure.
 
 **The shared factory, folded**: a new generic module **`pipelines/nodes/openai_compat/`** (`OpenAICompatConfig`
 mixin + `OpenAICompatHelpers.chat()/embeddings()`) — the **6 consumers** (llm/openai_compatible, vlm,

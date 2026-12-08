@@ -151,10 +151,15 @@ class JobLifecycleOps(LoggerClass):
         capture, every nested node (group children, per-item ForEach body instances) is inserted. The
         shape summaries ride on the record; the full-payload ``refs`` (object-store keys the worker
         stored beforehand) are stamped when present. Idempotent, so the worker may call it on both the
-        success and the empty-chunk-warning paths.
+        success and the empty-chunk-warning paths. In the same transaction the run's absorbed ForEach
+        item failures (per root stage, by error type) are stored on the job: every path that persists
+        a tree (done, failed, replayed) records them, and a clean run clears older counts.
         """
         async with self._postgres.session() as session:
             await JobApi.persist_execution_tree(session, job_id, record, refs=refs)
+            report = await JobApi.record_item_failures(session, job_id, record)
+        if report:
+            self.logger.warning(f"Job {job_id}: items failed and kept no value — {report}")
 
     async def record_event(self, event: JobStageEvent) -> JobStageEvent:
         """Append a stage event to the job's timeline (returns it with its id assigned)."""

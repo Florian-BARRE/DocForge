@@ -76,6 +76,8 @@ class ForEachNodeBlob(BaseModel):
         over (Binding): Where the iterated list comes from (a ``list[...]`` field upstream).
         item_field (str): Group-input field each item is exposed under to the body.
         max_concurrency (int): How many items may run their body at the same time.
+        max_failed_ratio (float | None): The share of items a fail-soft terminal may absorb before
+            the ForEach fails the run (None = never: they are only counted).
         body (GroupNodeBlob): The sub-graph run once per item.
     """
 
@@ -86,6 +88,7 @@ class ForEachNodeBlob(BaseModel):
     over: Binding
     item_field: str
     max_concurrency: int = Field(default=4, ge=1)
+    max_failed_ratio: float | None = Field(default=None, ge=0.0, le=1.0)
     body: GroupNodeBlob
 
 

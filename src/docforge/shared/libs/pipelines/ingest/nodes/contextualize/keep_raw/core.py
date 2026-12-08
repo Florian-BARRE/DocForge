@@ -42,6 +42,7 @@ class ContextualizerKeepRawNode(ActionNode):
 
     KIND = "keep_raw"
     SELECTABLE = False  # internal fail-soft ForEach terminal — the stage builder emits it
+    FAIL_SOFT_TERMINAL = True  # reaching it = the chunk's chain failed: the engine counts the item
     NAME = "Keep chunk raw"
     SUMMARY = "Emit an empty completion for a chunk whose situating chain failed."
     HOW_IT_WORKS = (
