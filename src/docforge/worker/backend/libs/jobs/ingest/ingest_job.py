@@ -229,7 +229,7 @@ class IngestJob:
 
         # 4. Persist in the safe order: blobs (S3) → the one-tx save (PG) → the vectors (Qdrant),
         # 5. then the best-effort doc-scope denormalisations (shared with the replay path).
-        await self._persister.save_full(doc_uuid, translated, bundle)
+        await self._persister.save_full(doc_uuid, translated, bundle, record)
         await self._persister.index(document.collection_id, doc_uuid, translated)
         await database.jobs.mark_done(job_uuid, finished_at=datetime.now(UTC))
 

@@ -6,3 +6,4 @@ export * from "./types";
 export * from "./client";
 export * from "./stream";
 export * from "./wait";
+export * from "./itemFailures";

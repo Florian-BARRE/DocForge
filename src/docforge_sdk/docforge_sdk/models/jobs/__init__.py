@@ -6,6 +6,7 @@
 # ====== Local Project Imports ======
 from .._reexport import pin_module_path
 from .events import JobEvent, JobEventPayload, JobTrace
+from .item_failures import JobItemFailures, StageItemFailures
 from .stats import (
     CollectionCost,
     CollectionFailureBucket,
@@ -26,6 +27,8 @@ __all__ = [
     "JobStatus",
     "JobPage",
     "JobWait",
+    "JobItemFailures",
+    "StageItemFailures",
     "JobEvent",
     "JobEventPayload",
     "JobTrace",

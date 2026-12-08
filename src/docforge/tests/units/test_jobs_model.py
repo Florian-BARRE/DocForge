@@ -5,9 +5,11 @@
 # past STALLED_AFTER_SECONDS is an EARLY wedge warning the UI shows before the worker reaper hard-fails
 # it. done/failed/pending are never stalled, however old their ``updated_at`` is.
 #
-# The router model modules (models.py, models_trace.py) are loaded by FILE PATH (they depend only on
-# pydantic + the shared_libs ORM enum, never on the app runtime), so the test needs neither an app boot nor the services ``.env``.
+# The trace model module (models_trace.py) is loaded by FILE PATH (it depends only on pydantic + the
+# shared_libs ORM enum); the status model module imports its sibling models (models_wait.py,
+# models_item_failures.py), so it is imported as a package module.
 
+import importlib
 import importlib.util
 import pathlib
 import uuid
@@ -33,8 +35,8 @@ def _load_by_path(module_name: str, filename: str):
 
 @pytest.fixture(scope="module")
 def jobs_models():
-    """The loaded job status model module."""
-    return _load_by_path("_jobs_models_under_test", "models.py")
+    """The job status model module (imported as a package module: it imports its sibling models)."""
+    return importlib.import_module("backend.routers.jobs.models")
 
 
 @pytest.fixture(scope="module")

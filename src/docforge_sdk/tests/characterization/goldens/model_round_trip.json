@@ -4744,6 +4744,23 @@
           "failed_node_id": "text",
           "failed_node_kind": "text",
           "finished_at": "2026-01-02T03:04:05Z",
+          "item_failures": {
+            "failed": 1,
+            "items": 1,
+            "stages": [
+              {
+                "by_category": {
+                  "key0": 1
+                },
+                "by_error_type": {
+                  "key0": 1
+                },
+                "failed": 1,
+                "items": 1,
+                "stage": "text"
+              }
+            ]
+          },
           "items_done": 1,
           "items_total": 1,
           "job_id": "text",
@@ -4849,6 +4866,10 @@
         "annotation": "datetime.datetime | None",
         "required": false
       },
+      "item_failures": {
+        "annotation": "JobItemFailures | None",
+        "required": false
+      },
       "items_done": {
         "annotation": "int | None",
         "required": false
@@ -4920,6 +4941,23 @@
       "failed_node_id": "text",
       "failed_node_kind": "text",
       "finished_at": "2026-01-02T03:04:05Z",
+      "item_failures": {
+        "failed": 1,
+        "items": 1,
+        "stages": [
+          {
+            "by_category": {
+              "key0": 1
+            },
+            "by_error_type": {
+              "key0": 1
+            },
+            "failed": 1,
+            "items": 1,
+            "stage": "text"
+          }
+        ]
+      },
       "items_done": 1,
       "items_total": 1,
       "job_id": "text",
@@ -4961,6 +4999,7 @@
       "failed_node_id": null,
       "failed_node_kind": null,
       "finished_at": null,
+      "item_failures": null,
       "items_done": null,
       "items_total": null,
       "job_id": "text",
@@ -8284,6 +8323,23 @@
           "failed_node_id": "text",
           "failed_node_kind": "text",
           "finished_at": "2026-01-02T03:04:05Z",
+          "item_failures": {
+            "failed": 1,
+            "items": 1,
+            "stages": [
+              {
+                "by_category": {
+                  "key0": 1
+                },
+                "by_error_type": {
+                  "key0": 1
+                },
+                "failed": 1,
+                "items": 1,
+                "stage": "text"
+              }
+            ]
+          },
           "items_done": 1,
           "items_total": 1,
           "job_id": "text",
@@ -8362,6 +8418,23 @@
               "failed_node_id": "text",
               "failed_node_kind": "text",
               "finished_at": "2026-01-02T03:04:05Z",
+              "item_failures": {
+                "failed": 1,
+                "items": 1,
+                "stages": [
+                  {
+                    "by_category": {
+                      "key0": 1
+                    },
+                    "by_error_type": {
+                      "key0": 1
+                    },
+                    "failed": 1,
+                    "items": 1,
+                    "stage": "text"
+                  }
+                ]
+              },
               "items_done": 1,
               "items_total": 1,
               "job_id": "text",

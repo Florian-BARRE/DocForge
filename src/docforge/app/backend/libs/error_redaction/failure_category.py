@@ -24,6 +24,9 @@ class FailureCategory(StrEnum):
         PROVIDER_REQUEST_TOO_LARGE: A request exceeds the provider's per-minute token limit, so it
             can never be admitted.
         TIMEOUT: The work exceeded its time limit.
+        OUTPUT_TRUNCATED: A model's answer hit its output-token limit before it was complete.
+        OUTPUT_REPETITION: A model's answer kept repeating itself and was stopped early.
+        INVALID_OUTPUT: A model's answer could not be read as the expected structure.
         CANCELLED: The work was cancelled.
         INVALID_CONFIGURATION: The collection's stored pipeline configuration is invalid.
         DOCUMENT_UNPROCESSABLE: The document itself could not be processed (parsing failed).
@@ -41,6 +44,9 @@ class FailureCategory(StrEnum):
     PROVIDER_BILLING = "provider_billing"
     PROVIDER_REQUEST_TOO_LARGE = "provider_request_too_large"
     TIMEOUT = "timeout"
+    OUTPUT_TRUNCATED = "output_truncated"
+    OUTPUT_REPETITION = "output_repetition"
+    INVALID_OUTPUT = "invalid_output"
     CANCELLED = "cancelled"
     INVALID_CONFIGURATION = "invalid_configuration"
     DOCUMENT_UNPROCESSABLE = "document_unprocessable"
@@ -73,6 +79,15 @@ _LABELS: dict[FailureCategory, str] = {
         "A request exceeds the provider's per-minute token limit."
     ),
     FailureCategory.TIMEOUT: "The work exceeded its time limit.",
+    FailureCategory.OUTPUT_TRUNCATED: (
+        "A model's answer hit its output-token limit before it was complete."
+    ),
+    FailureCategory.OUTPUT_REPETITION: (
+        "A model's answer kept repeating itself and was stopped early."
+    ),
+    FailureCategory.INVALID_OUTPUT: (
+        "A model's answer could not be read as the expected structure."
+    ),
     FailureCategory.CANCELLED: "The work was cancelled.",
     FailureCategory.INVALID_CONFIGURATION: "The collection's pipeline configuration is invalid.",
     FailureCategory.DOCUMENT_UNPROCESSABLE: "The document could not be processed.",

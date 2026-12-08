@@ -66,6 +66,7 @@
       "InspectResponse",
       "JobEvent",
       "JobEventPayload",
+      "JobItemFailures",
       "JobPage",
       "JobStatus",
       "JobTimeseries",
@@ -453,6 +454,10 @@
       "JobEventPayload": {
         "kind": "model",
         "qualified_name": "docforge_sdk.models.jobs.JobEventPayload"
+      },
+      "JobItemFailures": {
+        "kind": "model",
+        "qualified_name": "docforge_sdk.models.jobs.JobItemFailures"
       },
       "JobPage": {
         "kind": "model",
@@ -2269,6 +2274,7 @@
       "FailureBucket",
       "JobEvent",
       "JobEventPayload",
+      "JobItemFailures",
       "JobPage",
       "JobStatus",
       "JobTimeseries",
@@ -2277,6 +2283,7 @@
       "NewFailures",
       "QueueDepth",
       "StageDurations",
+      "StageItemFailures",
       "TimeseriesBucket",
       "WorkerActivity",
       "WorkersLive"
@@ -2310,6 +2317,10 @@
         "kind": "model",
         "qualified_name": "docforge_sdk.models.jobs.JobEventPayload"
       },
+      "JobItemFailures": {
+        "kind": "model",
+        "qualified_name": "docforge_sdk.models.jobs.JobItemFailures"
+      },
       "JobPage": {
         "kind": "model",
         "qualified_name": "docforge_sdk.models.jobs.JobPage"
@@ -2341,6 +2352,10 @@
       "StageDurations": {
         "kind": "model",
         "qualified_name": "docforge_sdk.models.jobs.StageDurations"
+      },
+      "StageItemFailures": {
+        "kind": "model",
+        "qualified_name": "docforge_sdk.models.jobs.StageItemFailures"
       },
       "TimeseriesBucket": {
         "kind": "model",

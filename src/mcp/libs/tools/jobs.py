@@ -189,7 +189,9 @@ def register_job_tools(mcp: MCPServer, sdk: AsyncClient) -> None:
         current state; no progress is lost between calls). A job in status `waiting` is parked
         until a provider quota (or the collection's allowed hours) opens again and resumes by
         itself: when its `wait.resume_at` falls after this call's deadline, the call returns it at
-        once (read `wait.reason` and `wait.resume_at`, and call again after that time).
+        once (read `wait.reason` and `wait.resume_at`, and call again after that time). A `done`
+        job may still carry `item_failures`: items a stage could not fill (their provider calls
+        failed), counted per stage and by cause (`by_category`) — report them, they have no value.
         """
         # 1. Clamp the caller's timeout to the hard ceiling — never block the server indefinitely.
         deadline = time.monotonic() + min(timeout_s, _MAX_WAIT_TIMEOUT_S)

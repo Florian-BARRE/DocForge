@@ -7,6 +7,7 @@ import { isIngestJob, waitReasonSentence, type JobStatus } from "../../api/jobs"
 import { JobKindChip } from "../../components/trace/JobKindChip";
 import { JobStatusChip } from "../../components/trace/JobStatusChip";
 import { theme } from "../../theme";
+import { ItemFailuresCauses, ItemFailuresChip } from "./ItemFailuresNotice";
 import { ItemProgressChip } from "./ItemProgressChip";
 import { JobCancelControl } from "./JobCancelControl";
 import { JobIdentity } from "./JobIdentity";
@@ -58,6 +59,7 @@ export function JobRow({ job, onClick, onUpdated, footer }: JobRowProps) {
         <div style={{ marginLeft: "auto", display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "flex-end", gap: theme.space.xs }}>
           {!isIngestJob(job) && <JobKindChip kind={job.kind} />}
           <JobStatusChip status={job.status} wait={job.wait} />
+          <ItemFailuresChip failures={job.item_failures} />
           {job.stalled && (
             <span
               title={`No progress since ${formatDateTime(job.updated_at)} — the worker reaper will fail it if it stays wedged.`}
@@ -85,6 +87,7 @@ export function JobRow({ job, onClick, onUpdated, footer }: JobRowProps) {
       {job.status === "waiting" && job.wait && (
         <div style={{ color: theme.color.infoStrong, fontSize: theme.font.size.xs }}>{waitReasonSentence(job.wait)}</div>
       )}
+      <ItemFailuresCauses failures={job.item_failures} />
       {job.error && (
         <div style={{ color: job.status === "failed" ? theme.color.error : theme.color.skip, fontSize: theme.font.size.xs }}>
           {humanizeJobError(job.error)}

@@ -22,11 +22,7 @@ from shared_libs.pipelines.engine import TraceLevel
 # ====== Local Project Imports ======
 from ..indexing import DocumentIndexer
 from .ingest_services import IngestServices
-
-_ZERO_CHUNK_WARNING = (
-    "Ingestion completed but produced 0 chunks — nothing retrievable was created "
-    "(the document may be empty or image-only with no extractable text)."
-)
+from .run_warnings import RunWarnings
 
 
 class Persister:
@@ -86,7 +82,9 @@ class Persister:
         ).hexdigest()
         return RunTranslator.translate(doc_uuid, bundle, schema, strategy, config_hash)
 
-    async def save_full(self, doc_uuid: uuid.UUID, translated: Any, bundle: Any) -> None:
+    async def save_full(
+        self, doc_uuid: uuid.UUID, translated: Any, bundle: Any, record: Any
+    ) -> None:
         """
         Persist a full run in the safe order: blobs (S3) → the one-tx save (PG).
 
@@ -94,11 +92,11 @@ class Persister:
         not a failure: the runner only returns here once every FAIL-policy node succeeded (a real
         upstream failure raised before this), so zero chunks means benign empty content (an
         image-only PDF with OCR off, a fail-soft OCR that dropped every page). The document is saved
-        DONE with a visible "0 chunks" warning; a normal run passes None so a re-ingest wipes any
-        stale warning.
+        DONE with a visible "0 chunks" warning; items a fail-soft stage absorbed (``record``) add
+        theirs (RunWarnings); a clean run passes None so a re-ingest wipes any stale warning.
         """
         database = self._services.database
-        warning_reason = None if bundle.chunks else _ZERO_CHUNK_WARNING
+        warning_reason = RunWarnings.reason(bundle, record)
         await database.ingestion.store_blobs(translated.objects, translated.blob_rows)
         await database.ingestion.save(doc_uuid, translated.payload, warning_reason=warning_reason)
 

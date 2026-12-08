@@ -9589,6 +9589,19 @@
                         "title": "Max Concurrency",
                         "default": 4
                     },
+                    "max_failed_ratio": {
+                        "anyOf": [
+                            {
+                                "type": "number",
+                                "maximum": 1.0,
+                                "minimum": 0.0
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Max Failed Ratio"
+                    },
                     "body": {
                         "$ref": "#/components/schemas/GroupNodeBlob-Input"
                     }
@@ -9602,7 +9615,7 @@
                     "body"
                 ],
                 "title": "ForEachNodeBlob",
-                "description": "Serialised foreach: the list to iterate, how each item is exposed, and the per-item body.\n\nAttributes:\n    node_type (NodeType): The node kind (FOREACH).\n    id (str): Graph-unique identifier.\n    over (Binding): Where the iterated list comes from (a ``list[...]`` field upstream).\n    item_field (str): Group-input field each item is exposed under to the body.\n    max_concurrency (int): How many items may run their body at the same time.\n    body (GroupNodeBlob): The sub-graph run once per item."
+                "description": "Serialised foreach: the list to iterate, how each item is exposed, and the per-item body.\n\nAttributes:\n    node_type (NodeType): The node kind (FOREACH).\n    id (str): Graph-unique identifier.\n    over (Binding): Where the iterated list comes from (a ``list[...]`` field upstream).\n    item_field (str): Group-input field each item is exposed under to the body.\n    max_concurrency (int): How many items may run their body at the same time.\n    max_failed_ratio (float | None): The share of items a fail-soft terminal may absorb before\n        the ForEach fails the run (None = never: they are only counted).\n    body (GroupNodeBlob): The sub-graph run once per item."
             },
             "ForEachNodeBlob-Output": {
                 "properties": {
@@ -9627,6 +9640,19 @@
                         "title": "Max Concurrency",
                         "default": 4
                     },
+                    "max_failed_ratio": {
+                        "anyOf": [
+                            {
+                                "type": "number",
+                                "maximum": 1.0,
+                                "minimum": 0.0
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Max Failed Ratio"
+                    },
                     "body": {
                         "$ref": "#/components/schemas/GroupNodeBlob-Output"
                     }
@@ -9640,7 +9666,7 @@
                     "body"
                 ],
                 "title": "ForEachNodeBlob",
-                "description": "Serialised foreach: the list to iterate, how each item is exposed, and the per-item body.\n\nAttributes:\n    node_type (NodeType): The node kind (FOREACH).\n    id (str): Graph-unique identifier.\n    over (Binding): Where the iterated list comes from (a ``list[...]`` field upstream).\n    item_field (str): Group-input field each item is exposed under to the body.\n    max_concurrency (int): How many items may run their body at the same time.\n    body (GroupNodeBlob): The sub-graph run once per item."
+                "description": "Serialised foreach: the list to iterate, how each item is exposed, and the per-item body.\n\nAttributes:\n    node_type (NodeType): The node kind (FOREACH).\n    id (str): Graph-unique identifier.\n    over (Binding): Where the iterated list comes from (a ``list[...]`` field upstream).\n    item_field (str): Group-input field each item is exposed under to the body.\n    max_concurrency (int): How many items may run their body at the same time.\n    max_failed_ratio (float | None): The share of items a fail-soft terminal may absorb before\n        the ForEach fails the run (None = never: they are only counted).\n    body (GroupNodeBlob): The sub-graph run once per item."
             },
             "FromFirst": {
                 "properties": {
@@ -10539,6 +10565,36 @@
                 "title": "JobEventPayload",
                 "description": "One stage-event's FULL raw input or output payload, fetched on demand from the object store.\n\nThe execution-trace list (``JobEvent``) carries only the cheap, bounded shape summaries; the FULL\nraw payload of a node (stored only when the collection opted into ``trace_verbosity='full'``) is\nserved one slot at a time by ``GET /jobs/{job_id}/events/{event_id}/payload?slot=input|output`` so\na heavy IR is never inlined into the trace response. The stored payload is the node's resolved JSON\n(from the engine's trace capture); ``payload`` is therefore an arbitrary JSON value."
             },
+            "JobItemFailures": {
+                "properties": {
+                    "items": {
+                        "type": "integer",
+                        "title": "Items",
+                        "description": "Items run by the stages that absorbed a failure."
+                    },
+                    "failed": {
+                        "type": "integer",
+                        "title": "Failed",
+                        "description": "Items that kept no value, across those stages."
+                    },
+                    "stages": {
+                        "items": {
+                            "$ref": "#/components/schemas/StageItemFailures"
+                        },
+                        "type": "array",
+                        "title": "Stages",
+                        "description": "The counts per stage, by cause."
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "items",
+                    "failed",
+                    "stages"
+                ],
+                "title": "JobItemFailures",
+                "description": "The job's warning: items its fail-soft stages absorbed, in total and per stage.\n\nAttributes:\n    items (int): The items of the stages that absorbed at least one failure.\n    failed (int): The absorbed failures across those stages.\n    stages (list[StageItemFailures]): One entry per such stage, in stored order."
+            },
             "JobPage": {
                 "properties": {
                     "total": {
@@ -10855,6 +10911,17 @@
                             }
                         ],
                         "description": "Why and until when the job is parked; set only while status is 'waiting'."
+                    },
+                    "item_failures": {
+                        "anyOf": [
+                            {
+                                "$ref": "#/components/schemas/JobItemFailures"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "description": "The items a fail-soft stage absorbed (no value kept), by cause: the job's warning. Null when none was absorbed (and for jobs older than this field)."
                     }
                 },
                 "type": "object",
@@ -14675,6 +14742,57 @@
                 "title": "StageEstimate",
                 "description": "One cost-incurring stage's projected usage and cost."
             },
+            "StageItemFailures": {
+                "properties": {
+                    "stage": {
+                        "type": "string",
+                        "title": "Stage",
+                        "description": "The stage (its node id) whose items failed."
+                    },
+                    "items": {
+                        "type": "integer",
+                        "title": "Items",
+                        "description": "How many items the stage ran."
+                    },
+                    "failed": {
+                        "type": "integer",
+                        "title": "Failed",
+                        "description": "How many items kept no value (their provider chain failed)."
+                    },
+                    "by_category": {
+                        "additionalProperties": {
+                            "type": "integer"
+                        },
+                        "type": "object",
+                        "title": "By Category",
+                        "description": "The failures by public category, e.g. {'timeout': 35, 'output_truncated': 30}."
+                    },
+                    "by_error_type": {
+                        "anyOf": [
+                            {
+                                "additionalProperties": {
+                                    "type": "integer"
+                                },
+                                "type": "object"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "By Error Type",
+                        "description": "The failures by exception class name \u2014 read_technical callers only."
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "stage",
+                    "items",
+                    "failed",
+                    "by_category"
+                ],
+                "title": "StageItemFailures",
+                "description": "The items one stage's fail-soft terminal absorbed.\n\nAttributes:\n    stage (str): The root stage (its node id, e.g. ``meta_chunk_loop``).\n    items (int): How many items the stage ran.\n    failed (int): How many kept no value because their provider chain failed.\n    by_category (dict[str, int]): The failures by public category (e.g. ``timeout``).\n    by_error_type (dict[str, int] | None): The failures by exception class name; served only to\n        a read_technical caller (None otherwise)."
+            },
             "StageKind": {
                 "type": "string",
                 "enum": [
@@ -14805,6 +14923,19 @@
                         ],
                         "title": "Notes",
                         "description": "A caveat shown to the user."
+                    },
+                    "config_schema": {
+                        "anyOf": [
+                            {
+                                "additionalProperties": true,
+                                "type": "object"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Config Schema",
+                        "description": "The JSON schema of `config` when no palette card describes its node (the metadata stages' prep node); null when the palette does."
                     }
                 },
                 "type": "object",
@@ -14817,7 +14948,7 @@
                     "removable"
                 ],
                 "title": "StageView",
-                "description": "The product-level view of one pipeline stage \u2014 everything the UI renders for it.\n\nAttributes:\n    key (str): Stable stage key.\n    title (str): Human label.\n    description (str): What the stage does.\n    kind (StageKind): Interaction face (fixed / toggle / provider / stack).\n    enabled (bool): Whether the stage is currently part of the pipeline.\n    removable (bool): Whether the stage can be toggled off (fixed stages are False).\n    family (str | None): The registry family the stage draws its node(s) from.\n    provider (str | None): The currently selected kind (provider stages).\n    available (list[str]): The kinds offered by the family (provider stages).\n    config (dict | None): The current node config (single-config stages; None otherwise).\n    chains (list[ChainView]): The stage's fallback chains \u2014 parse/embed (one), metagen (one per\n        scope), the enrich per-figure-site chains, and one per contextualize llm method; empty\n        for a stage with no model-call site.\n    stack (list[StackMethod]): The ordered methods (contextualize; empty elsewhere).\n    slots (list[ProviderSlotView]): The independent provider slots of the stage node (embed:\n        dense + sparse); empty for a stage without slots.\n    requires (list[str]): Keys of the stages this one depends on.\n    notes (str | None): A caveat shown to the user (e.g. a required config to fill)."
+                "description": "The product-level view of one pipeline stage \u2014 everything the UI renders for it.\n\nAttributes:\n    key (str): Stable stage key.\n    title (str): Human label.\n    description (str): What the stage does.\n    kind (StageKind): Interaction face (fixed / toggle / provider / stack).\n    enabled (bool): Whether the stage is currently part of the pipeline.\n    removable (bool): Whether the stage can be toggled off (fixed stages are False).\n    family (str | None): The registry family the stage draws its node(s) from.\n    provider (str | None): The currently selected kind (provider stages).\n    available (list[str]): The kinds offered by the family (provider stages).\n    config (dict | None): The current node config (single-config stages; None otherwise).\n    chains (list[ChainView]): The stage's fallback chains \u2014 parse/embed (one), metagen (one per\n        scope), the enrich per-figure-site chains, and one per contextualize llm method; empty\n        for a stage with no model-call site.\n    stack (list[StackMethod]): The ordered methods (contextualize; empty elsewhere).\n    slots (list[ProviderSlotView]): The independent provider slots of the stage node (embed:\n        dense + sparse); empty for a stage without slots.\n    requires (list[str]): Keys of the stages this one depends on.\n    notes (str | None): A caveat shown to the user (e.g. a required config to fill).\n    config_schema (dict | None): The JSON schema of ``config`` when no palette card describes\n        the node holding it (the metagen prep, an internal node); None when the palette does."
             },
             "StageViewRequest": {
                 "properties": {

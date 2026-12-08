@@ -8,6 +8,7 @@ from datetime import datetime
 from pydantic import BaseModel, Field
 
 # ====== Local Project Imports ======
+from .item_failures import JobItemFailures
 from .wait import JobWait
 
 
@@ -50,6 +51,8 @@ class JobStatus(BaseModel):
             live worker).
         wait (JobWait | None): Why and until when the job is parked — set only while status is
             ``waiting`` (a live state: the job resumes by itself at ``wait.resume_at``).
+        item_failures (JobItemFailures | None): The items a fail-soft stage absorbed (no value
+            kept), per stage and by cause — the job's warning; None when none was absorbed.
     """
 
     job_id: str = Field(description="The job row's UUID.")
@@ -151,6 +154,11 @@ class JobStatus(BaseModel):
     wait: JobWait | None = Field(
         default=None,
         description="Why and until when the job is parked; set only while status is 'waiting'.",
+    )
+    item_failures: JobItemFailures | None = Field(
+        default=None,
+        description="The items a fail-soft stage absorbed (no value kept), by cause: the job's "
+        "warning. Null when none was absorbed (and for jobs older than this field).",
     )
 
 
