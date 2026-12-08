@@ -90,6 +90,14 @@ class RUNTIME_CONFIG(EnvConfigLoader):
         "DOCUMENT_UPLOAD_MAX_BYTES", cast=int, default=1024 * 1024 * 1024
     )
 
+    # The worker's hard ceiling on one job's timeout. The SAME variable the worker reads (both services
+    # load the one deployment env file), so a collection job_timeout_seconds above it is refused when
+    # it is saved (422) instead of failing every job of the collection at start. Keep it equal to the
+    # worker's value; the worker still re-checks it when a job starts.
+    WORKER_JOB_TIMEOUT_MAX_SECONDS: float = env(
+        "WORKER_JOB_TIMEOUT_MAX_SECONDS", cast=float, default=7200.0
+    )
+
     # ───── Pipeline dry-run preview (inline, synchronous — the interactive guardrails) ─────
     # A preview runs the INGEST graph inline on ONE document without persisting anything, so it is
     # bounded tightly: a short wall-clock cap on the run, a hard body-size cap (a big PDF + LLM stages

@@ -9,6 +9,7 @@ from dataclasses import dataclass
 # ====== Local Project Imports ======
 from .sections import (
     BulkSettings,
+    CollectionLimitSettings,
     JobsReadSettings,
     PagingSettings,
     PreviewSettings,
@@ -31,6 +32,7 @@ class RouteSettings:
         preview (PreviewSettings): The pipeline dry-run preview caps.
         jobs (JobsReadSettings): The job read surfaces (liveness, trace payloads, SSE).
         transfers (TransferSettings): The collection import staging settings.
+        collections (CollectionLimitSettings): The bounds of a collection's own settings.
         service (ServiceSettings): The deployment identity and operator switches.
     """
 
@@ -39,6 +41,7 @@ class RouteSettings:
     preview: PreviewSettings
     jobs: JobsReadSettings
     transfers: TransferSettings
+    collections: CollectionLimitSettings
     service: ServiceSettings
 
 
