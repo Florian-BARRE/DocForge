@@ -1,7 +1,7 @@
 # ====== Code Summary ======
 # AppConfigChecks — the cross-variable rules of the app's runtime config, checked at startup by
 # RUNTIME_CONFIG.validate() (called from the entrypoint before the app is built): auth ON without a
-# root token refuses to boot; auth ON behind a wildcard CORS policy logs a loud warning.
+# root token refuses to boot, as does a non-positive job-timeout ceiling; auth ON behind a wildcard CORS policy logs a loud warning.
 
 # ====== Standard Library Imports ======
 from typing import Any
@@ -27,7 +27,8 @@ class AppConfigChecks:
         Raises:
             RuntimeError: When ``AUTH_ENABLED`` is on but no ``AUTH_ROOT_TOKEN`` is set — an
                 unrecoverable lockout, since no root key can ever be bootstrapped and every
-                ``/api/v1`` route would 401 with no way back in.
+                ``/api/v1`` route would 401 with no way back in — or when the job-timeout ceiling
+                ``WORKER_JOB_TIMEOUT_MAX_SECONDS`` is not positive.
         """
         # 1. Auth ON with no root token is an unrecoverable lockout — refuse to boot.
         if config.AUTH_ENABLED and not config.AUTH_ROOT_TOKEN:
@@ -35,6 +36,13 @@ class AppConfigChecks:
                 "AUTH_ENABLED is true but AUTH_ROOT_TOKEN is empty — no root key can be "
                 "provisioned and every /api/v1 route would 401 with no recovery. Set "
                 "AUTH_ROOT_TOKEN or disable AUTH_ENABLED."
+            )
+
+        # 1b. The job-timeout ceiling bounds every collection's job_timeout_seconds: it must be > 0.
+        if config.WORKER_JOB_TIMEOUT_MAX_SECONDS <= 0:
+            raise RuntimeError(
+                "WORKER_JOB_TIMEOUT_MAX_SECONDS must be > 0 "
+                f"(got {config.WORKER_JOB_TIMEOUT_MAX_SECONDS})."
             )
 
         # 2. Auth ON behind a wildcard CORS policy is a dangerous combination — warn loudly (the

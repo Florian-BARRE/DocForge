@@ -1,6 +1,7 @@
 # ---------------------- Sections ---------------------- #
 from .sections import (
     BulkSettings,
+    CollectionLimitSettings,
     JobsReadSettings,
     PagingSettings,
     PreviewSettings,
@@ -14,6 +15,7 @@ from .route_settings import RouteSettings
 # ------------------- Public API ------------------- #
 __all__ = [
     "BulkSettings",
+    "CollectionLimitSettings",
     "JobsReadSettings",
     "PagingSettings",
     "PreviewSettings",
