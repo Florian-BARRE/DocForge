@@ -83,7 +83,8 @@ class PreviewSettings:
     Attributes:
         max_chunks (int): Ceiling on the preview chunks returned (a request asking more is clamped).
         max_bytes (int): Size ceiling of a rehydrated document's source bytes.
-        run_timeout_seconds (float): Wall-clock budget of one dry-run.
+        run_timeout_seconds (float): Optional cap on one dry-run's time limit (<= 0 = none: the
+            preview gets the ingestion's job timeout).
         chunk_text_max_chars (int): Truncation length of each returned chunk's text.
     """
 

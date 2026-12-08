@@ -12,6 +12,7 @@ from ...libs.auth import AuthPrincipal, AuthzGuard, Capability, require
 from ...libs.collection_ref import CollectionRef
 from ...utils.error_handling import auto_handle_errors
 from .helpers import CollectionHelpers
+from .job_timeout_guard import JobTimeoutGuard
 from .models import CollectionContractSchemaResponse, CollectionListItem, CollectionModel
 from .technical_view import CollectionTechnicalView
 
@@ -93,7 +94,12 @@ async def get_contract_schema() -> CollectionContractSchemaResponse:
         CollectionContractSchemaResponse: The identity/limits schema + the field/format vocabulary.
     """
     # 1. Every part is derived from the SAME models the create/upload path validates against — no drift.
-    return CollectionHelpers.contract_schema()
+    discovery = CollectionHelpers.contract_schema()
+    # 2. The deployment's job-timeout ceiling becomes the field's maximum (the form shows the bound).
+    discovery.config_schema = JobTimeoutGuard.annotate(
+        discovery.config_schema, CONTEXT.route_settings.collections.job_timeout_max_seconds
+    )
+    return discovery
 
 
 @router.get(

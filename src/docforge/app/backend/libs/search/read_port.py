@@ -288,6 +288,13 @@ class CollectionReadPortImpl(CollectionReadPort, LoggerClass):
                 document_ids
             )
 
+        # 3b. The requested chunk-scope fields (``metadata.<field>``): ONE read for the hit page.
+        chunk_metadata: dict[uuid.UUID, dict] = {}
+        if projection is not None and projection.chunk_metadata_keys:
+            chunk_metadata = await self._database.documents.get_chunk_metadata_for_chunks(
+                [row.id for row in rows], sorted(projection.chunk_metadata_keys)
+            )
+
         # 4. Bulk-read each chunk's source blocks (page + bbox) so a hit self-cites WHERE on the page
         #    it came from — one query for the whole hit page (no per-hit N+1), the primary block is
         #    the first in assembly order. Skipped when no geometry field was requested.
@@ -312,7 +319,7 @@ class CollectionReadPortImpl(CollectionReadPort, LoggerClass):
                     row,
                     documents.get(row.document_id),
                     titles.get(row.document_id),
-                    doc_metadata.get(row.document_id, {}),
+                    {**doc_metadata.get(row.document_id, {}), **chunk_metadata.get(row.id, {})},
                     block_locations.get(str(row.id), []),
                 ),
             )
@@ -334,7 +341,8 @@ class CollectionReadPortImpl(CollectionReadPort, LoggerClass):
             row (Any): The chunk row.
             document (Any | None): The owning document row (None when unread or vanished).
             title (str | None): The document's resolved display title.
-            document_metadata (dict): The document's filterable metadata (empty when unread).
+            document_metadata (dict): The hit's metadata: the document's filterable fields plus
+                the chunk's requested chunk-scope fields (empty when unread).
             locations (list[dict]): The chunk's source-block locations, assembly order (empty
                 when unread or unlocated).
 

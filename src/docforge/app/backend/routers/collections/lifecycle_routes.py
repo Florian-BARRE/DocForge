@@ -24,6 +24,7 @@ from ...libs.logsafe import LogSafeHelpers
 from ...utils.error_handling import auto_handle_errors
 from .blob_helpers import CollectionBlobHelpers
 from .helpers import CollectionHelpers
+from .job_timeout_guard import JobTimeoutGuard
 from .models import CollectionModel, CreateCollectionRequest
 from .name_guard import CollectionNameGuard
 from .store_sync import CollectionStoreSync
@@ -60,6 +61,9 @@ async def create_collection(
     #    ``preset`` selects (light = enrichment-free core), healed to the current engine and validated.
     CollectionHelpers.validate_fields(request.fields)
     CollectionHelpers.validate_title_field(request.title_field, request.fields)
+    JobTimeoutGuard.assert_within(
+        request.job_timeout_seconds, CONTEXT.route_settings.collections.job_timeout_max_seconds
+    )
     blob = CollectionBlobHelpers.canonical_pipeline(
         request.pipeline or CollectionBlobHelpers.preset_blob(request.preset)
     )

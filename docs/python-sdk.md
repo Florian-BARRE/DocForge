@@ -314,9 +314,12 @@ A `SearchRequest` carries the query and its knobs:
   prefix|exists|gte|gt|lte|lt: ...}}` — see `docs/rest-api.md` "Filter grammar")
 - `search_in` (`list[SearchTarget] | None`) — which fields × modalities to query;
   `None` → `content` on both semantic and lexical (the default)
-- `return_fields` (`list[str] | None`) — lean hits: keep only these hit fields (or `metadata.<field>`);
+- `return_fields` (`list[str] | None`) — lean hits: keep only these hit fields (or `metadata.<field>`: a filterable document field or a chunk-scope field, any other name is a 422);
   `chunk_id`/`document_id` always come back and omitted keys are *absent* (a `SearchHit` parsed from a
-  projected response has only those keys in `model_fields_set`); `None` → the full hit
+  projected response has only those keys in `model_fields_set`); `None` → the full hit.
+  **Behaviour change (release note):** before 0.33.2 an unknown or non-filterable `metadata.<field>`
+  came back as `{}`; the server now answers `422`, so `search()` / `browse()` raise `UnprocessableError`
+  (its payload lists the returnable names) — fix the name or drop it
 - `group_by` (`"document" | None`) + `max_per_document` (int, 1–10, default `1`) — cap the hits one
   document may contribute; the SDK drops an untouched `max_per_document` from the body when `group_by`
   is unset (the API 422s an orphan one)

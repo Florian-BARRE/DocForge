@@ -4,17 +4,23 @@
 # heavy dep the app image lacks, so it covers the general case). It reuses the engine/builder/validator
 # verbatim — build + structurally validate BEFORE any spend (a broken blob becomes a typed
 # PreviewGraphError → 422 on the inline path / ok=false DATA on the worker path, never an engine crash),
-# then FlowEngine.execute on ONE {source, contract} run input under a short wall-clock cap. It does NOT
-# persist anything (the worker's RunTranslator is never invoked) and it does NOT preflight (a down
-# provider simply surfaces as a failed node in the returned trace — exactly what a dry-run is for). A
+# then FlowEngine.execute on ONE {source, contract} run input under a wall-clock cap. It does NOT
+# persist anything (the worker's RunTranslator is never invoked). It runs the caller's optional
+# ``preflight`` between build and run, inside the same deadline: the worker preview passes the
+# ingestion's provider sweep, so a preview refuses what an ingestion refuses (a fail-soft branch would
+# otherwise hide an empty key behind skipped items); the app's inline lane passes none. A
 # run that FAILED is DATA, not an exception: the partial RunBundle is None and the partial execution
 # record is returned so the caller can show WHERE it died. The engine stays pure — nodes do zero I/O.
+
+# ====== Standard Library Imports ======
+import time
+from collections.abc import Awaitable, Callable
 
 # ====== Third-Party Library Imports ======
 from loggerplusplus import LoggerClass
 
 # ====== Internal Project Imports ======
-from shared_libs.pipelines.base import NodeExecutionRecord
+from shared_libs.pipelines.base import Group, NodeExecutionRecord
 from shared_libs.pipelines.build import GroupNodeBlob, PipelineBuilder
 from shared_libs.pipelines.engine import FlowEngine, TraceLevel
 from shared_libs.pipelines.validation import GraphValidator
@@ -22,6 +28,10 @@ from shared_libs.public_models import CollectionContract, RunBundle, SourceDocum
 
 # ====== Local Project Imports ======
 from .errors import PreviewGraphError
+
+# A preview preflight: (built graph, seconds it may take) → None, or PreviewPreflightError naming the
+# provider leaves that would fail the run.
+PreviewPreflight = Callable[[Group, float], Awaitable[None]]
 
 
 class PreviewRunner(LoggerClass):
@@ -70,6 +80,7 @@ class PreviewRunner(LoggerClass):
         source: SourceDocument,
         contract: CollectionContract,
         timeout_seconds: float,
+        preflight: PreviewPreflight | None = None,
     ) -> tuple[RunBundle | None, NodeExecutionRecord]:
         """
         Execute one ingestion dry-run inline and return its (delivery or None) plus the execution trace.
@@ -78,7 +89,9 @@ class PreviewRunner(LoggerClass):
             blob (GroupNodeBlob | dict): The pipeline blob to dry-run (a candidate or the stored one).
             source (SourceDocument): The source to run on (uploaded bytes or a rehydrated document).
             contract (CollectionContract): The collection's contract (the same the worker binds).
-            timeout_seconds (float): Wall-clock cap for the whole inline run (the interactive guardrail).
+            timeout_seconds (float): Wall-clock cap for the whole run, preflight included.
+            preflight (PreviewPreflight | None): Run after build and before any spend, within the
+                same deadline (the engine gets what is left). None → no preflight.
 
         Returns:
             tuple[RunBundle | None, NodeExecutionRecord]: the delivery (None when a node failed) and the
@@ -89,9 +102,16 @@ class PreviewRunner(LoggerClass):
                 (the blob is not an ingestion pipeline).
             RunSuspended: A provider refused the run until a known instant (the engine lets it out;
                 each caller serves the wait, see PreviewWaitReport).
+            PreviewPreflightError: The caller's preflight refused the run (nothing was spent).
         """
         # 1. Build + validate BEFORE any spend — an invalid blob is a typed error, never an engine crash.
+        started = time.monotonic()
         group = self.__build_validated(blob)
+
+        # 1b. The caller's preflight, inside the run's one deadline (the engine gets what is left).
+        if preflight is not None:
+            await preflight(group, timeout_seconds)
+        remaining = max(timeout_seconds - (time.monotonic() - started), 0.0)
 
         # 2. A FRESH run input per run — the run MUTATES the ir it carries, by design.
         run_input = {"source": source, "contract": contract}
@@ -99,9 +119,7 @@ class PreviewRunner(LoggerClass):
         # 3. Execute inline under the wall-clock cap. A failed node returns output=None + the partial
         #    record (the engine does not raise on a FAIL-policy node) — that is DATA the projector shows.
         self.logger.info(f"Dry-running ingestion pipeline '{group.id}' for '{source.filename}'")
-        output, record = await self._engine.execute(
-            group, run_input, timeout_seconds=timeout_seconds
-        )
+        output, record = await self._engine.execute(group, run_input, timeout_seconds=remaining)
 
         # 4. No delivery → a failed/timed-out run: hand back the partial tree, let the projector report it.
         if output is None:

@@ -1,6 +1,6 @@
 # ---------------------- Dry-run preview (pure engine + projection) ---------------------- #
 from .contract import PreviewContractBuilder
-from .errors import PreviewGraphError, PreviewInputError
+from .errors import PreviewGraphError, PreviewInputError, PreviewPreflightError
 from .models import (
     PreviewChunk,
     PreviewCost,
@@ -19,6 +19,7 @@ from .wait import PreviewWaitReport
 __all__ = [
     "PreviewContractBuilder",
     "PreviewGraphError",
+    "PreviewPreflightError",
     "PreviewInputError",
     "PreviewChunk",
     "PreviewCost",

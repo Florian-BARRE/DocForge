@@ -72,7 +72,8 @@ class SearchHit(BaseModel):
     metadata: dict[str, Any] = Field(
         default_factory=dict,
         description="The document's filterable metadata (field → value) — so a hit self-cites "
-        "without a second GET /documents/{id}.",
+        "without a second GET /documents/{id} — plus the chunk-scope fields requested through "
+        "return_fields 'metadata.<field>' (this chunk's value).",
     )
     score: float = Field(default=0.0, description="Fused RRF score (higher is better).")
     text: str = Field(default="", description="The chunk's enriched text.")
