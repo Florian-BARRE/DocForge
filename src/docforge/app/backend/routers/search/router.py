@@ -51,6 +51,7 @@ from .model_mapper import SearchModelMapper
 from .models import SearchRequest
 from .models_health import SearchHealthSummary
 from .models_response import SearchCostModel, SearchResponse
+from .return_fields_gate import ReturnFieldsGate
 
 router = APIRouter(tags=["search"])
 
@@ -148,6 +149,9 @@ async def search_collection(
     #    browse route, so both accept exactly the same filter maps.
     schema = await CONTEXT.database.collections.get_schema(collection_id)
     resolution = await SearchFilterGate.resolve(request.filters, schema)
+    # The requested metadata.<field> keys must be returnable (document filterable or chunk scope):
+    # an unknown name is a 422, a chunk-scope one is read for the hit page.
+    projection = ReturnFieldsGate.scope(projection, schema)
 
     # 4. Gate the search targets the same way — a target naming a field/vector the collection never
     #    indexed (or a selection with no modality) is a caller error rejected 422 before any spend.

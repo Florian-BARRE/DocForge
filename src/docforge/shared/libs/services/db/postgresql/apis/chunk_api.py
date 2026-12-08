@@ -328,6 +328,40 @@ class ChunkApi:
         return list(result.scalars().all())
 
     @staticmethod
+    async def get_metadata_for_chunks(
+        session: AsyncSession, chunk_ids: Sequence[uuid.UUID], field_names: Sequence[str]
+    ) -> dict[uuid.UUID, dict[str, Any]]:
+        """
+        Return the named chunk-scope metadata values of a set of chunks in ONE query.
+
+        The search / browse hydration reads a whole hit page's requested chunk-scope fields at once
+        (``return_fields`` ``metadata.<field>``), never one query per hit.
+
+        Args:
+            session (AsyncSession): The unit of work.
+            chunk_ids (Sequence[uuid.UUID]): The hit page's chunks.
+            field_names (Sequence[str]): The chunk-scope field names to read.
+
+        Returns:
+            dict[uuid.UUID, dict[str, Any]]: chunk id → {field name → value}; a chunk with none of
+                the fields set is absent from the map.
+        """
+        if not chunk_ids or not field_names:
+            return {}
+        result = await session.execute(
+            select(ChunkMetadata.chunk_id, MetadataField.field_name, ChunkMetadata.value)
+            .join(MetadataField, MetadataField.id == ChunkMetadata.field_id)
+            .where(
+                ChunkMetadata.chunk_id.in_(chunk_ids),
+                MetadataField.field_name.in_(field_names),
+            )
+        )
+        out: dict[uuid.UUID, dict[str, Any]] = {}
+        for chunk_id, name, value in result.all():
+            out.setdefault(chunk_id, {})[name] = value
+        return out
+
+    @staticmethod
     async def mark_indexed(session: AsyncSession, chunk_ids: Sequence[uuid.UUID]) -> None:
         """Flag chunks as indexed — called right after their Qdrant upsert succeeds."""
         if not chunk_ids:

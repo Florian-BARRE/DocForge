@@ -10,20 +10,27 @@
 # blob) is DATA (ok=false), never an exception, so a poll always resolves to a PreviewResponse. A run a
 # provider refused until a known instant (RunSuspended: a quota used up, a busy provider, a closed
 # schedule window) is DATA too: a preview never parks, its report names the wait and when to retry.
+# Like an ingestion, it first sweeps the graph's providers (IngestPreflight, the same policy): a leaf an
+# ingestion would refuse (an empty key, a down endpoint, a blocked host) makes the preview ok=false
+# before any spend. Its time limit is the ingestion's own job timeout (PreviewTimeLimit); a preview
+# stopped by it names that limit and how to lift it.
 
 # ====== Standard Library Imports ======
 import uuid
 from typing import Any
 
+from runner.ingest_preflight import IngestPreflight
+
 # ====== Internal Project Imports (worker) ======
 from backend.context import CONTEXT
-from shared_libs.pipelines.base import RunSuspended
+from shared_libs.pipelines.base import Group, RunSuspended
 from shared_libs.pipelines.ingest import BlobNormalizationError, BlobNormalizer, IngestPipeline
 from shared_libs.pipelines.ingest.estimate import RateTable
 from shared_libs.pipelines.preview import (
     PreviewContractBuilder,
     PreviewGraphError,
     PreviewInputError,
+    PreviewPreflightError,
     PreviewProjector,
     PreviewResponse,
     PreviewRunner,
@@ -32,9 +39,33 @@ from shared_libs.pipelines.preview import (
 )
 from shared_libs.public_models import SourceDocument
 
+# ====== Local Project Imports ======
+from .preview_time_limit import PreviewTimeLimit
+
 # Module-level stateless runner — the engine keeps all run-scoped state in its own RunContext, so one
 # instance is safe to reuse across every preview job (exactly like the app's inline PreviewRunner).
 _RUNNER = PreviewRunner()
+# The ingestion's provider-sweep policy, shared so a preview refuses what an ingestion refuses.
+_PREFLIGHT = IngestPreflight()
+
+
+async def _preflight(group: Group, budget_seconds: float) -> None:
+    """
+    Sweep the preview's providers with the ingestion's policy (when the worker preflights at all).
+
+    Args:
+        group (Group): The built, validated preview graph.
+        budget_seconds (float): How long a starting model server may be waited for.
+
+    Raises:
+        PreviewPreflightError: A provider leaf would fail the run (named, as an ingestion names it).
+    """
+    ingest = CONTEXT.jobs_settings.ingest
+    if not ingest.preflight_enabled:
+        return
+    failures = await _PREFLIGHT.failures(group, ingest.egress_policy, budget_seconds)
+    if failures:
+        raise PreviewPreflightError(IngestPreflight.message(failures))
 
 
 def _resolve_blob(collection: Any, blob_override: dict | None) -> dict:
@@ -131,12 +162,19 @@ async def preview_pipeline(
         ).model_dump(mode="json")
     schema = await CONTEXT.database.collections.get_schema(cid)
 
-    # 2. Resolve the source + contract + blob. A bad source/blob is a pre-run DATA failure (ok=false).
+    # 2. Resolve the source + contract + blob + time limit. A bad source/blob, or a collection job
+    #    timeout above the ceiling, is a pre-run DATA failure (ok=false), as it fails an ingestion.
     try:
         source = await _resolve_source(cid, document_id, content, declared, filename, max_bytes)
         contract = PreviewContractBuilder.build(collection, schema)
         blob = _resolve_blob(collection, blob_override)
-    except (PreviewInputError, BlobNormalizationError) as exc:
+        limit = PreviewTimeLimit.resolve(
+            collection.job_timeout_seconds,
+            CONTEXT.job_timeout_seconds,
+            CONTEXT.jobs_settings.ingest.job_timeout_max_seconds,
+            settings.run_timeout_seconds,
+        )
+    except (PreviewInputError, BlobNormalizationError, ValueError) as exc:
         CONTEXT.logger.info(f"Preview {preview_id} pre-run failure: {exc}")
         return PreviewProjector.failed_precheck(filename, str(exc)).model_dump(mode="json")
 
@@ -149,10 +187,11 @@ async def preview_pipeline(
             blob,
             source,
             contract,
-            timeout_seconds=settings.run_timeout_seconds,
+            timeout_seconds=limit.seconds,
+            preflight=_preflight,
         )
-    except PreviewGraphError as exc:
-        CONTEXT.logger.info(f"Preview {preview_id} graph failure: {exc}")
+    except (PreviewGraphError, PreviewPreflightError) as exc:
+        CONTEXT.logger.info(f"Preview {preview_id} refused before the run: {exc}")
         return PreviewProjector.failed_precheck(source_filename, str(exc)).model_dump(mode="json")
     except RunSuspended as signal:
         # A provider refused the run until a known instant: the served report names the wait
@@ -174,6 +213,9 @@ async def preview_pipeline(
         max_chunks=effective_max_chunks,
         text_max_chars=settings.chunk_text_max_chars,
     )
+    # 4b. A run the time limit stopped says which limit, and how to lift it (not a bare "exceeded").
+    if record.error is not None and record.error.error_type == "TimeoutError":
+        response = response.model_copy(update={"error": limit.message()})
     CONTEXT.logger.info(
         f"Preview {preview_id} complete for '{source_filename}' "
         f"(ok={response.ok}, chunks={response.chunk_count})"

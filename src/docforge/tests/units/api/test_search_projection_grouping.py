@@ -19,7 +19,7 @@ from backend.libs.search import DocumentHitGrouper
 from backend.libs.search import runner as runner_module
 from backend.libs.search import service as service_module
 from backend.libs.search.document_grouping import MAX_FETCH_DEPTH
-from shared_libs.public_models import FieldType
+from shared_libs.public_models import FieldScope, FieldType
 from shared_libs.public_models.search import Hit, SearchResult
 
 _URL = "/api/v1/collections/33333333-3333-3333-3333-333333333333/search"
@@ -91,7 +91,12 @@ def wired(fastapi_app, monkeypatch):
 
     collection = SimpleNamespace(pipeline=_pipeline_with_embed(), search={})
     monkeypatch.setattr(CONTEXT.database.collections, "get", AsyncMock(return_value=collection))
-    schema = [SimpleNamespace(field_name="topic", filterable=True, field_type=FieldType.STRING)]
+    schema = [
+        SimpleNamespace(
+            field_name=name, filterable=True, field_type=FieldType.STRING, scope=FieldScope.DOCUMENT
+        )
+        for name in ("topic", "jurisdiction")
+    ]
     monkeypatch.setattr(CONTEXT.database.collections, "get_schema", AsyncMock(return_value=schema))
     result = SearchResult(query="q", hits=[_hit(1, "doc-a", 0.9), _hit(2, "doc-b", 0.8)])
     search = AsyncMock(return_value=(result, (0, 0, None, 0)))

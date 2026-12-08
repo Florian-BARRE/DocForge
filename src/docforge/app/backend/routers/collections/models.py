@@ -41,7 +41,8 @@ class CollectionModel(BaseModel):
         gt=0,
         description=(
             "Per-collection whole-ingest-job wall-clock job timeout, seconds. None = inherit the "
-            "worker's global WORKER_JOB_TIMEOUT_SECONDS default."
+            "worker's global WORKER_JOB_TIMEOUT_SECONDS default. At most the deployment's "
+            "WORKER_JOB_TIMEOUT_MAX_SECONDS (422 above it)."
         ),
     )
     trace_verbosity: Literal["shape", "full"] = Field(
@@ -124,7 +125,8 @@ class CollectionContractModel(BaseModel):
         gt=0,
         description=(
             "Per-collection whole-ingest-job wall-clock job timeout, seconds. None (default) = inherit "
-            "the worker's global WORKER_JOB_TIMEOUT_SECONDS."
+            "the worker's global WORKER_JOB_TIMEOUT_SECONDS. At most the deployment's "
+            "WORKER_JOB_TIMEOUT_MAX_SECONDS (422 above it)."
         ),
     )
     trace_verbosity: Literal["shape", "full"] = Field(
@@ -206,7 +208,8 @@ class UpdateCollectionRequest(BaseModel):
         gt=0,
         description=(
             "New per-collection whole-ingest-job wall-clock job timeout, seconds. Omitted = leave the "
-            "current value unchanged; a set value overrides the global WORKER_JOB_TIMEOUT_SECONDS."
+            "current value unchanged; a set value overrides the global WORKER_JOB_TIMEOUT_SECONDS. "
+            "At most the deployment's WORKER_JOB_TIMEOUT_MAX_SECONDS (422 above it, dry_run too)."
         ),
     )
     trace_verbosity: Literal["shape", "full"] | None = Field(

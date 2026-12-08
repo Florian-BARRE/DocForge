@@ -3056,7 +3056,7 @@
             }
           ],
           "default": null,
-          "description": "Hit fields to return. Omit for the agent default (text, document_title, page_number, heading_path, score, metadata - plus chunk_id and document_id, always returned). Allowed: any hit field (filename, document_title, heading_path, metadata, score, text, chunk_index, token_count, block_ids, page, page_number, bbox, block_locations) or 'metadata.<field>' for one metadata entry. Unknown names are rejected.",
+          "description": "Hit fields to return. Omit for the agent default (text, document_title, page_number, heading_path, score, metadata - plus chunk_id and document_id, always returned). Allowed: any hit field (filename, document_title, heading_path, metadata, score, text, chunk_index, token_count, block_ids, page, page_number, bbox, block_locations) or 'metadata.<field>' for one metadata entry: a filterable document field, or a chunk-scope (generated per chunk) field, returned for each hit's chunk. Unknown names are rejected.",
           "title": "Return Fields"
         },
         "search_in": {

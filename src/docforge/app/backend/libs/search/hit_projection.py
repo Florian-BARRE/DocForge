@@ -1,15 +1,16 @@
 # ====== Code Summary ======
 # HitProjection — the per-request field selection of a search hit (the request's ``return_fields``).
 # It validates the requested names against the hit's field names (+ ``metadata.<field>`` to keep a
-# single metadata entry), projects a fully-built hit dict down to the requested keys (the identity
-# keys chunk_id + document_id are always kept), and tells the read port which hydration reads it can
+# single metadata entry; ``scoped`` checks those keys against the collection's document and chunk
+# fields and marks the chunk-scope ones for the hydration read), projects a fully-built hit dict
+# down to the requested keys (the identity keys chunk_id + document_id are always kept), and tells the read port which hydration reads it can
 # SKIP (geometry, document metadata, document identity) — so a lean request is cheaper, not just
 # smaller. ``without`` narrows a projection (or the full hit) so a caller lacking read_technical never
 # receives the drawing geometry (TECHNICAL_GEOMETRY_FIELDS — page_number, the citation, stays). Model-agnostic: it works on plain dicts and is handed the allowed names by the caller.
 
 # ====== Standard Library Imports ======
 from collections.abc import Collection, Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 # Always present in a projected hit — a hit without its identity cannot be cited or fetched.
@@ -41,10 +42,14 @@ class HitProjection:
         metadata_keys (frozenset[str] | None): When only ``metadata.<field>`` entries were asked
             for, the metadata keys to keep; None when the whole metadata dict is kept or not
             requested at all (``fields`` decides which).
+        chunk_metadata_keys (frozenset[str]): The requested ``metadata.<field>`` keys that name a
+            CHUNK-scope field (``scoped``): their per-chunk values are read for the hit page and
+            merged into ``metadata``. Empty until ``scoped`` resolves the keys against the schema.
     """
 
     fields: frozenset[str]
     metadata_keys: frozenset[str] | None = None
+    chunk_metadata_keys: frozenset[str] = frozenset()
 
     @classmethod
     def from_request(
@@ -101,7 +106,31 @@ class HitProjection:
         # 1. The full hit becomes an explicit selection of every allowed field, minus the dropped.
         if projection is None:
             return cls(frozenset(allowed) - dropped | IDENTITY_FIELDS)
-        return cls(projection.fields - (dropped - IDENTITY_FIELDS), projection.metadata_keys)
+        return replace(projection, fields=projection.fields - (dropped - IDENTITY_FIELDS))
+
+    def scoped(
+        self, document_keys: Collection[str], chunk_keys: Collection[str]
+    ) -> tuple["HitProjection", list[str]]:
+        """
+        Resolve the requested ``metadata.<field>`` keys against the collection's returnable fields.
+
+        A hit's metadata carries the document's filterable fields and, on request, the chunk-scope
+        fields: any other name could only ever come back empty, so it is reported as unknown (the
+        caller answers 422) instead of being silently dropped.
+
+        Args:
+            document_keys (Collection[str]): The filterable document-scope field names.
+            chunk_keys (Collection[str]): The chunk-scope field names.
+
+        Returns:
+            tuple[HitProjection, list[str]]: The projection carrying its chunk-scope keys, and the
+            sorted names that are neither (non-empty → the request must be rejected).
+        """
+        if self.metadata_keys is None:
+            return self, []
+        unknown = self.metadata_keys - set(document_keys) - set(chunk_keys)
+        chunk_requested = self.metadata_keys & set(chunk_keys)
+        return replace(self, chunk_metadata_keys=frozenset(chunk_requested)), sorted(unknown)
 
     @property
     def needs_geometry(self) -> bool:
@@ -110,8 +139,10 @@ class HitProjection:
 
     @property
     def needs_document_metadata(self) -> bool:
-        """Whether the document's filterable metadata (whole or per key) was requested."""
-        return METADATA_FIELD in self.fields
+        """Whether the document's filterable metadata (whole, or a key not chunk-scope) was requested."""
+        if METADATA_FIELD not in self.fields:
+            return False
+        return self.metadata_keys is None or bool(self.metadata_keys - self.chunk_metadata_keys)
 
     @property
     def needs_document_identity(self) -> bool:
