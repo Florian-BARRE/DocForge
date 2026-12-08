@@ -45,6 +45,21 @@ class StructGenConfig(TimeoutRetryConfig, QuotaPolicyField):
         description="Optional sampling seed forwarded to the endpoint; None = unpinned (the "
         "provider's default). Set it to pin reproducible generations on a deployment.",
     )
+    stream: bool = Field(
+        default=True,
+        description="Stream the answer (and the reasoning a reasoning model streams first) and stop "
+        "it as soon as it starts repeating itself, with the cause GenerationRepetitionError, instead "
+        "of paying for it until max_tokens. false = one non-streamed call: the explicit fallback "
+        "for a provider that cannot stream a json_schema answer (no early stop then).",
+    )
+    repetition_min_chars: int = Field(
+        default=800,
+        ge=100,
+        le=20000,
+        description="How long (characters) a run repeating the same span must be before the "
+        "stream is stopped (stream=true only). Raise it if a legitimate answer repeats a long "
+        "identical block.",
+    )
 
 
 __all__ = ["StructGenConfig"]

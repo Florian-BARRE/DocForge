@@ -214,7 +214,8 @@ def test_figure_classify_suspends_the_run_on_a_spent_day(monkeypatch, gate) -> N
 
 def test_structgen_reads_the_headers_of_a_structured_answer(monkeypatch, gate) -> None:
     Endpoint(monkeypatch, _ok('{"title": "A report"}'))
-    node = StructGenOpenAICompatibleNode(id="sg", config=StructGenConfig(quota=ON))
+    # The non-streamed call (stream=false); the streamed call's headers: test_structured_stream.py.
+    node = StructGenOpenAICompatibleNode(id="sg", config=StructGenConfig(quota=ON, stream=False))
     schema = {
         "title": "fields",
         "type": "object",

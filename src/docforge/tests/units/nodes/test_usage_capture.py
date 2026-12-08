@@ -258,7 +258,9 @@ async def test_structgen_include_raw_keeps_parsed_and_captures_usage(monkeypatch
 
     monkeypatch.setattr(structgen_core.OpenAICompatHelpers, "chat", _chat)
 
-    node = StructGenOpenAICompatibleNode(id="s", config=StructGenConfig())
+    # The non-streamed call (stream=false, the explicit fallback); the streamed call's usage is
+    # covered in test_structured_stream.py.
+    node = StructGenOpenAICompatibleNode(id="s", config=StructGenConfig(stream=False))
     out = await node.run(StructGenConsumes(request=_structgen_request()))
 
     # The rebuild passed include_raw=True and the parsed value coerced unchanged (2024 -> int).

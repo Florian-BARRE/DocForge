@@ -54,6 +54,7 @@ _BY_ERROR_TYPE: dict[str, FailureCategory] = {
     "job_timeout_exceeded": FailureCategory.TIMEOUT,
     # A model answer that could not be used (structured generation).
     "LengthFinishReasonError": FailureCategory.OUTPUT_TRUNCATED,
+    "GenerationTruncatedError": FailureCategory.OUTPUT_TRUNCATED,
     "GenerationRepetitionError": FailureCategory.OUTPUT_REPETITION,
     "OutputParserException": FailureCategory.INVALID_OUTPUT,
     "JSONDecodeError": FailureCategory.INVALID_OUTPUT,

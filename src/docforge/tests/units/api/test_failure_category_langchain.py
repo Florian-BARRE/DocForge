@@ -78,3 +78,15 @@ def test_a_stage_past_its_max_failed_ratio_is_its_own_public_category() -> None:
 
     assert category is FailureCategory.TOO_MANY_ITEM_FAILURES
     assert "max_failed_ratio" in category.label
+
+
+@pytest.mark.parametrize(
+    ("error_type", "category"),
+    [
+        ("GenerationRepetitionError", FailureCategory.OUTPUT_REPETITION),
+        ("GenerationTruncatedError", FailureCategory.OUTPUT_TRUNCATED),
+        ("LengthFinishReasonError", FailureCategory.OUTPUT_TRUNCATED),
+    ],
+)
+def test_a_stopped_or_truncated_generation_has_its_category(error_type, category) -> None:
+    assert FailureCategoryClassifier.from_error_type(error_type) is category
