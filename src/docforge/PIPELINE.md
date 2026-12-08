@@ -435,11 +435,13 @@ hence a key and not the order — unlike contextualize/llm).
 
 **A looping answer is stopped early.** A `structgen/openai_compatible` step streams its answer by default
 (`stream: true`): every streamed piece of the answer, and of the reasoning a reasoning model streams first, goes
-through a `RepetitionGuard`. A run of `repetition_min_chars` (800) characters that repeats one span of up to 400
+through a `RepetitionGuard`. A run of `repetition_min_chars` (4000) characters that repeats one span of up to 400
 characters closes the stream at once (`GenerationRepetitionError`, category `output_repetition`) instead of paying
 until `max_tokens`; a stream that still ends on `finish_reason=length` is `GenerationTruncatedError`
 (`output_truncated`). Both are item failures the stage's `skip` counts. The streamed request is the same json_schema
-call plus `stream=True`, and the response headers still reach the quota-aware call. `stream: false` is the explicit
+call plus `stream=True`, and the response headers still reach the quota-aware call. Each attempt is bounded as a whole by the endpoint's `timeout_seconds` (`OpenAITimeoutError`, as
+the non-streamed call); a timeout or a broken connection after the answer started is retried up to `max_retries`
+(never a loop or a truncation); the stream is closed on any end, a cancel included. `stream: false` is the explicit
 fallback for a provider that cannot stream a json_schema answer (no early stop then).
 
 **The prep config** (shared, + the default endpoint inherited from `OpenAICompatConfig`, carried by every `GenerationRequest`).

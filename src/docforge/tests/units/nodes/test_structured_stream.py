@@ -220,7 +220,7 @@ def test_a_5xx_html_page_stays_the_providers_error() -> None:
 
 def test_streaming_is_on_by_default_and_can_be_turned_off() -> None:
     assert StructGenConfig().stream is True
-    assert StructGenConfig().repetition_min_chars == 800
+    assert StructGenConfig().repetition_min_chars == 4000
     assert StructGenConfig(stream=False).stream is False
 
 

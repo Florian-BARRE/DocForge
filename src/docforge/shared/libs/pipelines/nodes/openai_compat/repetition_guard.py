@@ -32,7 +32,7 @@ class RepetitionGuard:
         label (str): What the text is (``answer`` / ``reasoning``), named in the error.
     """
 
-    min_chars: int = 800
+    min_chars: int = 4000
     max_period: int = 400
     check_every: int = 200
     label: str = "answer"

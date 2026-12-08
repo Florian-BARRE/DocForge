@@ -53,12 +53,13 @@ class StructGenConfig(TimeoutRetryConfig, QuotaPolicyField):
         "for a provider that cannot stream a json_schema answer (no early stop then).",
     )
     repetition_min_chars: int = Field(
-        default=800,
+        default=4000,
         ge=100,
-        le=20000,
+        le=50000,
         description="How long (characters) a run repeating the same span must be before the "
-        "stream is stopped (stream=true only). Raise it if a legitimate answer repeats a long "
-        "identical block.",
+        "stream is stopped (stream=true only). The default lets legitimate lists of identical "
+        "values (zeros, N/A, blank cells) through and still stops a looping answer in the first "
+        "tenth of a 16k-token output. Raise it if a legitimate answer repeats a longer block.",
     )
 
 

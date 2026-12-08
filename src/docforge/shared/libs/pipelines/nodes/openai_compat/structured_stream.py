@@ -11,20 +11,40 @@
 # the provider's rate-limit headers exactly as before.
 
 # ====== Standard Library Imports ======
+import asyncio
 import json
 from collections.abc import Callable
 from typing import Any
 
 # ====== Third-Party Library Imports ======
+import httpx2
+import openai
 from langchain_core.messages import AIMessage
 from langchain_core.utils.function_calling import convert_to_openai_function
 from loggerplusplus import LoggerClass
 
 # ====== Local Project Imports ======
 from .repetition_guard import GenerationTruncatedError, RepetitionGuard
+from .stream_errors import StreamErrors
 
 # The delta fields OpenAI-compatible servers stream a model's reasoning under (vLLM, DeepSeek-style).
 _REASONING_FIELDS = ("reasoning_content", "reasoning")
+# The failures an attempt is retried after, all once the answer started (the openai SDK already
+# retries the request itself — a 5xx, a 429, a timeout or a refused connection before the answer):
+# the attempt's whole-answer timeout, and a dropped or broken connection read mid-stream.
+_RETRY_BASE_SECONDS = 0.5
+_RETRY_MAX_SECONDS = 8.0
+
+
+class _AttemptTimeout(Exception):
+    """One streamed attempt outran the endpoint's timeout (retried, then an OpenAITimeoutError)."""
+
+    def __init__(self, request: httpx2.Request) -> None:
+        super().__init__("the streamed answer outran the endpoint's timeout")
+        self.request = request
+
+
+_TRANSIENT = (_AttemptTimeout, httpx2.TransportError)
 
 
 class StructuredStream(LoggerClass):
@@ -52,9 +72,16 @@ class StructuredStream(LoggerClass):
         """
         Stream one structured-output call and return it in ``with_structured_output`` raw shape.
 
+        Each attempt is bounded as a whole by the endpoint's timeout (``model.request_timeout``), as
+        the non-streamed call is, and an attempt that fails on a transient error once the answer
+        started (a timeout, a dropped or broken connection) is retried up to ``model.max_retries``
+        times, as the non-streamed call was retried by the SDK. A loop or a truncation is never
+        retried. Provider errors reach the caller as the classes the non-streamed LangChain call
+        raises (``OpenAITimeoutError``, ``OpenAIAPIError``…), so they are counted the same way.
+
         Args:
             model (Any): The pooled ChatOpenAI (its openai client, model, temperature, max_tokens,
-                seed are used as configured).
+                seed, request_timeout and max_retries are used as configured).
             system_prompt (str): The system message.
             text (str): The user message (the text to extract from).
             schema (dict[str, Any]): The JSON object schema the answer must follow.
@@ -67,7 +94,7 @@ class StructuredStream(LoggerClass):
             GenerationRepetitionError: The answer or the reasoning kept repeating (stream closed).
             GenerationTruncatedError: The answer stopped at the output-token limit.
             json.JSONDecodeError: The finished answer is not JSON.
-            openai.APIError: Any provider error, unchanged (the caller classifies it).
+            openai.APIError: Any provider error, as LangChain's non-streamed call raises it.
         """
         # 1. The same request as the non-streamed structured call, streamed with its usage.
         request: dict[str, Any] = {
@@ -84,19 +111,52 @@ class StructuredStream(LoggerClass):
             value = getattr(model, name, None)
             if value is not None:
                 request[name] = value
+        timeout = self.__seconds(getattr(model, "request_timeout", None))
+        retries = max(int(getattr(model, "max_retries", 0) or 0), 0)
+
+        # 2. One bounded attempt, retried on a transient failure (never on a loop or a truncation).
+        for attempt in range(retries + 1):
+            try:
+                return await self.__bounded_attempt(model, request, timeout)
+            except _TRANSIENT as error:
+                if attempt == retries:
+                    if isinstance(error, _AttemptTimeout):
+                        StreamErrors.timeout(error.request, error)
+                    StreamErrors.reraise(error)
+                delay = min(_RETRY_BASE_SECONDS * 2**attempt, _RETRY_MAX_SECONDS)
+                self.logger.info(
+                    f"structured stream attempt {attempt + 1} failed ({type(error).__name__}); "
+                    f"retrying in {delay:g}s ({retries - attempt} left)"
+                )
+                await asyncio.sleep(delay)
+            except openai.APIError as error:
+                StreamErrors.reraise(error)
+        raise AssertionError("unreachable: the last attempt returns or raises")
+
+    async def __bounded_attempt(
+        self, model: Any, request: dict[str, Any], timeout: float | None
+    ) -> dict[str, Any]:
+        """One attempt under the endpoint's whole-attempt timeout (None = unbounded, as configured)."""
+        try:
+            async with asyncio.timeout(timeout):
+                return await self.__attempt(model, request)
+        except TimeoutError as error:
+            url = f"{model.root_async_client.base_url}chat/completions"
+            raise _AttemptTimeout(httpx2.Request("POST", url)) from error
+
+    async def __attempt(self, model: Any, request: dict[str, Any]) -> dict[str, Any]:
+        """Send the request and read the whole stream through the guards; always close the stream."""
         raw = await model.root_async_client.chat.completions.with_raw_response.create(**request)
         headers = dict(raw.headers)
         stream = raw.parse()
-
-        # 2. Read the stream through the guards; a loop closes it at once (no more tokens paid).
-        answer_guard, reasoning_guard = (
-            self._guard_factory("answer"),
-            self._guard_factory("reasoning"),
-        )
+        answer_guard = self._guard_factory("answer")
+        reasoning_guard = self._guard_factory("reasoning")
         content: list[str] = []
         finish_reason: str | None = None
         usage: Any = None
         try:
+            # A loop raises out of the guard: the finally closes the stream at once (no more tokens
+            # paid), as it does on a cancel (a cancelled job, the attempt's timeout).
             async for chunk in stream:
                 usage = getattr(chunk, "usage", None) or usage
                 for choice in chunk.choices:
@@ -108,11 +168,10 @@ class StructuredStream(LoggerClass):
                     answer_guard.feed(piece)
                     content.append(piece)
                     finish_reason = choice.finish_reason or finish_reason
-        except Exception:
-            await stream.close()
-            raise
+        finally:
+            await asyncio.shield(stream.close())
 
-        # 3. An answer cut at the token limit is a named failure, never a half-parsed value.
+        # An answer cut at the token limit is a named failure, never a half-parsed value.
         answer = "".join(content)
         if finish_reason == "length":
             raise GenerationTruncatedError(
@@ -125,6 +184,14 @@ class StructuredStream(LoggerClass):
             usage_metadata=self.__usage(usage),
         )
         return {"raw": message, "parsed": json.loads(answer)}
+
+    @staticmethod
+    def __seconds(timeout: Any) -> float | None:
+        """The whole-attempt bound from the client's timeout (a number, an httpx Timeout, or None)."""
+        if isinstance(timeout, int | float):
+            return float(timeout) if timeout > 0 else None
+        read = getattr(timeout, "read", None)
+        return float(read) if isinstance(read, int | float) and read > 0 else None
 
     @staticmethod
     def __usage(usage: Any) -> Any:
