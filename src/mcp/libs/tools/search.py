@@ -106,7 +106,8 @@ def register_query_tools(mcp: MCPServer, sdk: AsyncClient) -> None:
                 "document_id, always returned). Allowed: any hit field (filename, "
                 "document_title, heading_path, metadata, score, text, chunk_index, token_count, "
                 "block_ids, page, page_number, bbox, block_locations) or 'metadata.<field>' for one "
-                "metadata entry. Unknown names are rejected."
+                "metadata entry: a filterable document field, or a chunk-scope (generated per "
+                "chunk) field, returned for each hit's chunk. Unknown names are rejected."
             ),
         ] = None,
         group_by: Annotated[

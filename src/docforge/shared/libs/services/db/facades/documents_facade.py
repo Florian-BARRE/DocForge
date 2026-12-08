@@ -8,6 +8,7 @@
 # ====== Standard Library Imports ======
 import uuid
 from collections.abc import AsyncIterator, Sequence
+from typing import Any
 
 # ====== Internal Project Imports ======
 from loggerplusplus import LoggerClass
@@ -211,6 +212,13 @@ class DocumentsFacade(LoggerClass):
         """Fetch chunks by id — the search-graph hydration path (bulk read, read-only)."""
         async with self._postgres.session() as session:
             return await ChunkApi.get_by_ids(session, chunk_ids)
+
+    async def get_chunk_metadata_for_chunks(
+        self, chunk_ids: list[uuid.UUID], field_names: list[str]
+    ) -> dict[uuid.UUID, dict[str, Any]]:
+        """Bulk chunk-scope metadata values (named fields) of a hit page — one query, no N+1."""
+        async with self._postgres.session() as session:
+            return await ChunkApi.get_metadata_for_chunks(session, chunk_ids, field_names)
 
     async def get_block_locations_for_chunks(
         self, chunk_ids: list[uuid.UUID]

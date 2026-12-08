@@ -314,7 +314,7 @@ A `SearchRequest` carries the query and its knobs:
   prefix|exists|gte|gt|lte|lt: ...}}` — see `docs/rest-api.md` "Filter grammar")
 - `search_in` (`list[SearchTarget] | None`) — which fields × modalities to query;
   `None` → `content` on both semantic and lexical (the default)
-- `return_fields` (`list[str] | None`) — lean hits: keep only these hit fields (or `metadata.<field>`);
+- `return_fields` (`list[str] | None`) — lean hits: keep only these hit fields (or `metadata.<field>`: a filterable document field or a chunk-scope field, any other name is a 422);
   `chunk_id`/`document_id` always come back and omitted keys are *absent* (a `SearchHit` parsed from a
   projected response has only those keys in `model_fields_set`); `None` → the full hit
 - `group_by` (`"document" | None`) + `max_per_document` (int, 1–10, default `1`) — cap the hits one

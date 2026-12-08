@@ -3150,7 +3150,7 @@ export interface components {
             limit: number;
             /**
              * Return Fields
-             * @description The chunk fields to return — any search hit field name except score (chunk_id, document_id, filename, document_title, heading_path, metadata, text, chunk_index, token_count, block_ids, page, page_number, bbox, block_locations) or 'metadata.<field>'. chunk_id and document_id are ALWAYS returned. None → every field EXCEPT the geometry ones (block_ids, page, bbox, block_locations) — page_number is kept for citation. Omitted fields are absent (not null). An unknown name → 422.
+             * @description The chunk fields to return — any search hit field name except score (chunk_id, document_id, filename, document_title, heading_path, metadata, text, chunk_index, token_count, block_ids, page, page_number, bbox, block_locations) or 'metadata.<field>' (a filterable document field or a chunk-scope field; any other metadata name → 422). chunk_id and document_id are ALWAYS returned. None → every field EXCEPT the geometry ones (block_ids, page, bbox, block_locations) — page_number is kept for citation. Omitted fields are absent (not null). An unknown name → 422.
              */
             return_fields?: string[] | null;
         };
@@ -8045,7 +8045,7 @@ export interface components {
             heading_path?: string[];
             /**
              * Metadata
-             * @description The document's filterable metadata (field → value) — so a hit self-cites without a second GET /documents/{id}.
+             * @description The document's filterable metadata (field → value) — so a hit self-cites without a second GET /documents/{id} — plus the chunk-scope fields requested through return_fields 'metadata.<field>' (this chunk's value).
              */
             metadata?: {
                 [key: string]: unknown;
@@ -8186,7 +8186,7 @@ export interface components {
             rerank?: boolean | null;
             /**
              * Return Fields
-             * @description The hit fields to return (a lean response): any hit field name (chunk_id, document_id, filename, document_title, heading_path, metadata, score, text, chunk_index, token_count, block_ids, page, page_number, bbox, block_locations) or 'metadata.<field>' to keep one metadata entry. chunk_id and document_id are ALWAYS returned. Omitted fields are ABSENT from each hit (not null), and their hydration reads are skipped (e.g. no geometry read without page/page_number/bbox/block_ids/block_locations). None → the full hit. An unknown name → 422 listing the allowed names.
+             * @description The hit fields to return (a lean response): any hit field name (chunk_id, document_id, filename, document_title, heading_path, metadata, score, text, chunk_index, token_count, block_ids, page, page_number, bbox, block_locations) or 'metadata.<field>' to keep one metadata entry: a filterable document field, or a chunk-scope field (its value for each hit's chunk, read for the page in one query; whole 'metadata' never carries chunk fields). Any other metadata name → 422. chunk_id and document_id are ALWAYS returned. Omitted fields are ABSENT from each hit (not null), and their hydration reads are skipped (e.g. no geometry read without page/page_number/bbox/block_ids/block_locations). None → the full hit. An unknown name → 422 listing the allowed names.
              */
             return_fields?: string[] | null;
             /**
