@@ -84,8 +84,9 @@ async def test_reads_only_the_named_fields_of_the_given_chunks(migrated_db_dsn: 
             session.add(
                 ChunkMetadata(chunk_id=chunks[0].id, field_id=fields["label"].id, value="L")
             )
-            await session.commit()
+            # Read the ids BEFORE commit expires the ORM rows (a lazy reload would need a greenlet).
             ids = [chunk.id for chunk in chunks]
+            await session.commit()
 
         # 2. Read "summary" for chunks 1 and 2: chunk 2 has none, "label" is never read.
         async with AsyncSession(engine) as session:
