@@ -277,8 +277,11 @@ class RUNTIME_CONFIG(EnvConfigLoader):
     # fast-lane cannot parse), but persists NOTHING: no document/chunk row, no S3 blob, no Qdrant
     # point, no execution-tree write. Its bounded report is RETURNED as the arq job result (kept in
     # Redis for WORKER_PREVIEW_RESULT_TTL_SECONDS so the client can poll it), never written to a table.
+    # Its time limit is the ingestion's own (the collection's job_timeout_seconds, else
+    # WORKER_JOB_TIMEOUT_SECONDS): a preview of a document gets the time its ingestion would get. This
+    # optional cap lowers it for every preview (> 0); 0 (default) = no extra cap.
     WORKER_PREVIEW_RUN_TIMEOUT_SECONDS = env(
-        "WORKER_PREVIEW_RUN_TIMEOUT_SECONDS", cast=float, default=300.0
+        "WORKER_PREVIEW_RUN_TIMEOUT_SECONDS", cast=float, default=0.0
     )
     WORKER_PREVIEW_MAX_CHUNKS = env("WORKER_PREVIEW_MAX_CHUNKS", cast=int, default=20)
     # Size ceiling when rehydrating an already-ingested document's original bytes for a preview — a

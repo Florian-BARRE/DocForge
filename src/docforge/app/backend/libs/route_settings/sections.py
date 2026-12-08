@@ -90,6 +90,20 @@ class TransferSettings:
 
 
 @dataclass(slots=True)
+class CollectionLimitSettings:
+    """
+    The deployment bounds a collection's own settings must stay within.
+
+    Attributes:
+        job_timeout_max_seconds (float): The worker's hard ceiling on one job's timeout
+            (``WORKER_JOB_TIMEOUT_MAX_SECONDS``, read from the same environment the worker reads); a
+            collection ``job_timeout_seconds`` above it would fail every job at start.
+    """
+
+    job_timeout_max_seconds: float
+
+
+@dataclass(slots=True)
 class ServiceSettings:
     """
     The deployment's identity and operator switches the public surfaces read.
@@ -113,5 +127,6 @@ __all__ = [
     "PreviewSettings",
     "JobsReadSettings",
     "TransferSettings",
+    "CollectionLimitSettings",
     "ServiceSettings",
 ]

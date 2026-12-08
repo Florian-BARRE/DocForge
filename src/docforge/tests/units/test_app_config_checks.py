@@ -36,3 +36,11 @@ def test_auth_off_boots_without_root_token(monkeypatch) -> None:
 def test_the_checks_class_is_static_only() -> None:
     with pytest.raises(TypeError):
         AppConfigChecks()
+
+
+def test_a_non_positive_job_timeout_ceiling_refuses_to_boot(monkeypatch) -> None:
+    monkeypatch.setattr(RUNTIME_CONFIG, "AUTH_ENABLED", False)
+    monkeypatch.setattr(RUNTIME_CONFIG, "WORKER_JOB_TIMEOUT_MAX_SECONDS", 0.0)
+
+    with pytest.raises(RuntimeError, match="WORKER_JOB_TIMEOUT_MAX_SECONDS must be > 0"):
+        RUNTIME_CONFIG.validate()

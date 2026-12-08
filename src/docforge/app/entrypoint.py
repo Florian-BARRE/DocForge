@@ -24,6 +24,7 @@ from backend.libs.ratelimit import RateLimitSettings
 from backend.libs.reading import DocumentReader
 from backend.libs.route_settings import (
     BulkSettings,
+    CollectionLimitSettings,
     JobsReadSettings,
     PagingSettings,
     PreviewSettings,
@@ -122,6 +123,9 @@ def _build_app() -> FastAPI:
             import_staging_prefix=RUNTIME_CONFIG.IMPORT_STAGING_PREFIX,
             import_max_bundle_bytes=RUNTIME_CONFIG.IMPORT_MAX_BUNDLE_BYTES,
             import_staging_ttl_seconds=RUNTIME_CONFIG.IMPORT_STAGING_TTL_SECONDS,
+        ),
+        collections=CollectionLimitSettings(
+            job_timeout_max_seconds=RUNTIME_CONFIG.WORKER_JOB_TIMEOUT_MAX_SECONDS,
         ),
         service=ServiceSettings(
             app_name=RUNTIME_CONFIG.FASTAPI_APP_NAME,
