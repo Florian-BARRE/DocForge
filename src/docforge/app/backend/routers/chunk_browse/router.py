@@ -29,6 +29,7 @@ from ...utils.error_handling import auto_handle_errors
 from ..search.filter_gate import SearchFilterGate
 from ..search.hit_mapper import SearchHitMapper
 from ..search.model_mapper import SearchModelMapper
+from ..search.return_fields_gate import ReturnFieldsGate
 from .models import ChunkBrowseRequest, ChunkBrowseResponse
 
 router = APIRouter(tags=["search"])
@@ -90,6 +91,9 @@ async def browse_chunks(
     # 2. The SAME filter gate + stored-value resolution as the search route.
     schema = await CONTEXT.database.collections.get_schema(collection_id)
     resolution = await SearchFilterGate.resolve(request.filters, schema)
+    # The requested metadata.<field> keys must be returnable (document filterable or chunk scope):
+    # an unknown name is a 422, a chunk-scope one is read for the hit page.
+    projection = ReturnFieldsGate.scope(projection, schema)
 
     # 3. One ordered page (exclusion of disabled chunks/documents baked in below).
     page = await CONTEXT.chunk_browser.browse(

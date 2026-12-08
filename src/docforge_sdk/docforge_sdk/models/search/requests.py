@@ -75,7 +75,9 @@ class SearchRequest(BaseModel):
         description="The hit fields to return (a lean response): any hit field name (chunk_id, "
         "document_id, filename, document_title, heading_path, metadata, score, text, chunk_index, "
         "token_count, block_ids, page, page_number, bbox, block_locations) or 'metadata.<field>' to "
-        "keep one metadata entry. chunk_id and document_id are ALWAYS returned. Omitted fields are "
+        "keep one metadata entry: a filterable document field, or a chunk-scope field (its value "
+        "for each hit's chunk). Any other metadata name → 422. chunk_id and document_id are ALWAYS "
+        "returned. Omitted fields are "
         "ABSENT from each hit (not null). None → the full hit. An unknown name → 422.",
     )
     group_by: Literal["document"] | None = Field(
@@ -139,6 +141,7 @@ class ChunkBrowseRequest(BaseModel):
         default=None,
         max_length=64,
         description="The chunk fields to return - any search hit field except score, or "
-        "'metadata.<field>'. chunk_id and document_id are ALWAYS returned. None -> every field "
+        "'metadata.<field>' (a filterable document field or a chunk-scope field; any other "
+        "metadata name -> 422). chunk_id and document_id are ALWAYS returned. None -> every field "
         "except geometry (page_number is kept). Omitted fields are absent (not null).",
     )

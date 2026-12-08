@@ -193,6 +193,7 @@ class IngestHarness:
             collection_id=self.collection_id,
             filename="f.pdf",
             source_hash="hash",
+            warning_reason=None,  # the document row's column (a replay carries its warning over)
         )
         self.collection = SimpleNamespace(
             id=self.collection_id,

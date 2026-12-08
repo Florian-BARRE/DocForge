@@ -28,24 +28,14 @@ from shared_libs.pipelines.engine import (
     ResumePoint,
     TraceLevel,
 )
-from shared_libs.pipelines.reachability import (
-    ProbeStatus,
-    ProviderEgressPolicy,
-    ReachabilitySweep,
-)
+from shared_libs.pipelines.reachability import ProviderEgressPolicy, ReachabilitySweep
 from shared_libs.pipelines.validation import GraphValidator
 from shared_libs.public_models import CollectionContract, RunBundle, SourceDocument
 
 # ====== Local Project Imports ======
 from .breadcrumb import FailureBreadcrumb
+from .ingest_preflight import IngestPreflight
 from .preflight_cache import PreflightCache
-
-# The side stamped on the worker's ingest preflight results (it only sweeps the ingest graph).
-_INGEST_SIDE = "ingest"
-
-# Probe outcomes that do NOT fail the run: the endpoint answered (ok) or there was nothing to
-# reach (a local leaf with no endpoint). Anything else aborts before the first spend.
-_PASSING_STATUSES = frozenset({ProbeStatus.OK, ProbeStatus.SKIPPED})
 
 
 class PipelineRunError(Exception):
@@ -96,6 +86,7 @@ class PipelineRunner(LoggerClass):
         self._builder = PipelineBuilder()
         self._validator = GraphValidator()
         self._sweep = ReachabilitySweep()
+        self._preflight = IngestPreflight(self._sweep)
 
     @staticmethod
     def __blob_hash(blob: GroupNodeBlob | dict) -> str:
@@ -158,31 +149,14 @@ class PipelineRunner(LoggerClass):
             )
             return
 
-        # 2. Structured per-leaf outcomes from the shared sweep (probes run concurrently, capped). A
-        #    job WAITS for a model server that is still loading (bounded per node by its
-        #    cold_start_wait_seconds and by the job's remaining time) instead of failing; a refused
-        #    or unhealthy one still fails fast.
-        swept = group
-        if scope is not None:
-            swept = Group(f"{group.id}.replay", [c for c in group.children if c.id in scope])
-        results = await self._sweep.sweep(
-            swept,
-            _INGEST_SIDE,
-            egress_policy,
-            startup_wait_budget_seconds=startup_wait_budget_seconds,
+        # 2. The shared ingest policy (the preview job applies the same one): a job WAITS for a
+        #    model server that is still loading (bounded per node by its cold_start_wait_seconds and
+        #    by the job's remaining time) instead of failing; a refused or unhealthy one fails fast.
+        failures = await self._preflight.failures(
+            group, egress_policy, startup_wait_budget_seconds, scope=scope
         )
-
-        # 3. The worker's policy: anything that is not ok/skipped aborts BEFORE spend, named.
-        failures = [
-            f"{result.node_id} ({result.kind}): {result.detail}"
-            for result in results
-            if result.status not in _PASSING_STATUSES
-        ]
         if failures:
-            raise PipelineRunError(
-                f"preflight failed for {len(failures)} node(s) before any spend: "
-                + "; ".join(failures)
-            )
+            raise PipelineRunError(IngestPreflight.message(failures))
 
         # 4. Clean sweep — remember it so the next document on this warm collection skips the probe.
         #    Unreachable (step 3) raised above, so ONLY a success is ever cached.

@@ -124,7 +124,9 @@ class ReplayRun:
             translated,
             replace_enrichments=plan.stage is StageKey.ENRICH,
             replace_document_meta=bundle.document_meta is not None,
-            warning_reason=RunWarnings.reason(bundle, record),
+            warning_reason=RunWarnings.replay_reason(
+                document.warning_reason, bundle, record, plan.downstream_ids
+            ),
         )
         await persister.index(document.collection_id, document.id, translated)
         await database.jobs.mark_done(inputs.job_id, finished_at=datetime.now(UTC))

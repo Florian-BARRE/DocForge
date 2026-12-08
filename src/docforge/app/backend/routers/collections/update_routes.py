@@ -18,6 +18,7 @@ from ...libs.config_history import ConfigAuthorResolver
 from ...utils.error_handling import auto_handle_errors
 from .blob_helpers import CollectionBlobHelpers
 from .helpers import CollectionHelpers
+from .job_timeout_guard import JobTimeoutGuard
 from .models import UpdateCollectionRequest, UpdateCollectionResponse
 from .name_guard import CollectionNameGuard
 from .schema_patch import CollectionSchemaPatch
@@ -45,6 +46,12 @@ async def update_collection(
         UpdateCollectionResponse: The updated contract (unchanged under dry_run) + its schema_diff;
         404 unknown, 409 name clash, 422 broken pipeline, bad field op or colliding vector slugs.
     """
+    # 0. A job timeout above the worker's ceiling would fail every job at start: refused before any
+    #    read, dry_run included.
+    JobTimeoutGuard.assert_within(
+        request.job_timeout_seconds, CONTEXT.route_settings.collections.job_timeout_max_seconds
+    )
+
     # 1. Existence first — every later step assumes the row.
     current = await CONTEXT.database.collections.get(collection_id)
     if current is None:

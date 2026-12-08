@@ -99,6 +99,7 @@ FACADE_SURFACE: dict[str, tuple[str, tuple[str, ...]]] = {
             "async get_block_locations_for_chunks(chunk_ids: list[UUID]) -> dict[str, list[dict]]",
             "async get_by_ids(document_ids: Sequence[UUID]) -> list[Document]",
             "async get_chunk_index(document_id: UUID) -> list[ChunkIndexEntry]",
+            "async get_chunk_metadata_for_chunks(chunk_ids: list[UUID], field_names: list[str]) -> dict[UUID, dict[str, Any]]",
             "async get_chunks(document_id: UUID, *, limit: int | None = None, offset: int = 0) -> list[Chunk]",
             "async get_chunks_by_ids(chunk_ids: list[UUID]) -> list[Chunk]",
             "async get_document_chunk_composition(document_id: UUID) -> list[ChunkBlock]",

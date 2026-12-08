@@ -104,7 +104,10 @@ class SearchRequest(BaseModel):
         description="The hit fields to return (a lean response): any hit field name (chunk_id, "
         "document_id, filename, document_title, heading_path, metadata, score, text, chunk_index, "
         "token_count, block_ids, page, page_number, bbox, block_locations) or 'metadata.<field>' to "
-        "keep one metadata entry. chunk_id and document_id are ALWAYS returned. Omitted fields are "
+        "keep one metadata entry: a filterable document field, or a chunk-scope field (its value "
+        "for each hit's chunk, read for the page in one query; whole 'metadata' never carries "
+        "chunk fields). Any other metadata name → 422. chunk_id and document_id are ALWAYS "
+        "returned. Omitted fields are "
         "ABSENT from each hit (not null), and their hydration reads are skipped (e.g. no geometry "
         "read without page/page_number/bbox/block_ids/block_locations). None → the full hit. An "
         "unknown name → 422 listing the allowed names.",

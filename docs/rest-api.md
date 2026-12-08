@@ -1117,7 +1117,7 @@ Hybrid retrieval over one collection. Runs **inline** in the request (sub-second
 | `limit` | int (1–100) | `10` | Number of fused results. |
 | `filters` | object/null | `null` | Constraints on **filterable** fields, ANDed across fields — see **Filter grammar** below. |
 | `search_in` | list/null | `null` | Fields × modalities to query. `null` → content on both semantic + lexical. |
-| `return_fields` | list/null | `null` | Lean hits: keep only these hit fields (any hit field name, or `metadata.<field>` for one metadata entry). `chunk_id` + `document_id` are **always** returned. Omitted fields are **absent** (not `null`) and their hydration reads are skipped. `null` → the full hit. Unknown name → `422` listing the allowed names. |
+| `return_fields` | list/null | `null` | Lean hits: keep only these hit fields (any hit field name, or `metadata.<field>` for one metadata entry: a filterable document field, or a chunk-scope field, whose value for each hit's chunk is read for the whole page in one query; the whole `metadata` never carries chunk fields; any other metadata name → `422` listing the returnable names). `chunk_id` + `document_id` are **always** returned. Omitted fields are **absent** (not `null`) and their hydration reads are skipped. `null` → the full hit. Unknown name → `422` listing the allowed names. **Behaviour change (release note):** before 0.33.2 an unknown or non-filterable `metadata.<field>` was accepted and came back as `{}`; it is now a `422` listing the returnable names (filterable document fields and chunk-scope fields) — fix the name or drop it. |
 | `group_by` | `"document"`/null | `null` | `"document"` → no document contributes more than `max_per_document` hits (see below). |
 | `max_per_document` | int (1–10) | `1` | Per-document cap under `group_by`; sending it without `group_by` → `422`. |
 | `min_score` | float/null | `null` | Drop hits whose **final** `score` is below this, after ranking (and before grouping). The scale depends on `score_kind` — a fusion score is rank-based, a cross-encoder rerank score is in [0, 1] — so set it against the scores you observe. **Scale change (release note):** a single-branch retrieval (one dense-only target) now reports the raw cosine (`score_kind: raw_dense`, around 0.6) instead of an RRF score (around 0.016), so a stored `min_score` tuned on the RRF scale now keeps almost everything — re-tune it. |
@@ -1970,7 +1970,16 @@ result (kept in Redis with a TTL), never written to a table. Submit, then poll b
 The submit body is the **same `multipart/form-data`** as the inline preview (`file` XOR
 `document_id`, optional `blob` / `metadata` / `max_chunks`). Uploaded bytes ride through the queue;
 an existing `document_id` is re-read worker-side from the store. Guardrails are the worker knobs
-`WORKER_PREVIEW_RUN_TIMEOUT_SECONDS` / `WORKER_PREVIEW_MAX_BYTES` / `WORKER_PREVIEW_MAX_CHUNKS`.
+`WORKER_PREVIEW_MAX_BYTES` / `WORKER_PREVIEW_MAX_CHUNKS`.
+
+Like an ingestion, a worker preview first runs the **provider preflight** (when
+`WORKER_PREFLIGHT_ENABLED`): a provider an ingestion would refuse (an empty or rejected key, an
+unreachable endpoint, a host off the egress allowlist) makes it `done` with `result.ok = false` and
+`result.error` = `preflight failed for N node(s) before any spend: …`, nothing spent. Its **time limit**
+is the ingestion's: the collection's `job_timeout_seconds`, else `WORKER_JOB_TIMEOUT_SECONDS` (at most
+`WORKER_JOB_TIMEOUT_MAX_SECONDS`), lowered for every preview only when `WORKER_PREVIEW_RUN_TIMEOUT_SECONDS`
+is set (> 0). A preview stopped by it is `result.ok = false` with `result.error` naming the limit, the
+setting that fixed it and how to raise it.
 
 `PreviewJobResult.status` is `pending` (queued) / `running` / `done` (the `result` is a
 `PreviewResponse`) / `failed` (the worker job itself crashed/timed out — distinct from a DATA

@@ -30,6 +30,7 @@ def _context() -> SimpleNamespace:
             max_file_size_bytes=10 * 1024 * 1024,
             pipeline=None,
             estimate_overrides=None,
+            job_timeout_seconds=None,
         )
     )
     database.collections.get_schema = AsyncMock(return_value=[])
@@ -41,9 +42,15 @@ def _context() -> SimpleNamespace:
             max_chunks=20,
             chunk_text_max_chars=2000,
             max_bytes=10 * 1024 * 1024,
-        )
+        ),
+        # The ingestion settings a preview shares (its preflight policy and timeout ceiling).
+        ingest=SimpleNamespace(
+            preflight_enabled=False, egress_policy=None, job_timeout_max_seconds=7200.0
+        ),
     )
-    return SimpleNamespace(database=database, jobs_settings=settings, logger=MagicMock())
+    return SimpleNamespace(
+        database=database, jobs_settings=settings, job_timeout_seconds=1800.0, logger=MagicMock()
+    )
 
 
 @pytest.mark.asyncio
