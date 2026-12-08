@@ -65,6 +65,7 @@
     "InspectResponse",
     "JobEvent",
     "JobEventPayload",
+    "JobItemFailures",
     "JobPage",
     "JobStatus",
     "JobTimeseries",

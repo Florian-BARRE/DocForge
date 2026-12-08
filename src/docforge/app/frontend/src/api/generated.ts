@@ -6020,6 +6020,32 @@ export interface components {
             truncated: boolean;
         };
         /**
+         * JobItemFailures
+         * @description The job's warning: items its fail-soft stages absorbed, in total and per stage.
+         *
+         *     Attributes:
+         *         items (int): The items of the stages that absorbed at least one failure.
+         *         failed (int): The absorbed failures across those stages.
+         *         stages (list[StageItemFailures]): One entry per such stage, in stored order.
+         */
+        JobItemFailures: {
+            /**
+             * Failed
+             * @description Items that kept no value, across those stages.
+             */
+            failed: number;
+            /**
+             * Items
+             * @description Items run by the stages that absorbed a failure.
+             */
+            items: number;
+            /**
+             * Stages
+             * @description The counts per stage, by cause.
+             */
+            stages: components["schemas"]["StageItemFailures"][];
+        };
+        /**
          * JobPage
          * @description One paginated page of jobs (a collection's, or the fleet's) plus the total and pagination echo.
          *
@@ -6167,6 +6193,8 @@ export interface components {
              * @description Ended (done or failed) at.
              */
             finished_at?: string | null;
+            /** @description The items a fail-soft stage absorbed (no value kept), by cause: the job's warning. Null when none was absorbed (and for jobs older than this field). */
+            item_failures?: components["schemas"]["JobItemFailures"] | null;
             /**
              * Items Done
              * @description Child items finished in the current fan-out stage (None off it).
@@ -8836,6 +8864,49 @@ export interface components {
             /**
              * Stage
              * @description Stage key (embed / contextualize / metagen_chunk / …).
+             */
+            stage: string;
+        };
+        /**
+         * StageItemFailures
+         * @description The items one stage's fail-soft terminal absorbed.
+         *
+         *     Attributes:
+         *         stage (str): The root stage (its node id, e.g. ``meta_chunk_loop``).
+         *         items (int): How many items the stage ran.
+         *         failed (int): How many kept no value because their provider chain failed.
+         *         by_category (dict[str, int]): The failures by public category (e.g. ``timeout``).
+         *         by_error_type (dict[str, int] | None): The failures by exception class name; served only to
+         *             a read_technical caller (None otherwise).
+         */
+        StageItemFailures: {
+            /**
+             * By Category
+             * @description The failures by public category, e.g. {'timeout': 35, 'output_truncated': 30}.
+             */
+            by_category: {
+                [key: string]: number;
+            };
+            /**
+             * By Error Type
+             * @description The failures by exception class name — read_technical callers only.
+             */
+            by_error_type?: {
+                [key: string]: number;
+            } | null;
+            /**
+             * Failed
+             * @description How many items kept no value (their provider chain failed).
+             */
+            failed: number;
+            /**
+             * Items
+             * @description How many items the stage ran.
+             */
+            items: number;
+            /**
+             * Stage
+             * @description The stage (its node id) whose items failed.
              */
             stage: string;
         };

@@ -30,12 +30,8 @@ from shared_libs.public_models import GeneratedDocumentMeta
 
 # ====== Local Project Imports ======
 from .ingest import IngestServices, Persister, ReplayInputs, RunExecutor
+from .ingest.run_warnings import RunWarnings
 from .stage_plan import StagePlanHelpers
-
-_ZERO_CHUNK_WARNING = (
-    "Replay completed but produced 0 chunks — nothing retrievable was created "
-    "(the document may be empty or image-only with no extractable text)."
-)
 
 
 class ReplayRun:
@@ -128,7 +124,7 @@ class ReplayRun:
             translated,
             replace_enrichments=plan.stage is StageKey.ENRICH,
             replace_document_meta=bundle.document_meta is not None,
-            warning_reason=None if bundle.chunks else _ZERO_CHUNK_WARNING,
+            warning_reason=RunWarnings.reason(bundle, record),
         )
         await persister.index(document.collection_id, document.id, translated)
         await database.jobs.mark_done(inputs.job_id, finished_at=datetime.now(UTC))

@@ -3,6 +3,7 @@
 // display helpers, job/event/trace/worker read models and the list-query parameters. The wait of a
 // parked job lives in wait.ts.
 
+import type { JobItemFailures } from "./itemFailures";
 import type { JobWait } from "./wait";
 
 // Mirrors the backend's JobStatus StrEnum verbatim (`pending`, not `queued`) — the `| string`
@@ -91,6 +92,9 @@ export interface JobStatus {
   replay_from?: string | null;
   /** Why and until when the job is parked — set only while `status` is `waiting`. */
   wait?: JobWait | null;
+  /** The items a fail-soft stage absorbed (no value kept), per stage and by cause — the job's
+   *  warning; null when none was absorbed. */
+  item_failures?: JobItemFailures | null;
 }
 
 /** The one human label to show for a job, everywhere it's shown (job rows, worker cards, the job

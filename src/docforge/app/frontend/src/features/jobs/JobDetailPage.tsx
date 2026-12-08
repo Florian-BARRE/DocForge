@@ -21,6 +21,7 @@ import { WaitNotice } from "../../components/trace/WaitNotice";
 import type { Navigate } from "../../shell/view";
 import { theme } from "../../theme";
 import { JobCancelControl } from "./JobCancelControl";
+import { ItemFailuresCauses, ItemFailuresChip } from "./ItemFailuresNotice";
 import { JobFailureBanner } from "./JobFailureBanner";
 import { JobRerunControl } from "./JobRerunControl";
 import { JobSummaryCard } from "./JobSummaryCard";
@@ -102,6 +103,12 @@ export function JobDetailPage({ jobId, collectionId, onNavigate }: JobDetailPage
       />
 
       <JobFailureBanner job={job} />
+      {job.item_failures && job.item_failures.failed > 0 && (
+        <div style={{ marginBottom: theme.space.l, display: "flex", flexDirection: "column", gap: theme.space.xs }}>
+          <div><ItemFailuresChip failures={job.item_failures} /></div>
+          <ItemFailuresCauses failures={job.item_failures} />
+        </div>
+      )}
       {job.status === "waiting" && job.wait && (
         <div style={{ marginBottom: theme.space.l }}>
           <WaitNotice wait={job.wait} />

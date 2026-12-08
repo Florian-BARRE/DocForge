@@ -82,7 +82,8 @@ class JobErrorDisclosure:
     @classmethod
     def shape(cls, model: _Model, principal: AuthPrincipal) -> _Model:
         """
-        Return a job model whose ``error`` field is served as the caller may see it.
+        Return a job model whose ``error`` field (and ``item_failures`` breakdown, when the model has
+        one) is served as the caller may see it.
 
         Args:
             model (BaseModel): A response model carrying ``error``, ``error_type``, ``status`` and
@@ -101,7 +102,12 @@ class JobErrorDisclosure:
             status=getattr(model, "status", None),
             principal=principal,
         )
-        return model if served == error else model.model_copy(update={"error": served})
+        update: dict = {} if served == error else {"error": served}
+        # 2. The item-failure warning keeps its exception class names for read_technical only.
+        item_failures = getattr(model, "item_failures", None)
+        if item_failures is not None and not FailureDisclosure.sees_raw(principal):
+            update["item_failures"] = item_failures.for_principal(principal)
+        return model.model_copy(update=update) if update else model
 
 
 __all__ = ["JobErrorDisclosure"]

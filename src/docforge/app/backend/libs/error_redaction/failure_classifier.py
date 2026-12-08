@@ -52,6 +52,12 @@ _BY_ERROR_TYPE: dict[str, FailureCategory] = {
     "OpenAITimeoutError": FailureCategory.TIMEOUT,
     "ProviderSlotTimeout": FailureCategory.TIMEOUT,
     "job_timeout_exceeded": FailureCategory.TIMEOUT,
+    # A model answer that could not be used (structured generation).
+    "LengthFinishReasonError": FailureCategory.OUTPUT_TRUNCATED,
+    "GenerationRepetitionError": FailureCategory.OUTPUT_REPETITION,
+    "OutputParserException": FailureCategory.INVALID_OUTPUT,
+    "JSONDecodeError": FailureCategory.INVALID_OUTPUT,
+    "APIResponseValidationError": FailureCategory.INVALID_OUTPUT,
     # Cancellation.
     "CancelledError": FailureCategory.CANCELLED,
     "JobCancelledError": FailureCategory.CANCELLED,
