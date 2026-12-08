@@ -181,3 +181,27 @@ def test_the_report_folds_summaries_per_root_stage() -> None:
 def test_a_ratio_outside_zero_one_is_refused_at_construction() -> None:
     with pytest.raises(ValueError, match="max_failed_ratio"):
         _graph(["a"], max_failed_ratio=1.5)
+
+
+def test_a_fail_soft_terminal_reached_without_a_failed_step_counts_as_unknown() -> None:
+    """A terminal wired on a success edge (no shipped stage does it) still counts, as UnknownFailure."""
+    face = {"doc": FromGroupInput(field_name="doc")}
+    body = Group(
+        id="body",
+        children=[Step(id="step_0", config=Cfg()), SoftTerminal(id="soft", config=Cfg())],
+        transitions=[Transition(from_node_id="step_0", to_node_id="soft", condition=OnSuccess())],
+        bindings={"step_0": face, "soft": face},
+    )
+    loop = ForEach(
+        id="loop", body=body, over=FromNode(node_id="list", field_name="docs"), item_field="doc"
+    )
+    graph = Group(
+        id="root",
+        children=[Lister(id="list", config=Cfg(), labels=["a"]), loop],
+        transitions=[Transition(from_node_id="list", to_node_id="loop", condition=OnSuccess())],
+    )
+
+    _, record = asyncio.run(FlowEngine().execute(graph, {}))
+
+    summary = _loop_record(record).item_failures
+    assert (summary.failed, summary.by_error_type) == (1, {"UnknownFailure": 1})
