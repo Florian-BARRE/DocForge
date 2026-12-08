@@ -44,7 +44,11 @@ def _fake_settings() -> SimpleNamespace:
             max_chunks=20,
             chunk_text_max_chars=2000,
             max_bytes=10 * 1024 * 1024,
-        )
+        ),
+        # The ingestion settings a preview shares (its preflight policy and timeout ceiling).
+        ingest=SimpleNamespace(
+            preflight_enabled=False, egress_policy=None, job_timeout_max_seconds=7200.0
+        ),
     )
 
 
@@ -59,6 +63,7 @@ def _fake_database() -> MagicMock:
             max_file_size_bytes=10 * 1024 * 1024,
             pipeline=None,
             estimate_overrides=None,
+            job_timeout_seconds=None,
         )
     )
     database.collections.get_schema = AsyncMock(return_value=[])
@@ -84,7 +89,12 @@ async def test_preview_job_persists_nothing(monkeypatch, jobs_preview):
     monkeypatch.setattr(
         jobs_preview,
         "CONTEXT",
-        SimpleNamespace(database=database, jobs_settings=_fake_settings(), logger=MagicMock()),
+        SimpleNamespace(
+            database=database,
+            jobs_settings=_fake_settings(),
+            job_timeout_seconds=1800.0,
+            logger=MagicMock(),
+        ),
     )
     bundle = RunBundle(
         ir=DocumentIR(doc_id="d", source_hash="h", title="t", language="en", blocks=[]),
@@ -123,7 +133,12 @@ async def test_preview_job_unknown_collection_is_data(monkeypatch, jobs_preview)
     monkeypatch.setattr(
         jobs_preview,
         "CONTEXT",
-        SimpleNamespace(database=database, jobs_settings=_fake_settings(), logger=MagicMock()),
+        SimpleNamespace(
+            database=database,
+            jobs_settings=_fake_settings(),
+            job_timeout_seconds=1800.0,
+            logger=MagicMock(),
+        ),
     )
 
     result = await jobs_preview.preview_pipeline(

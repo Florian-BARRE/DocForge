@@ -1970,7 +1970,16 @@ result (kept in Redis with a TTL), never written to a table. Submit, then poll b
 The submit body is the **same `multipart/form-data`** as the inline preview (`file` XOR
 `document_id`, optional `blob` / `metadata` / `max_chunks`). Uploaded bytes ride through the queue;
 an existing `document_id` is re-read worker-side from the store. Guardrails are the worker knobs
-`WORKER_PREVIEW_RUN_TIMEOUT_SECONDS` / `WORKER_PREVIEW_MAX_BYTES` / `WORKER_PREVIEW_MAX_CHUNKS`.
+`WORKER_PREVIEW_MAX_BYTES` / `WORKER_PREVIEW_MAX_CHUNKS`.
+
+Like an ingestion, a worker preview first runs the **provider preflight** (when
+`WORKER_PREFLIGHT_ENABLED`): a provider an ingestion would refuse (an empty or rejected key, an
+unreachable endpoint, a host off the egress allowlist) makes it `done` with `result.ok = false` and
+`result.error` = `preflight failed for N node(s) before any spend: …`, nothing spent. Its **time limit**
+is the ingestion's: the collection's `job_timeout_seconds`, else `WORKER_JOB_TIMEOUT_SECONDS` (at most
+`WORKER_JOB_TIMEOUT_MAX_SECONDS`), lowered for every preview only when `WORKER_PREVIEW_RUN_TIMEOUT_SECONDS`
+is set (> 0). A preview stopped by it is `result.ok = false` with `result.error` naming the limit, the
+setting that fixed it and how to raise it.
 
 `PreviewJobResult.status` is `pending` (queued) / `running` / `done` (the `result` is a
 `PreviewResponse`) / `failed` (the worker job itself crashed/timed out — distinct from a DATA
