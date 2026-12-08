@@ -44,7 +44,8 @@ class ChunkBrowseRequest(BaseModel):
         description="The chunk fields to return — any search hit field name except score "
         "(chunk_id, document_id, filename, document_title, heading_path, metadata, text, "
         "chunk_index, token_count, block_ids, page, page_number, bbox, block_locations) or "
-        "'metadata.<field>'. chunk_id and document_id are ALWAYS returned. None → every field "
+        "'metadata.<field>' (a filterable document field or a chunk-scope field; any other "
+        "metadata name → 422). chunk_id and document_id are ALWAYS returned. None → every field "
         "EXCEPT the geometry ones (block_ids, page, bbox, block_locations) — page_number is kept "
         "for citation. Omitted fields are absent (not null). An unknown name → 422.",
     )
