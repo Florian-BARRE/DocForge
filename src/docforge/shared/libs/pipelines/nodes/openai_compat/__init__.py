@@ -18,6 +18,8 @@ from .quota_errors import (
     ProviderRequestTooLargeError,
 )
 from .refusal_signal import DEFAULT_QUOTA_WAIT_SECONDS, ProviderRefusalSignal
+from .repetition_guard import GenerationRepetitionError, GenerationTruncatedError, RepetitionGuard
+from .structured_stream import StructuredStream
 from .token_estimate import IMAGE_TOKENS, ChatTokenEstimate
 
 # ------------------- Public API ------------------- #
@@ -42,6 +44,10 @@ __all__ = [
     "ProviderQuotaDeniedError",
     "ProviderRequestTooLargeError",
     "ChatTokenEstimate",
+    "RepetitionGuard",
+    "GenerationRepetitionError",
+    "GenerationTruncatedError",
+    "StructuredStream",
     "IMAGE_TOKENS",
     "DEFAULT_QUOTA_WAIT_SECONDS",
     "ProviderRefusalSignal",

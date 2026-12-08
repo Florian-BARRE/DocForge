@@ -5,11 +5,15 @@
 # request, and the raw field mapping is returned for the base to coerce. Works against vLLM, OpenAI,
 # any compatible server. This is byte-for-byte the call metagen's node did inline — now a reusable,
 # chainable capability. The call runs under the step's quota policy (QuotaAwareCall: a plain call
-# while the policy is off).
+# while the policy is off). By default the answer is STREAMED (StructuredStream) so one that starts
+# repeating itself — or whose streamed reasoning does — is stopped early (GenerationRepetitionError)
+# instead of being paid for until max_tokens; ``stream=false`` is the explicit non-streamed fallback.
 
-# ====== Third-Party Library Imports ======
+# ====== Standard Library Imports ======
+from collections.abc import Awaitable, Callable
 from typing import Any
 
+# ====== Third-Party Library Imports ======
 from langchain_core.messages import HumanMessage, SystemMessage
 
 # ====== Internal Project Imports ======
@@ -20,6 +24,8 @@ from shared_libs.pipelines.nodes.openai_compat import (
     LangChainClientPool,
     OpenAICompatHelpers,
     QuotaAwareCall,
+    RepetitionGuard,
+    StructuredStream,
 )
 from shared_libs.pipelines.registry import NodeRegistry
 from shared_libs.public_models import GenerationRequest, OpenAICompatConfig
@@ -38,7 +44,9 @@ class StructGenOpenAICompatibleNode(BaseStructGenNode):
     HOW_IT_WORKS = (
         "Builds a strict JSON schema from the request's field types and runs one structured-output "
         "chat call (system prompt + text) constrained to it, returning the raw field values for the "
-        "base to coerce. The endpoint is the step's override when set, else the request's own."
+        "base to coerce. The endpoint is the step's override when set, else the request's own. "
+        "The answer is streamed and stopped as soon as it (or the model's streamed reasoning) "
+        "starts repeating itself; stream=false makes one non-streamed call instead."
     )
     Config = StructGenConfig
 
@@ -89,9 +97,7 @@ class StructGenOpenAICompatibleNode(BaseStructGenNode):
                     max_retries=call.sdk_max_retries(config.max_retries),
                     response_headers=call.active,
                 ),
-                lambda model: model.with_structured_output(schema, include_raw=True).ainvoke(
-                    messages
-                ),
+                self.__operation(schema, request, messages),
                 label=f"structgen '{self.KIND}'",
             ),
             ChatTokenEstimate.of(messages, request.max_tokens),
@@ -104,6 +110,30 @@ class StructGenOpenAICompatibleNode(BaseStructGenNode):
             getattr(raw_message, "usage_metadata", None), endpoint.model
         )
         return dict(result["parsed"])
+
+    def __operation(
+        self, schema: dict[str, Any], request: GenerationRequest, messages: list
+    ) -> Callable[[Any], Awaitable[Any]]:
+        """
+        The call to run on the pooled client: streamed with a repetition guard, or the plain call.
+
+        Args:
+            schema (dict[str, Any]): The JSON object schema the answer must follow.
+            request (GenerationRequest): The request (system prompt and text).
+            messages (list): The same two messages as LangChain messages (non-streamed call).
+
+        Returns:
+            Callable[[Any], Awaitable[Any]]: ``model → {"raw", "parsed"}``.
+        """
+        config: StructGenConfig = self.config
+        if not config.stream:
+            return lambda model: model.with_structured_output(schema, include_raw=True).ainvoke(
+                messages
+            )
+        stream = StructuredStream(
+            lambda label: RepetitionGuard(min_chars=config.repetition_min_chars, label=label)
+        )
+        return lambda model: stream.run(model, request.system_prompt, request.text, schema)
 
 
 __all__ = ["StructGenOpenAICompatibleNode"]
