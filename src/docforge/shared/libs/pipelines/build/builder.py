@@ -85,6 +85,7 @@ class PipelineBuilder(LoggerClass):
             over=blob.over,
             item_field=blob.item_field,
             max_concurrency=blob.max_concurrency,
+            max_failed_ratio=blob.max_failed_ratio,
         )
 
     def __build_group(self, blob: GroupNodeBlob) -> Group:

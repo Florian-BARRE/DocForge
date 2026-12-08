@@ -10,6 +10,7 @@ from datetime import datetime
 from decimal import Decimal
 
 # ====== Internal Project Imports ======
+from shared_libs.pipelines.base import NodeExecutionRecord, NodeStatus
 from shared_libs.services.db.postgresql.apis.job_api import JobApi
 from shared_libs.services.db.postgresql.tables import Job, JobStageEvent, JobStatus
 
@@ -237,6 +238,17 @@ JOB_SPECS: tuple[CallSpec, ...] = (
     CallSpec("queue_depth", "", lambda s: JobApi.queue_depth(s)),
     CallSpec("queue_depth", "collection", lambda s: JobApi.queue_depth(s, COLLECTION_ID)),
     CallSpec("record_event", "", lambda s: JobApi.record_event(s, JobStageEvent())),
+    CallSpec(
+        "record_item_failures",
+        "",
+        lambda s: JobApi.record_item_failures(
+            s,
+            JOB_ID,
+            NodeExecutionRecord(
+                node_id="root", kind="group", status=NodeStatus.SUCCESS, duration_ms=1.0
+            ),
+        ),
+    ),
     CallSpec("request_cancel", "", lambda s: JobApi.request_cancel(s, JOB_ID)),
     CallSpec("set_items", "", lambda s: JobApi.set_items(s, JOB_ID, 3, 10)),
     CallSpec("set_items", "unknown-total", lambda s: JobApi.set_items(s, JOB_ID, 3, None)),

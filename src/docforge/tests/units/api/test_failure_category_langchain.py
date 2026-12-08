@@ -70,3 +70,11 @@ def test_a_job_failed_through_langchain_reads_its_provider_category(error_type, 
 
     assert f"[{category.value}]" in public
     assert "[internal]" not in public
+
+
+def test_a_stage_past_its_max_failed_ratio_is_its_own_public_category() -> None:
+    """ItemFailureLimitExceeded (the engine's ForEach limit) is served as too_many_item_failures."""
+    category = FailureCategoryClassifier.from_error_type("ItemFailureLimitExceeded", "failed")
+
+    assert category is FailureCategory.TOO_MANY_ITEM_FAILURES
+    assert "max_failed_ratio" in category.label

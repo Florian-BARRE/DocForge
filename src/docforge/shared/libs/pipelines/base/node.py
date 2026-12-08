@@ -53,6 +53,9 @@ class AbstractNode(ABC, LoggerClass):
             set it False: the discovery palette hides them, yet they stay registered + describable.
         SWITCH_FIELDS (dict): Output fields meant for ``when_equals`` routing with their closed
             value sets (a classifier declares them; empty for everything else).
+        FAIL_SOFT_TERMINAL (bool): True for a model-free terminal a stage wires OnFailure off a
+            provider chain so its item survives without a value (``metagen_skip``, ``keep_raw``):
+            reaching it means the item FAILED, and the engine counts it as such.
     """
 
     KIND: str
@@ -64,6 +67,7 @@ class AbstractNode(ABC, LoggerClass):
     UNIQUE_IN_GRAPH: bool = False
     SELECTABLE: bool = True
     SWITCH_FIELDS: dict[str, list[str]] = {}
+    FAIL_SOFT_TERMINAL: bool = False
 
     def __init__(self, id: str) -> None:
         """

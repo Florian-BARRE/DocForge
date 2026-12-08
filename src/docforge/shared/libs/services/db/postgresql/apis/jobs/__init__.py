@@ -4,6 +4,7 @@
 
 from .job_api_models import FailureAggregates, JobWithNames, QueueCounts, TimeseriesAggregates
 from .job_dashboard_api import JobDashboardApi
+from .job_item_failures_api import JobItemFailuresApi
 from .job_lifecycle_api import JobLifecycleApi
 from .job_listing_api import JobListingApi
 from .job_lookup_api import JobLookupApi
@@ -17,6 +18,7 @@ from .worker_heartbeat_api import WorkerHeartbeatApi
 __all__ = [
     "FailureAggregates",
     "JobDashboardApi",
+    "JobItemFailuresApi",
     "JobLifecycleApi",
     "JobListingApi",
     "JobLookupApi",

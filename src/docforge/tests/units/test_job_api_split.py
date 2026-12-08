@@ -27,6 +27,7 @@ SPLIT_CLASSES = [
     jobs.JobListingApi,
     jobs.JobDashboardApi,
     jobs.JobWaitApi,
+    jobs.JobItemFailuresApi,
 ]
 
 

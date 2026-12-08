@@ -3,7 +3,10 @@
 # (carrying the item total), runs the body once per item bounded by ``max_concurrency`` (a semaphore;
 # ``asyncio.gather`` keeps item order) and collects each item's terminal value in order, failing
 # loudly on an item that failed or ended off-contract. An item that suspends the run (RunSuspended)
-# cancels the other items and suspends the foreach as a whole. The body is walked through the
+# cancels the other items and suspends the foreach as a whole. An item a fail-soft terminal absorbed
+# (its chain failed, it survives without a value) is counted by error type on the foreach's record
+# (``item_failures``); above the node's ``max_failed_ratio`` the foreach fails the run with those
+# counts (ItemFailureLimitExceeded). The body is walked through the
 # engine's own group walker, injected as ``run_group``, so the runner never imports the engine.
 
 # ====== Standard Library Imports ======
@@ -21,6 +24,7 @@ from shared_libs.pipelines.base import (
     ForEach,
     ForEachItems,
     Group,
+    ItemFailureSummary,
     NodeExecutionRecord,
     NodeOutput,
     NodeStatus,
@@ -110,6 +114,13 @@ class ForEachRunner(LoggerClass):
             node, context, group_input, over_value, expected
         )
 
+        # 3b. Count the items a fail-soft terminal absorbed; past the node's limit the foreach fails.
+        summary = self._item_failures(node, child_records)
+        error = ErrorInfo(error_type="ForEachError", message=failure) if failure else None
+        if error is None and summary is not None and summary.exceeds(node.max_failed_ratio):
+            failure = f"{summary.describe()} — above max_failed_ratio={node.max_failed_ratio:g}"
+            error = ErrorInfo(error_type="ItemFailureLimitExceeded", message=failure)
+
         # 4. Emit the foreach record wrapping the per-item runs. The record keeps only the item
         #    COUNT: the values already live in the child records, and dumping them again would
         #    duplicate every collected artefact (e.g. figure crops) in the trace.
@@ -122,9 +133,34 @@ class ForEachRunner(LoggerClass):
             status=NodeStatus.FAILED if failure is not None else NodeStatus.SUCCESS,
             duration_ms=(perf_counter() - started) * 1000,
             output={"items_count": len(items)} if output is not None else None,
-            error=ErrorInfo(error_type="ForEachError", message=failure) if failure else None,
+            error=error,
+            item_failures=summary,
             children=child_records,
         )
+
+    def _item_failures(
+        self, node: ForEach, child_records: list[NodeExecutionRecord]
+    ) -> ItemFailureSummary | None:
+        """
+        Count the items whose failure a fail-soft terminal absorbed, by error class name.
+
+        Args:
+            node (ForEach): The foreach (its id names the warning).
+            child_records (list[NodeExecutionRecord]): One body record per item.
+
+        Returns:
+            ItemFailureSummary | None: The counts, or None when no item was absorbed.
+        """
+        absorbed = [
+            record.absorbed_failure.error_type
+            for record in child_records
+            if record.absorbed_failure is not None
+        ]
+        if not absorbed:
+            return None
+        summary = ItemFailureSummary.of(len(child_records), absorbed)
+        self.logger.warning(f"ForEach '{node.id}': {summary.describe()} (absorbed, no value)")
+        return summary
 
     async def _collect_items(
         self,

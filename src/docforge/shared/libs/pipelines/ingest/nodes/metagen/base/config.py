@@ -92,6 +92,14 @@ class BaseMetagenConfig(OpenAICompatConfig):
         description="Stage knob (read by the assembler): skip_fields wires a fail-soft skip terminal "
         "so a failed request drops its fields; fail lets the failure propagate as an item failure.",
     )
+    max_failed_ratio: float | None = Field(
+        default=None,
+        ge=0.0,
+        le=1.0,
+        description="Stage knob (read by the assembler): the share of requests (0 to 1) whose "
+        "failure the skip terminal may absorb; above it the stage fails the run, with the counts. "
+        "null (default) never fails the run: the failed requests are only counted and reported.",
+    )
 
 
 __all__ = [

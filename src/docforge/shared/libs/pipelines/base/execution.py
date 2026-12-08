@@ -11,6 +11,9 @@ from typing import Any
 # ====== Third-Party Library Imports ======
 from pydantic import BaseModel, Field
 
+# ====== Local Project Imports ======
+from .item_failures import ItemFailureSummary
+
 
 class NodeStatus(StrEnum):
     """
@@ -121,6 +124,11 @@ class NodeExecutionRecord(BaseModel):
             a [0, 1] self-assessment a ScoreBelow edge compares to its threshold). Lifted from the
             produced output exactly like ``usage``, so it survives ``TraceLevel.OFF`` (no captured
             payload). None for every non-scored node (groups, foreach wrappers, plain-output leaves).
+        absorbed_failure (ErrorInfo | None): On a group (a ForEach body item): the failure a
+            fail-soft terminal absorbed, so the item survived without a value. None otherwise.
+        item_failures (ItemFailureSummary | None): On a ForEach: how many items ended on a fail-soft
+            terminal, by error type. None when the ForEach ran no fail-soft item (or for any other
+            node).
         children (list[NodeExecutionRecord]): Child records when the node is a group.
     """
 
@@ -135,6 +143,8 @@ class NodeExecutionRecord(BaseModel):
     error: ErrorInfo | None = None
     usage: NodeUsage | None = None
     score: float | None = None
+    absorbed_failure: ErrorInfo | None = None
+    item_failures: ItemFailureSummary | None = None
     children: list["NodeExecutionRecord"] = Field(default_factory=list)
 
 

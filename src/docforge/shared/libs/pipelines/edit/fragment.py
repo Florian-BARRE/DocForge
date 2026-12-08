@@ -112,6 +112,7 @@ class FragmentRemap:
                 over=cls.__remap_binding(node.over, mapping),
                 item_field=node.item_field,
                 max_concurrency=node.max_concurrency,
+                max_failed_ratio=node.max_failed_ratio,
                 body=cls.remap(node.body, mapping),
             )
         # 2. Nested group: remap its contents, then set its own new id.

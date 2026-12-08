@@ -62,6 +62,7 @@ from .suspension import RunSuspended
 
 # ---------------------- Execution trace ---------------------- #
 from .execution import ErrorInfo, NodeExecutionRecord, NodeStatus, NodeUsage
+from .item_failures import ItemFailureReport, ItemFailureSummary
 
 # ------------------- Public API ------------------- #
 __all__ = [
@@ -117,5 +118,7 @@ __all__ = [
     "NodeStatus",
     "ErrorInfo",
     "NodeUsage",
+    "ItemFailureSummary",
+    "ItemFailureReport",
     "NodeExecutionRecord",
 ]

@@ -243,6 +243,11 @@ class Job(Base, UUIDPrimaryKey, TimestampedMixin):
         Boolean, nullable=False, server_default=text("false"), default=False
     )
     correlation_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    # The ForEach items a fail-soft terminal absorbed (migration e2f7a4c9b8d1), per root stage:
+    # ``{"<stage>": {"items": n, "failed": k, "by_error_type": {"<ExceptionClass>": c}}}`` — class
+    # names and counts only, never a message. Written with the execution tree (done and failed runs
+    # alike); NULL when no item was absorbed, and for every job older than the column.
+    item_failures: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
 
 
 __all__ = ["Job", "JobKind", "JobStatus"]

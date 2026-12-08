@@ -162,6 +162,8 @@ class FlowEngine(LoggerClass):
         group_status = NodeStatus.SUCCESS
         group_output: NodeOutput | None = None
         visited: set[str] = set()
+        # The failure a fail-soft terminal absorbed in this walk (a ForEach item then survives empty).
+        absorbed: ErrorInfo | None = None
 
         # A resumed (replay) run seeds the ROOT group's outputs with the persisted upstream artefacts
         # and starts at the requested stage instead of the entry; the seeded nodes never run (no
@@ -193,6 +195,10 @@ class FlowEngine(LoggerClass):
             if node_output is not None:
                 node_outputs[node.id] = node_output
                 group_output = node_output
+            # 1b. Reaching a fail-soft terminal means the chain before it failed: keep that failure
+            #     (its class name and message) so the ForEach can count the item as failed.
+            if node.FAIL_SOFT_TERMINAL and record.status == NodeStatus.SUCCESS:
+                absorbed = self.__last_failure(child_records[:-1], node.id)
 
             # 2. Pick the next node from the outgoing transitions.
             next_node = GraphNavigator.next(group, node, record.status, node_output)
@@ -221,9 +227,20 @@ class FlowEngine(LoggerClass):
             duration_ms=(perf_counter() - started) * 1000,
             output=group_full,
             output_summary=group_summary,
+            absorbed_failure=absorbed if group_status == NodeStatus.SUCCESS else None,
             children=child_records,
         )
         return group_output, record
+
+    @staticmethod
+    def __last_failure(records: list[NodeExecutionRecord], terminal_id: str) -> ErrorInfo:
+        """The failure a fail-soft terminal absorbed: the last failed step's error before it."""
+        for record in reversed(records):
+            if record.status == NodeStatus.FAILED and record.error is not None:
+                return record.error
+        return ErrorInfo(
+            error_type="UnknownFailure", message=f"'{terminal_id}' reached without a failed step"
+        )
 
     async def execute(
         self,

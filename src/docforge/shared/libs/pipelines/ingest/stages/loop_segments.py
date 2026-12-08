@@ -90,6 +90,7 @@ class LoopSegmentBuilder:
                 over=FromNode(node_id=prep_id, field_name="requests"),
                 item_field="request",
                 max_concurrency=int(prep_config.get("max_concurrency", 4)),
+                max_failed_ratio=prep_config.get("max_failed_ratio"),
                 body=MetagenBodyBuilder.build(chain, cls.__on_error(prep_config)),
             ),
             ActionNodeBlob(id=apply_id, family="metagen", kind=apply_kind),
@@ -151,6 +152,7 @@ class LoopSegmentBuilder:
                     over=FromNode(node_id=position.head_id, field_name="prompts"),
                     item_field="prompt",
                     max_concurrency=int(position.method.config.get("max_concurrency", 4)),
+                    max_failed_ratio=position.method.config.get("max_failed_ratio"),
                     body=ContextualizeBodyBuilder.build(position.chain, position.on_error),
                 )
             )

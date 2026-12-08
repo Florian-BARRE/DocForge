@@ -27,6 +27,7 @@ class FailureCategory(StrEnum):
         CANCELLED: The work was cancelled.
         INVALID_CONFIGURATION: The collection's stored pipeline configuration is invalid.
         DOCUMENT_UNPROCESSABLE: The document itself could not be processed (parsing failed).
+        TOO_MANY_ITEM_FAILURES: More items of a stage failed than its max_failed_ratio allows.
         WORKER_INTERRUPTED: The worker running the job stopped before it finished.
         INCOMPLETE: The work ended without completing and must be run again.
         INTERNAL: Any other failure.
@@ -43,6 +44,7 @@ class FailureCategory(StrEnum):
     CANCELLED = "cancelled"
     INVALID_CONFIGURATION = "invalid_configuration"
     DOCUMENT_UNPROCESSABLE = "document_unprocessable"
+    TOO_MANY_ITEM_FAILURES = "too_many_item_failures"
     WORKER_INTERRUPTED = "worker_interrupted"
     INCOMPLETE = "incomplete"
     INTERNAL = "internal"
@@ -74,6 +76,9 @@ _LABELS: dict[FailureCategory, str] = {
     FailureCategory.CANCELLED: "The work was cancelled.",
     FailureCategory.INVALID_CONFIGURATION: "The collection's pipeline configuration is invalid.",
     FailureCategory.DOCUMENT_UNPROCESSABLE: "The document could not be processed.",
+    FailureCategory.TOO_MANY_ITEM_FAILURES: (
+        "More items of a stage failed than its max_failed_ratio allows."
+    ),
     FailureCategory.WORKER_INTERRUPTED: "The worker stopped before the job finished.",
     FailureCategory.INCOMPLETE: "The work did not complete and must be run again.",
     FailureCategory.INTERNAL: "An internal error occurred.",

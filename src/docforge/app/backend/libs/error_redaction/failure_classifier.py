@@ -65,6 +65,8 @@ _BY_ERROR_TYPE: dict[str, FailureCategory] = {
     # The document itself.
     "ParseSubprocessError": FailureCategory.DOCUMENT_UNPROCESSABLE,
     "ParseMemoryExceededError": FailureCategory.DOCUMENT_UNPROCESSABLE,
+    # A stage past its max_failed_ratio (the engine's ForEach limit).
+    "ItemFailureLimitExceeded": FailureCategory.TOO_MANY_ITEM_FAILURES,
     # Lifecycle.
     "worker_killed": FailureCategory.WORKER_INTERRUPTED,
     "lost_from_queue": FailureCategory.WORKER_INTERRUPTED,
