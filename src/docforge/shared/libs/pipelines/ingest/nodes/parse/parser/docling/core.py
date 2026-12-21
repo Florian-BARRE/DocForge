@@ -69,9 +69,10 @@ class ParserDoclingNode(BaseDoclingParserNode):
         """Build the modular Docling DocumentConverter on this process' devices.
 
         The torch models (layout, table) run where the device plan says; the OCR runs on the GPU
-        through RapidOCR's torch backend when one is usable. That backend fetches its own weights at
-        first use: when its start fails (no egress to the model host, a CUDA error), the converter is
-        rebuilt with the CPU OCR so the parse still runs, and the cause is logged.
+        through RapidOCR's torch backend when one is usable (its weights are baked into the -gpu
+        image, worker/scripts/prefetch_gpu_ocr.py). When the GPU pipeline fails to start with it (a
+        CUDA error, missing weights), the converter is rebuilt with the CPU OCR so the parse still
+        runs, and the cause is logged.
         """
         from docling.datamodel.base_models import InputFormat
 
@@ -84,8 +85,8 @@ class ParserDoclingNode(BaseDoclingParserNode):
                 converter.initialize_pipeline(InputFormat.PDF)
             except Exception as exc:
                 self.logger.warning(
-                    f"RapidOCR on {plan.ocr_device} could not start ({type(exc).__name__}: {exc}) "
-                    f"— falling back to the CPU OCR (onnxruntime)"
+                    f"Docling's pipeline with RapidOCR on {plan.ocr_device} could not start "
+                    f"({type(exc).__name__}: {exc}) — falling back to the CPU OCR (onnxruntime)"
                 )
                 plan = plan.with_cpu_ocr()
                 converter = self.__converter_on(plan)

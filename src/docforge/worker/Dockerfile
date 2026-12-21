@@ -54,6 +54,7 @@ RUN /opt/venv/bin/python -c "import tiktoken; tiktoken.get_encoding('cl100k_base
 # - Contain only what the worker needs to run:
 #     /opt/venv            -> the prebuilt environment (base + worker group)
 #     /opt/tiktoken_cache  -> the pre-downloaded tokenizer data
+#     (-gpu only) RapidOCR's torch weights, baked into /opt/venv by worker/scripts/prefetch_gpu_ocr.py
 #     /app/shared          -> the shared socle (pipelines, public_models, services)
 #     /app/worker          -> the worker (entrypoint, config, backend)
 # - Run the long-lived arq queue server as the container's process
@@ -159,6 +160,15 @@ COPY --chown=appuser:appuser worker /app/worker
 # Drop root for the actual process — the apt install and chown steps above still ran as root,
 # which is fine since only the final runtime layer's process user matters.
 USER appuser
+
+# GPU image only: bake the GPU OCR's weights. On a GPU the parse runs docling's OCR through RapidOCR's
+# torch backend, whose weights are not in the rapidocr wheel; without this step RapidOCR downloads
+# them during the first parse of every new parse subprocess, inside the document's time limit. Run as
+# appuser (who owns /opt/venv, where RapidOCR stores them) in this stage, which has the GL libraries
+# its OpenCV import needs. A failed download fails the build. The CPU image runs the onnxruntime OCR,
+# whose weights ship in the wheel: nothing to do.
+ARG TORCH_VARIANT=cpu
+RUN if [ "${TORCH_VARIANT}" = "gpu" ]; then python /app/worker/scripts/prefetch_gpu_ocr.py; fi
 
 # Start the queue server: arq loads WorkerSettings, connects Redis, runs startup
 # (all store clients instantiated once), then polls the queue until SIGTERM.
