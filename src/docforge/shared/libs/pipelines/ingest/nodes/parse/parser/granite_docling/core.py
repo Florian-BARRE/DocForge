@@ -68,6 +68,7 @@ class ParserGraniteDoclingNode(BaseDoclingParserNode):
         """Build the Granite VLM DocumentConverter with a revision-pinned granite-docling spec."""
         # 1. Lazy import — the VLM pipeline pulls heavy native/model deps; load only on a real parse.
         from docling.datamodel import vlm_model_specs
+        from docling.datamodel.accelerator_options import AcceleratorOptions
         from docling.datamodel.base_models import InputFormat
         from docling.datamodel.pipeline_options import VlmPipelineOptions
         from docling.document_converter import DocumentConverter, PdfFormatOption
@@ -75,8 +76,8 @@ class ParserGraniteDoclingNode(BaseDoclingParserNode):
 
         config: ParserGraniteDoclingConfig = self.config
         # 2. Pin the model revision + per-page token budget onto the granite transformers spec so
-        #    the HF download is reproducible; device stays "auto" (docs/architecture.md §4: no
-        #    device knob).
+        #    the HF download is reproducible. The device is the process' plan (GPU when visible),
+        #    derived from the hardware, never a config knob (docs/architecture.md §4).
         #    Force load_in_8bit OFF: docling's default granite spec ships load_in_8bit=True, which
         #    pulls bitsandbytes int8 — not installed in the image, and unsupported on the prod GPU
         #    (Tesla V100, sm_70 < the CC 7.5 bitsandbytes int8 requires). It fails fast at model load
@@ -89,9 +90,13 @@ class ParserGraniteDoclingNode(BaseDoclingParserNode):
                 "load_in_8bit": False,
             }
         )
+        plan = self._device_plan()
         pipeline_options = VlmPipelineOptions(
-            vlm_options=vlm_options, force_backend_text=config.force_backend_text
+            vlm_options=vlm_options,
+            force_backend_text=config.force_backend_text,
+            accelerator_options=AcceleratorOptions(device=plan.device),
         )
+        self.logger.info(f"Granite-Docling devices: vlm={plan.device} ({plan.detail})")
         # 3. PdfFormatOption swaps the WHOLE pipeline (VlmPipeline), not just its options.
         return DocumentConverter(
             format_options={

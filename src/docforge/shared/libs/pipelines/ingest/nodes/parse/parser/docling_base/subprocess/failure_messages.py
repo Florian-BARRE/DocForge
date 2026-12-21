@@ -26,11 +26,13 @@ class ParseFailureMessages:
         )
 
     @classmethod
-    def rss_exceeded(cls, rss_limit_mb: int, peak_rss_mb: int) -> str:
-        """The parse tree's RESIDENT memory crossed the watchdog limit and was SIGKILLed."""
+    def rss_exceeded(cls, rss_limit_mb: int, peak_rss_mb: int, peer_rss_mb: int = 0) -> str:
+        """The parse trees' RESIDENT memory crossed the watchdog limit and this parse was SIGKILLed."""
+        # Name the other parse subprocesses' share when there was one: the limit is shared.
+        peers = f" ({peer_rss_mb} MiB of it in another parse subprocess)" if peer_rss_mb > 0 else ""
         return (
-            f"parse_memory_exceeded: the docling parse used {peak_rss_mb} MiB resident memory, over "
-            f"its {rss_limit_mb} MiB limit, and was killed before the container ran out of memory — "
+            f"parse_memory_exceeded: the docling parse used {peak_rss_mb} MiB resident memory{peers}, "
+            f"over its {rss_limit_mb} MiB limit, and was killed before the container ran out of memory — "
             f"raise parse_rss_limit_mb on the collection (or WORKER_PARSE_RSS_LIMIT_MB for the "
             f"deployment) if the worker has the headroom, {cls._LIGHTER}"
         )

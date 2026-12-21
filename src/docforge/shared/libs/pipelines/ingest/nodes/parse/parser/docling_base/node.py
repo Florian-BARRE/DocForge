@@ -27,6 +27,7 @@ from shared_libs.public_models import DocumentIR, IntakeResult
 from ..base import BaseParserNode
 from ..docling.mapper import DoclingIRMapper
 from .config import BaseDoclingParserConfig
+from .device import DoclingDevicePlan, TorchCudaProbe
 from .subprocess import DoclingSubprocessPool, ParseMemoryFallback, ParseRssLimit
 
 
@@ -54,6 +55,19 @@ class BaseDoclingParserNode(BaseParserNode):
     _converters: dict[tuple[Any, ...], Any] = {}
     _build_lock: threading.Lock = threading.Lock()
     _convert_lock: threading.Lock = threading.Lock()
+
+    # The device plan of THIS process, probed once (in the parse subprocess, where the models load) and
+    # shared by every flavour: the GPU the process sees does not change.
+    _device_plan_cache: DoclingDevicePlan | None = None
+
+    @classmethod
+    def _device_plan(cls) -> DoclingDevicePlan:
+        """Where this process runs the docling models: probed once, on the first converter build."""
+        if BaseDoclingParserNode._device_plan_cache is None:
+            BaseDoclingParserNode._device_plan_cache = DoclingDevicePlan.for_status(
+                TorchCudaProbe.detect()
+            )
+        return BaseDoclingParserNode._device_plan_cache
 
     @abstractmethod
     def _build_converter(self) -> Any:
