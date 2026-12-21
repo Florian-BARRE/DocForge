@@ -15,7 +15,11 @@ from pydantic import ValidationError
 
 from shared_libs.pipelines.ingest.nodes.parse.parser.base import BaseParserNode
 from shared_libs.pipelines.ingest.nodes.parse.parser.docling.mapper import DoclingIRMapper
-from shared_libs.pipelines.ingest.nodes.parse.parser.docling_base import BaseDoclingParserNode
+from shared_libs.pipelines.ingest.nodes.parse.parser.docling_base import (
+    BaseDoclingParserNode,
+    DoclingDevicePlan,
+)
+from shared_libs.pipelines.ingest.nodes.parse.parser.docling_base.device import CudaStatus
 from shared_libs.pipelines.ingest.nodes.parse.parser.granite_docling.config import (
     ParserGraniteDoclingConfig,
 )
@@ -115,10 +119,17 @@ def _install_fake_docling(monkeypatch: pytest.MonkeyPatch, captured: dict) -> No
     class _VlmPipelineOptions(SimpleNamespace):
         pass
 
+    # The process' device plan, pinned to the CPU: no real torch probe in a unit test.
+    monkeypatch.setattr(
+        BaseDoclingParserNode,
+        "_device_plan_cache",
+        DoclingDevicePlan.for_status(CudaStatus(available=False, detail="test")),
+    )
     spec = _FakeSpec(repo_id="ibm-granite/granite-docling-258M")
     _module("docling", datamodel=None, document_converter=None, pipeline=None)
     _module("docling.datamodel")
     _module("docling.datamodel.vlm_model_specs", GRANITEDOCLING_TRANSFORMERS=spec)
+    _module("docling.datamodel.accelerator_options", AcceleratorOptions=SimpleNamespace)
     _module("docling.datamodel.base_models", InputFormat=SimpleNamespace(PDF="pdf"))
     _module("docling.datamodel.pipeline_options", VlmPipelineOptions=_VlmPipelineOptions)
     _module(
@@ -156,6 +167,8 @@ def test_build_converter_swaps_in_vlm_pipeline_with_the_pinned_revision(
     assert vlm_options.load_in_8bit is False
     # 4. force_backend_text is threaded onto the VLM pipeline options.
     assert pdf_option.pipeline_options.force_backend_text is False
+    # 5. The device is explicit: the process' plan (the CPU one here, pinned above).
+    assert pdf_option.pipeline_options.accelerator_options.device == "cpu"
 
 
 # ==================== error surfacing — the chained docling cause ====================

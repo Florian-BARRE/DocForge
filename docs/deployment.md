@@ -77,6 +77,22 @@ docker compose -f compose/compose.prod-gpu.yml --profile full up -d
 A GPU host needs the NVIDIA Container Toolkit. See [compose/README.md](../compose/README.md) for
 the full scenario matrix, and `compose/overlays/compose.gpu.yml` for the resource `reservations:`.
 
+In the worker, the device of the docling stage follows what the parse subprocess sees: with a usable
+CUDA GPU (the `-gpu` image, the device granted), the layout, table and granite VLM models run on
+`cuda` and docling's OCR runs on the GPU too, through RapidOCR's **torch** backend (the image's CUDA
+12.6 torch: the PyPI `onnxruntime-gpu` targets CUDA 13, which dropped the V100). Without one,
+everything runs on the CPU with the onnxruntime OCR, as before. The torch OCR fetches its weights
+(~25 MB, from `modelscope.cn`) the first time each parse subprocess starts; if that fails, the
+subprocess logs a warning and keeps the OCR on the CPU. To check a deployment, read the worker log:
+
+- at startup, `Docling devices planned: layout=cuda, table=cuda, vlm=cuda, ocr=rapidocr/torch on cuda
+  (<GPU model>, torch 2.13.0+cu126)`, from the driver nodes and the torch build (torch is not loaded in
+  the worker itself);
+- at the first parse of each subprocess, `parse-subprocess pid=… | Docling devices (…): …`, what that
+  subprocess really uses (or `RapidOCR on cuda could not start … falling back to the CPU OCR`).
+
+The figure-OCR node (`ocr`/`rapidocr`, the `rapidocr-onnxruntime` package) stays on the CPU.
+
 ## The MCP server (optional)
 
 If you want AI clients to drive DocForge, run the MCP service. It has no auth of its own — it is a

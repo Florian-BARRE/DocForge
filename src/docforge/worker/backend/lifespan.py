@@ -21,6 +21,10 @@ from config import RUNTIME_CONFIG
 from shared_libs.observability import ConfigDumpHelpers, CorrelationContext
 from shared_libs.pipelines.base import ProviderLimiterRegistry
 from shared_libs.pipelines.base.quota import QuotaGateRegistry
+from shared_libs.pipelines.ingest.nodes.parse.parser.docling_base.device import (
+    DoclingDevicePlan,
+    NvidiaDriverProbe,
+)
 from shared_libs.pipelines.ingest.nodes.parse.parser.docling_base.subprocess import (
     ContainerMemoryBudget,
     ParseMemoryFallback,
@@ -203,13 +207,21 @@ async def startup(ctx: dict[str, Any]) -> None:
     # 4a''. Default-ON resident-memory watchdog limit for the parse subprocess (resolved once here,
     #      from the container's real memory budget, and logged so the effective value is visible).
     budget = ContainerMemoryBudget.detect()
-    rss_limit_mb = ParseRssLimit.from_setting(RUNTIME_CONFIG.WORKER_PARSE_RSS_LIMIT_MB, budget)
+    rss_limit_mb = ParseRssLimit.from_setting(
+        RUNTIME_CONFIG.WORKER_PARSE_RSS_LIMIT_MB, budget, RUNTIME_CONFIG.WORKER_PARSE_RSS_MARGIN_MB
+    )
     ParseRssLimit.install(rss_limit_mb)
     CONTEXT.logger.info(
-        f"Parse RSS watchdog limit: {rss_limit_mb} MiB (WORKER_PARSE_RSS_LIMIT_MB="
-        f"{RUNTIME_CONFIG.WORKER_PARSE_RSS_LIMIT_MB}; budget {budget.total_bytes // (1024 * 1024)} "
-        f"MiB from {budget.source}; 0 = off)"
+        f"Parse RSS watchdog limit: {rss_limit_mb} MiB, shared by all parse subprocesses "
+        f"(WORKER_PARSE_RSS_LIMIT_MB={RUNTIME_CONFIG.WORKER_PARSE_RSS_LIMIT_MB}, "
+        f"WORKER_PARSE_RSS_MARGIN_MB={RUNTIME_CONFIG.WORKER_PARSE_RSS_MARGIN_MB}; budget "
+        f"{budget.total_bytes // (1024 * 1024)} MiB from {budget.source}; 0 = off)"
     )
+    # 4a''-bis. Where the parse subprocess will run docling, read from the driver nodes and the torch
+    #      build WITHOUT importing torch here (the forked children must inherit no CUDA state). Each
+    #      subprocess logs the devices it really uses when it builds its models ("Docling devices").
+    parse_devices = DoclingDevicePlan.for_status(NvidiaDriverProbe.detect())
+    CONTEXT.logger.info(f"Docling devices planned: {parse_devices.describe()}")
 
     # 4a'. Shared-embedder guard — install the Redis lease semaphore the embed nodes consult (pure
     #     nodes see only the ProviderLimiter interface; unbound they get the no-op). 0 disables it.

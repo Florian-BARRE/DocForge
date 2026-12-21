@@ -9,8 +9,17 @@
 
 # ====== Standard Library Imports ======
 import importlib
+import sys
 from multiprocessing.connection import Connection
 from typing import Any
+
+# The child's own console line: inherited sinks are dropped (below), so it gets a fresh one on stdout
+# (the container's log), marked with its pid so its lines (the devices it really uses, a fallback)
+# read apart from the worker's.
+_CHILD_LOG_FORMAT = (
+    "{time:YYYY-MM-DD HH:mm:ss.SSS} | {level: <8} | parse-subprocess pid={process} | {message}"
+)
+_CHILD_LOG_LEVEL = "INFO"
 
 # The largest error message shipped back to the parent — a full docling traceback string is already
 # in the child's own logs; the parent only needs the human-readable cause on the job row.
@@ -53,14 +62,16 @@ def _apply_memory_cap(memory_mb: int) -> None:
 
 
 def _bootstrap(memory_mb: int) -> None:
-    """Prepare the freshly-forked child: drop inherited log sinks, then apply the memory cap."""
+    """Prepare the freshly-forked child: fresh log sink, then the memory cap."""
     # 1. This child was forked from the multithreaded async worker: an inherited loguru sink whose
     #    internal lock a parent thread held at the fork instant can deadlock the child the first time
     #    it logs. Drop every inherited sink so the child starts from a clean logging state.
+    #    A FRESH stdout sink (its own lock, created after the fork) then carries the child's lines.
     try:
         from loggerplusplus import loggerplusplus
 
         loggerplusplus.remove()
+        loggerplusplus.add(sys.stdout, level=_CHILD_LOG_LEVEL, format=_CHILD_LOG_FORMAT)
     except Exception:
         pass
     # 2. Hard memory ceiling for this child's whole lifetime (belt to the parent's time cap braces).
