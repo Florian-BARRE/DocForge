@@ -6,8 +6,10 @@
 # OOM-killer reaps a process at random (possibly the worker itself). The limit is the parse
 # subprocesses' SHARE of the container, so the sum also counts the pool's OTHER live children (another
 # flavour or memory cap parsing at the same time, or idle with its models loaded): two parses can
-# never jointly exceed it. It only decides — the pool owns the kill + respawn path, shared with the
-# time cap.
+# never jointly exceed it. Past the limit it first asks the pool to stop its IDLE children (their
+# models only wait, and they respawn on their next document) and samples again; it reports "rss" only
+# when nothing idle is left to free. It only decides — the pool owns the kill + respawn path, shared
+# with the time cap.
 
 # ====== Standard Library Imports ======
 import time
@@ -60,6 +62,7 @@ class ParseRssWatchdog(LoggerClass):
         timeout: float,
         rss_limit_mb: int,
         peers: Callable[[], Iterable[int]] = tuple,
+        release_idle: Callable[[], bool] = lambda: False,
     ) -> WatchOutcome:
         """
         Block until the child replies, the deadline passes, or the parse trees' RSS exceeds the limit.
@@ -71,6 +74,8 @@ class ParseRssWatchdog(LoggerClass):
             rss_limit_mb (int): Resident-memory limit in MiB for the parse trees (0 = no watchdog).
             peers (Callable[[], Iterable[int]]): The pids of the pool's OTHER live parse children,
                 read at each sample (their trees count toward the same limit).
+            release_idle (Callable[[], bool]): Stops the pool's idle parse children; True when it
+                stopped one (the limit is then sampled again before this parse is killed).
 
         Returns:
             WatchOutcome: ``reply`` (recv is ready), ``timeout`` or ``rss`` (with the peak seen).
@@ -91,6 +96,12 @@ class ParseRssWatchdog(LoggerClass):
             rss = self._rss_reader(pid) + peer_rss
             peak = max(peak, rss)
             if rss > rss_limit_mb * _MIB:
+                # 3. An idle child's memory is freed first: this parse is killed only when the
+                #    limit is still crossed with nothing idle left to stop. The peak restarts: the
+                #    memory just freed must not be blamed on this parse.
+                if peer_rss > 0 and release_idle():
+                    peak = 0
+                    continue
                 self.logger.warning(
                     f"Parse subprocess pid={pid} resident memory {rss // _MIB} MiB (other parse "
                     f"subprocesses {peer_rss // _MIB} MiB) exceeds the {rss_limit_mb} MiB limit — "

@@ -10,7 +10,8 @@
 #   ``ParseMemoryExceededError``, while a child under the limit completes and keeps its warm process;
 # - ``ProcessTreeHelpers`` counts and kills descendants;
 # - the budget is read from cgroup v2 ``memory.max`` / host RAM (the limit itself: test_parser_rss_limit);
-# - the limit is SHARED: the other live parse children's RSS counts toward it.
+# - the limit is SHARED: the other live parse children's RSS counts toward it, and an idle one is
+#   stopped before the parse that needs the room (more cases: test_parser_rss_idle_release).
 
 import asyncio
 import multiprocessing
@@ -256,28 +257,33 @@ async def test_two_keys_parse_at_once_and_one_key_is_serialised() -> None:
         pool.shutdown()
 
 
-async def test_an_idle_child_of_another_key_counts_toward_the_limit() -> None:
-    """A warm idle child keeps its models resident: 600 MiB idle + 100 MiB parsing > 512 MiB."""
+async def test_an_idle_child_of_another_key_is_stopped_before_the_parse() -> None:
+    """A warm idle child keeps its models resident: 600 MiB idle + 100 MiB parsing > 512 MiB.
+
+    The idle child is the one stopped (it respawns on its next document); the parse that needs
+    the room completes, so a shared limit never fails every document of one flavour in a loop.
+    """
     pool = DoclingSubprocessPool()
     pool._watchdog = ParseRssWatchdog(poll_seconds=0.05, rss_reader=lambda _pid: 0)
     try:
         await _parse(pool, RssFakeConfig())
-        idle_pid = pool._children[_key()].proc.pid
+        idle_proc = pool._children[_key()].proc
         pool._watchdog = ParseRssWatchdog(
             poll_seconds=0.05,
-            rss_reader=lambda pid: (600 if pid == idle_pid else 100) * _MIB,
+            rss_reader=lambda pid: (600 if pid == idle_proc.pid else 100) * _MIB,
         )
-        with pytest.raises(ParseMemoryExceededError) as excinfo:
-            await _parse(
-                pool,
-                RssFakeConfig(mode="sleep", sleep_s=30.0),
-                node_class=RssFakeNodeB,
-                rss_limit_mb=512,
-            )
-        assert "700 MiB resident memory (600 MiB of it in another parse subprocess)" in str(
-            excinfo.value
+        ir = await _parse(
+            pool,
+            RssFakeConfig(mode="sleep", sleep_s=0.5),
+            node_class=RssFakeNodeB,
+            rss_limit_mb=512,
+            source_hash="parsed",
         )
-        assert pool._children[_key()].proc.is_alive()  # only the parse over the limit is killed
+        assert ir.source_hash == "parsed"
+        assert _key() not in pool._children and not idle_proc.is_alive()
+        # The stopped flavour respawns on its next document.
+        ir = await _parse(pool, RssFakeConfig(), source_hash="respawned")
+        assert ir.source_hash == "respawned"
     finally:
         pool.shutdown()
 

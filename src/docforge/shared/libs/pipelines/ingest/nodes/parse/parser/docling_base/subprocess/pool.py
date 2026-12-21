@@ -9,12 +9,15 @@
 # While it waits for a reply, a resident-memory watchdog (ParseRssWatchdog) samples the child tree's
 # RSS and SIGKILLs it past the limit through the SAME kill path as the time cap, so a document too
 # heavy for the container fails attributed (ParseMemoryExceededError) instead of meeting the cgroup
-# OOM-killer. The limit is shared: the watchdog also counts the pool's other live children.
+# OOM-killer. The limit is shared: the watchdog also counts the pool's other live children, and an
+# IDLE one (another flavour or memory cap, between documents) is stopped first to make room — it
+# respawns on its next document — so a parse is killed only when the busy children alone fill it.
 
 # ====== Standard Library Imports ======
 import asyncio
 import atexit
 import multiprocessing
+import threading
 from dataclasses import dataclass
 from multiprocessing.connection import Connection
 from multiprocessing.context import BaseContext
@@ -66,6 +69,10 @@ class DoclingSubprocessPool(LoggerClass):
         self._ctx: BaseContext = multiprocessing.get_context("fork")
         self._children: dict[tuple[str, int], _ParseChild] = {}
         self._locks: dict[tuple[str, int], asyncio.Lock] = {}
+        # The keys whose child is serving a parse right now, and the lock that makes "pick an idle
+        # child + kill it" atomic against "mark a key busy + take its child" (they run on threads).
+        self._busy: set[tuple[str, int]] = set()
+        self._state_lock = threading.Lock()
         self._watchdog = ParseRssWatchdog()
         atexit.register(self.shutdown)
 
@@ -131,6 +138,29 @@ class DoclingSubprocessPool(LoggerClass):
             if other != key and child.proc.pid is not None
         ]
 
+    def __release_idle(self, key: tuple[str, int]) -> bool:
+        """Stop the OTHER children that serve no parse now, freeing their memory for this parse.
+
+        An idle child only keeps its models warm for its next document, which respawns it; killing
+        it instead of the parse that needs the room is what keeps a shared limit from failing every
+        document of one flavour while another flavour sits idle.
+
+        Returns:
+            bool: True when at least one idle child was stopped.
+        """
+        with self._state_lock:
+            idle = [
+                other for other in list(self._children) if other != key and other not in self._busy
+            ]
+            for other in idle:
+                self.logger.warning(
+                    f"Parse memory limit reached while {key[0]} parses — stopping the idle parse "
+                    f"subprocess {other[0]} (memory_mb={other[1]}) to free its memory; it respawns on "
+                    f"its next document"
+                )
+                self.__kill(other)
+        return bool(idle)
+
     def __run_once(
         self,
         key: tuple[str, int],
@@ -145,7 +175,24 @@ class DoclingSubprocessPool(LoggerClass):
         ``ok`` (IR JSON), ``timeout`` / ``rss`` / ``dead`` / ``memory`` (the child was killed + will
         respawn), or ``err`` (a genuine convert failure — the warm child survives for the next one).
         """
-        child = self.__ensure_child(key, memory_mb)
+        with self._state_lock:
+            self._busy.add(key)
+            child = self.__ensure_child(key, memory_mb)
+        try:
+            return self.__exchange(key, child, request, timeout, rss_limit_mb)
+        finally:
+            with self._state_lock:
+                self._busy.discard(key)
+
+    def __exchange(
+        self,
+        key: tuple[str, int],
+        child: _ParseChild,
+        request: dict[str, Any],
+        timeout: float,
+        rss_limit_mb: int,
+    ) -> tuple[str, Any]:
+        """Send the request to the key's (busy) child, wait under the limits, classify the reply."""
         # 1. Send the request, then wait UP TO the time limit for a reply while the watchdog samples
         #    the child tree's RSS. A child that hangs past the deadline or grows past the RSS limit is
         #    SIGKILLed here — a thread never could be — so the worker slot (and its memory) is freed.
@@ -157,6 +204,7 @@ class DoclingSubprocessPool(LoggerClass):
                 timeout,
                 rss_limit_mb,
                 peers=lambda: self.__peer_pids(key),
+                release_idle=lambda: self.__release_idle(key),
             )
             if outcome.kind != "reply":
                 self.__kill(key)
