@@ -9,7 +9,7 @@
 # While it waits for a reply, a resident-memory watchdog (ParseRssWatchdog) samples the child tree's
 # RSS and SIGKILLs it past the limit through the SAME kill path as the time cap, so a document too
 # heavy for the container fails attributed (ParseMemoryExceededError) instead of meeting the cgroup
-# OOM-killer.
+# OOM-killer. The limit is shared: the watchdog also counts the pool's other live children.
 
 # ====== Standard Library Imports ======
 import asyncio
@@ -118,6 +118,19 @@ class DoclingSubprocessPool(LoggerClass):
             self.__kill(key)
         return self.__spawn(key, memory_mb)
 
+    def __peer_pids(self, key: tuple[str, int]) -> list[int]:
+        """The pids of the OTHER live parse children: their memory shares this parse's limit.
+
+        Two parses run at once only under two keys (another flavour or memory cap; one key is
+        serialised by its lock), and an idle child keeps its models resident — both count.
+        """
+        # list() snapshots the dict in one step: a spawn/kill on another thread cannot break it.
+        return [
+            child.proc.pid
+            for other, child in list(self._children.items())
+            if other != key and child.proc.pid is not None
+        ]
+
     def __run_once(
         self,
         key: tuple[str, int],
@@ -138,10 +151,16 @@ class DoclingSubprocessPool(LoggerClass):
         #    SIGKILLed here — a thread never could be — so the worker slot (and its memory) is freed.
         try:
             child.conn.send(request)
-            outcome = self._watchdog.wait(child.conn, child.proc.pid or 0, timeout, rss_limit_mb)
+            outcome = self._watchdog.wait(
+                child.conn,
+                child.proc.pid or 0,
+                timeout,
+                rss_limit_mb,
+                peers=lambda: self.__peer_pids(key),
+            )
             if outcome.kind != "reply":
                 self.__kill(key)
-                return outcome.kind, outcome.peak_rss_mb
+                return outcome.kind, (outcome.peak_rss_mb, outcome.peer_rss_mb)
             response = child.conn.recv()
         except (EOFError, BrokenPipeError, OSError):
             # The child died mid-parse (an OOM-kill or a native crash) — the pipe broke. Reap + respawn.
@@ -219,8 +238,9 @@ class DoclingSubprocessPool(LoggerClass):
         if outcome == "timeout":
             raise ParseSubprocessError(ParseFailureMessages.timeout(timeout_seconds))
         if outcome == "rss":
+            peak_rss_mb, peer_rss_mb = payload
             raise ParseMemoryExceededError(
-                ParseFailureMessages.rss_exceeded(int(rss_limit_mb), payload)
+                ParseFailureMessages.rss_exceeded(int(rss_limit_mb), peak_rss_mb, peer_rss_mb)
             )
         if outcome == "memory":
             raise ParseMemoryExceededError(

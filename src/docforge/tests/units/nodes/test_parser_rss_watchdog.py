@@ -9,8 +9,10 @@
 #   it deterministic; one test also allocates for real with a wide margin) and raises the attributed
 #   ``ParseMemoryExceededError``, while a child under the limit completes and keeps its warm process;
 # - ``ProcessTreeHelpers`` counts and kills descendants;
-# - the default derives from cgroup v2 ``memory.max`` / host RAM and honours an explicit override.
+# - the budget is read from cgroup v2 ``memory.max`` / host RAM (the limit itself: test_parser_rss_limit);
+# - the limit is SHARED: the other live parse children's RSS counts toward it.
 
+import asyncio
 import multiprocessing
 import os
 import pathlib
@@ -140,6 +142,25 @@ def test_watchdog_times_out_on_the_deadline() -> None:
     assert outcome.kind == "timeout"
 
 
+def test_watchdog_counts_the_other_parse_children_toward_the_limit() -> None:
+    """Two parse children (two keys) share one limit: 300 + 300 MiB crosses a 512 MiB limit."""
+    readings = {1: 300 * _MIB, 2: 300 * _MIB}
+    watchdog = ParseRssWatchdog(poll_seconds=0, rss_reader=readings.__getitem__)
+    outcome = watchdog.wait(
+        _FakeConn(ready_after=None), pid=1, timeout=60, rss_limit_mb=512, peers=lambda: [2]
+    )
+    assert (outcome.kind, outcome.peak_rss_mb, outcome.peer_rss_mb) == ("rss", 600, 300)
+
+
+def test_watchdog_alone_under_the_limit_replies() -> None:
+    """The same 300 MiB child alone stays under 512 MiB and gets its reply."""
+    watchdog = ParseRssWatchdog(poll_seconds=0, rss_reader=lambda _pid: 300 * _MIB)
+    outcome = watchdog.wait(
+        _FakeConn(ready_after=2), pid=1, timeout=60, rss_limit_mb=512, peers=lambda: []
+    )
+    assert (outcome.kind, outcome.peer_rss_mb) == ("reply", 0)
+
+
 def test_watchdog_off_never_samples_rss() -> None:
     def _boom(_pid: int) -> int:
         raise AssertionError("RSS must not be read when the watchdog is off")
@@ -209,6 +230,58 @@ async def test_child_under_the_limit_completes_and_stays_warm() -> None:
         pool.shutdown()
 
 
+# ==================== concurrent parses share the limit ====================
+
+
+class RssFakeNodeB(RssFakeNode):
+    """A second parser class: its own pool key, so its own child, beside RssFakeNode's."""
+
+
+async def test_two_keys_parse_at_once_and_one_key_is_serialised() -> None:
+    """WORKER_CONCURRENCY=2 can run two parses together only under two keys (two children)."""
+    pool = DoclingSubprocessPool()
+    pool._watchdog = ParseRssWatchdog(poll_seconds=0.05, rss_reader=lambda _pid: 0)
+    sleepy = RssFakeConfig(mode="sleep", sleep_s=1.0)
+    try:
+        # Warm both children first so the timings measure the parses, not the forks.
+        await _parse(pool, RssFakeConfig())
+        await _parse(pool, RssFakeConfig(), node_class=RssFakeNodeB)
+        started = time.monotonic()
+        await asyncio.gather(_parse(pool, sleepy), _parse(pool, sleepy, node_class=RssFakeNodeB))
+        assert time.monotonic() - started < 1.8  # side by side
+        started = time.monotonic()
+        await asyncio.gather(_parse(pool, sleepy), _parse(pool, sleepy))
+        assert time.monotonic() - started >= 2.0  # one after the other
+    finally:
+        pool.shutdown()
+
+
+async def test_an_idle_child_of_another_key_counts_toward_the_limit() -> None:
+    """A warm idle child keeps its models resident: 600 MiB idle + 100 MiB parsing > 512 MiB."""
+    pool = DoclingSubprocessPool()
+    pool._watchdog = ParseRssWatchdog(poll_seconds=0.05, rss_reader=lambda _pid: 0)
+    try:
+        await _parse(pool, RssFakeConfig())
+        idle_pid = pool._children[_key()].proc.pid
+        pool._watchdog = ParseRssWatchdog(
+            poll_seconds=0.05,
+            rss_reader=lambda pid: (600 if pid == idle_pid else 100) * _MIB,
+        )
+        with pytest.raises(ParseMemoryExceededError) as excinfo:
+            await _parse(
+                pool,
+                RssFakeConfig(mode="sleep", sleep_s=30.0),
+                node_class=RssFakeNodeB,
+                rss_limit_mb=512,
+            )
+        assert "700 MiB resident memory (600 MiB of it in another parse subprocess)" in str(
+            excinfo.value
+        )
+        assert pool._children[_key()].proc.is_alive()  # only the parse over the limit is killed
+    finally:
+        pool.shutdown()
+
+
 # ==================== ProcessTreeHelpers ====================
 
 
@@ -269,19 +342,6 @@ def test_budget_falls_back_to_host_ram(tmp_path: pathlib.Path, content: str | No
         path.write_text(content, encoding="utf-8")
     budget = ContainerMemoryBudget.detect(cgroup_memory_max=path, total_ram_bytes=16 * _GIB)
     assert budget == MemoryBudget(total_bytes=16 * _GIB, source="host RAM")
-
-
-def test_auto_limit_is_80_percent_minus_the_worker_reserve_with_a_floor() -> None:
-    assert ParseRssLimit.auto_mb(MemoryBudget(16 * _GIB, "host RAM")) == 16384 * 8 // 10 - 1024
-    # A small container: 0.8*2048-1024 = 614 < floor 50% = 1024.
-    assert ParseRssLimit.auto_mb(MemoryBudget(2 * _GIB, "cgroup memory.max")) == 1024
-
-
-def test_setting_auto_off_and_explicit_override() -> None:
-    budget = MemoryBudget(16 * _GIB, "host RAM")
-    assert ParseRssLimit.from_setting(-1, budget) == ParseRssLimit.auto_mb(budget)
-    assert ParseRssLimit.from_setting(0, budget) == 0
-    assert ParseRssLimit.from_setting(6000, budget) == 6000
 
 
 def test_collection_value_overrides_the_installed_default() -> None:

@@ -2,7 +2,8 @@
 # WorkerConfigChecks — the cross-variable rules of the worker's runtime config, checked when
 # worker/config/runtime_config.py is imported (before any log sink is installed): a reaper threshold
 # under a minute, a default job timeout above the hard ceiling, or a transfer-reap horizon below arq's
-# job_timeout ceiling refuses to start the worker with a named ValueError.
+# job_timeout ceiling, or a negative parse memory margin refuses to start the worker with a named
+# ValueError.
 
 # ====== Standard Library Imports ======
 from typing import Any
@@ -28,7 +29,7 @@ class WorkerConfigChecks:
         Raises:
             ValueError: When the reaper threshold is under a minute, the default job timeout exceeds
                 the hard ceiling, the transfer-reap horizon sits below arq's job_timeout ceiling, or
-                the stalled-wait limit is under 1.
+                the stalled-wait limit is under 1, or the parse memory margin is negative.
         """
         # 1. The reaper threshold: below a minute it would race legitimate short runs.
         if config.WORKER_REAP_STALE_SECONDS < _MIN_REAP_STALE_SECONDS:
@@ -66,6 +67,14 @@ class WorkerConfigChecks:
             raise ValueError(
                 "WORKER_QUOTA_MAX_STALLED_WAITS must be >= 1 "
                 f"(got {config.WORKER_QUOTA_MAX_STALLED_WAITS})."
+            )
+
+        # 5. The parse memory margin is memory LEFT to the worker: a negative one would hand the
+        #    parse subprocesses more than the whole container.
+        if config.WORKER_PARSE_RSS_MARGIN_MB < 0:
+            raise ValueError(
+                "WORKER_PARSE_RSS_MARGIN_MB must be >= 0 "
+                f"(got {config.WORKER_PARSE_RSS_MARGIN_MB})."
             )
 
 

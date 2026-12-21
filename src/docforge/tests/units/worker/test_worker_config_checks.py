@@ -20,7 +20,7 @@ from worker_process_env import DOCFORGE_ROOT, SUBPROCESS_TIMEOUT_S, WORKER_ENV, 
 _CHECKS_PATH = WORKER_ROOT / "config" / "checks.py"
 _SENTINEL = "WORKER_CONFIG="
 
-# The defaults of the four variables the rules read.
+# The defaults of the variables the rules read.
 _DEFAULTS = {
     "WORKER_REAP_STALE_SECONDS": 1200,
     "WORKER_JOB_TIMEOUT_SECONDS": 1800.0,
@@ -28,6 +28,7 @@ _DEFAULTS = {
     "WORKER_JOB_TIMEOUT_GRACE_SECONDS": 60.0,
     "WORKER_TRANSFER_REAP_STALE_SECONDS": 10800,
     "WORKER_QUOTA_MAX_STALLED_WAITS": 5,
+    "WORKER_PARSE_RSS_MARGIN_MB": 2048,
 }
 
 _SUBPROCESS_SCRIPT = f"""
@@ -70,6 +71,7 @@ def test_defaults_and_boundaries_are_accepted() -> None:
     checks.validate(_config(WORKER_REAP_STALE_SECONDS=60))
     checks.validate(_config(WORKER_JOB_TIMEOUT_SECONDS=7200.0))
     checks.validate(_config(WORKER_TRANSFER_REAP_STALE_SECONDS=7260))
+    checks.validate(_config(WORKER_PARSE_RSS_MARGIN_MB=0))
 
 
 @pytest.mark.parametrize(
@@ -85,6 +87,7 @@ def test_defaults_and_boundaries_are_accepted() -> None:
             "WORKER_TRANSFER_REAP_STALE_SECONDS must be >= the arq job_timeout ceiling",
         ),
         ({"WORKER_QUOTA_MAX_STALLED_WAITS": 0}, "WORKER_QUOTA_MAX_STALLED_WAITS must be >= 1"),
+        ({"WORKER_PARSE_RSS_MARGIN_MB": -1}, "WORKER_PARSE_RSS_MARGIN_MB must be >= 0"),
     ],
 )
 def test_an_inconsistent_configuration_is_refused(overrides: dict, named: str) -> None:
