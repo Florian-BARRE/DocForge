@@ -99,13 +99,21 @@ def test_a_failed_download_fails_the_build(
 
 
 def test_the_gpu_image_runs_the_prefetch_as_the_venv_owner() -> None:
-    """In the runtime stage (it has the GL libraries OpenCV loads), after the worker code is copied
-    and the user switched to appuser (who owns /opt/venv), and only for TORCH_VARIANT=gpu."""
+    """In the runtime stage (it has the GL libraries OpenCV loads), as appuser (who owns /opt/venv),
+    only for TORCH_VARIANT=gpu, with the script copied alone BEFORE the rest of the code: a code
+    change must keep the weights layer cached, not download the weights again."""
     text = _DOCKERFILE.read_text(encoding="utf-8")
     runtime = text[text.index("AS runtime") :]
+    script_copy = (
+        "COPY --chown=appuser:appuser worker/scripts/prefetch_gpu_ocr.py "
+        "/app/worker/scripts/prefetch_gpu_ocr.py"
+    )
     run_line = 'RUN if [ "${TORCH_VARIANT}" = "gpu" ]; then python /app/worker/scripts/prefetch_gpu_ocr.py; fi'
-    assert run_line in runtime
+    assert run_line in runtime and script_copy in runtime
     position = runtime.index(run_line)
     assert runtime.index("ARG TORCH_VARIANT") < position
-    assert runtime.index("COPY --chown=appuser:appuser worker /app/worker") < position
+    assert runtime.index("COPY --from=py-build --chown=appuser:appuser /opt/venv") < position
+    assert runtime.index(script_copy) < position
+    assert position < runtime.index("COPY --chown=appuser:appuser shared /app/shared")
+    assert position < runtime.index("COPY --chown=appuser:appuser worker /app/worker")
     assert runtime.rindex("USER appuser", 0, position) > runtime.rfind("USER root", 0, position)
