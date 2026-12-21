@@ -17,7 +17,7 @@ from typing import Any
 # (the container's log), marked with its pid so its lines (the devices it really uses, a fallback)
 # read apart from the worker's.
 _CHILD_LOG_FORMAT = (
-    "{time:YYYY-MM-DD HH:mm:ss.SSS} | {level: <8} | parse-subprocess pid={process} | {message}"
+    "{time:YYYY-MM-DD HH:mm:ss.SSS} | {level.name: <8} | parse-subprocess pid={process} | {message}"
 )
 _CHILD_LOG_LEVEL = "INFO"
 
